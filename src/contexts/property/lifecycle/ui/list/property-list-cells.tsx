@@ -50,7 +50,8 @@ export function PropertyNameCell({ row }: Readonly<{ row: PropertyListRow }>) {
       <span className="hidden size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground @6xl:flex">
         <Building2 className="size-4" aria-hidden="true" />
       </span>
-      <div className="flex min-w-0 flex-col gap-0.5">
+      {/* Stacked, the gap is the grid's own: the address is level with the review count. */}
+      <div className="flex min-w-0 flex-col gap-0.5 @max-4xl:gap-1.5">
         <div className="flex min-w-0 items-center gap-2">
           <Link
             to="/properties/$propertyId"
@@ -332,7 +333,7 @@ export function SetupValue({
   const progress = (
     <span className="inline-flex items-center gap-2">
       <Segments done={completedCount} total={stepCount} />
-      <span className="tabular-nums">
+      <span className="whitespace-nowrap tabular-nums">
         {completedCount} of {stepCount}
       </span>
     </span>

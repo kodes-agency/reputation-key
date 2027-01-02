@@ -32,20 +32,14 @@ const CADENCE_LABELS: Readonly<Record<NotificationCadence, string>> = {
  * A category with one offered cadence that "Immediate" would misname: the Guest voice
  * summary is a message of its own on a Property's Monday morning, never a digest line.
  */
-const ONLY_CADENCE_WORDS: Partial<
-  Record<ConfigurableNotificationCategory, Readonly<{ label: string; sentence: string }>>
-> = {
-  guest_voice: {
-    label: 'Mondays 08:00',
-    sentence:
-      'Emailed on Monday mornings, Property time, and on the first Monday of the month.',
-  },
+const ONLY_CADENCE_LABELS: Partial<Record<ConfigurableNotificationCategory, string>> = {
+  guest_voice: 'Mondays 08:00',
 }
 
 const cadenceLabel = (
   category: ConfigurableNotificationCategory,
   cadence: NotificationCadence,
-): string => ONLY_CADENCE_WORDS[category]?.label ?? CADENCE_LABELS[cadence]
+): string => ONLY_CADENCE_LABELS[category] ?? CADENCE_LABELS[cadence]
 
 type SavePreference = (
   category: ConfigurableNotificationCategory,
@@ -87,22 +81,14 @@ function CadenceSelect({
   categoryLabel,
   savePreference,
   cadence,
-  disabled,
-}: CategoryControlProps &
-  Readonly<{ cadence: NotificationCadence | undefined; disabled: boolean }>) {
-  // Goals are emailed daily only (ADR 0046, amended 2026-09-22): the one
-  // offered cadence is shown, but there is nothing to choose, and the dimmed
-  // control says why rather than leaving a screen reader with "dimmed".
-  const cadences = offeredEmailCadences(category)
-  const fixed = cadences.length < 2
+}: CategoryControlProps & Readonly<{ cadence: NotificationCadence | undefined }>) {
   return (
     <Field className="w-auto">
       <FieldLabel className="@[48rem]:sr-only" htmlFor={`${category}-cadence`}>
-        Cadence
+        Email timing
       </FieldLabel>
       <Select
         value={effectiveEmailCadence(category, cadence)}
-        disabled={disabled || fixed}
         onValueChange={(value) =>
           void savePreference(category, 'email', {
             cadence: value as NotificationCadence,
@@ -111,15 +97,14 @@ function CadenceSelect({
       >
         <SelectTrigger
           id={`${category}-cadence`}
-          aria-label={named(categoryLabel, 'Cadence')}
-          aria-describedby={fixed ? `${category}-cadence-fixed` : undefined}
+          aria-label={named(categoryLabel, 'Email timing')}
           className="w-full min-w-0"
         >
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
-            {cadences.map((option) => (
+            {offeredEmailCadences(category).map((option) => (
               <SelectItem key={option} value={option}>
                 {cadenceLabel(category, option)}
               </SelectItem>
@@ -132,41 +117,33 @@ function CadenceSelect({
 }
 
 /**
- * Cadence only shapes email, so while email is off it cannot take effect. It
- * waits, its value kept, until email is on. Quiet hours and the urgent bypass
- * used to live here too; they are the person's now, in their own card (ADR
- * 0046, amended 2026-09-23).
+ * When email arrives. One offered timing is words, whatever email is set to. A
+ * choice is drawn only while it can take effect, so it is never shown dimmed; its
+ * saved value is kept until then. Quiet hours and the urgent bypass used to live
+ * here too; they are the person's now, in their own card (ADR 0046, amended
+ * 2026-09-23).
  */
 function EmailTiming({
   email,
-  disabled,
-  emailSwitchedOff,
+  choosable,
   ...control
 }: CategoryControlProps &
   Readonly<{
     email: PreferenceValues | undefined
-    disabled: boolean
-    /** Off by the reader's choice, not locked or unavailable. */
-    emailSwitchedOff: boolean
+    /** Email is on, and can be changed here. */
+    choosable: boolean
   }>) {
   const offered = offeredEmailCadences(control.category)
   const only = offered.length === 1 ? offered[0] : undefined
   return (
-    <div className="relative min-w-0 space-y-1 max-sm:col-span-2">
-      <CadenceSelect {...control} cadence={email?.cadence} disabled={disabled} />
+    // The empty cell holds the desktop column; stacked, it would only add a gap.
+    <div className="relative min-w-0 empty:hidden @[48rem]:empty:block">
       {only ? (
-        // Turning email on changes nothing here, so no hint promises a choice.
-        <p
-          id={`${control.category}-cadence-fixed`}
-          className="text-xs text-muted-foreground @[48rem]:sr-only"
-        >
-          {ONLY_CADENCE_WORDS[control.category]?.sentence ??
-            `Always emailed ${CADENCE_LABELS[only].toLowerCase()}.`}
+        <p className="text-sm text-muted-foreground">
+          {cadenceLabel(control.category, only)}
         </p>
-      ) : emailSwitchedOff ? (
-        <p className="text-xs text-muted-foreground @[48rem]:sr-only">
-          Turn on email to choose when it arrives.
-        </p>
+      ) : choosable ? (
+        <CadenceSelect {...control} cadence={email?.cadence} />
       ) : null}
     </div>
   )
@@ -215,7 +192,7 @@ export function NotificationsCategoryRow({
   return (
     <fieldset
       aria-labelledby={headingId}
-      className="grid min-w-0 grid-cols-2 items-center gap-3 px-2 py-3 sm:grid-cols-3 @[48rem]:grid-cols-[minmax(12rem,1fr)_9rem_9rem_10rem]"
+      className="grid min-w-0 grid-cols-1 items-center gap-3 px-2 py-3 @[48rem]:grid-cols-[minmax(12rem,1fr)_9rem_9rem_10rem]"
     >
       <div className="col-span-full min-w-0 @[48rem]:col-span-1">
         <SectionTitle level={3} id={headingId}>
@@ -260,8 +237,7 @@ export function NotificationsCategoryRow({
       <EmailTiming
         {...control}
         email={email}
-        disabled={emailControlsDisabled || !emailOn}
-        emailSwitchedOff={!emailControlsDisabled && !emailOn}
+        choosable={!emailControlsDisabled && emailOn}
       />
       {propertyInView ? (
         <DefaultControls

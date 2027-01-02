@@ -205,7 +205,7 @@ const requires = (
 const setup: ReadonlyMap<string, PropertySetupProgress> = new Map([
   ['prop-elmwood', progress(6, nextStep('portal_published', 'portals'))],
   ['prop-harborline', progress(7, null)],
-  ['prop-kodes', progress(5, nextStep('reply_voice', 'replies'))],
+  ['prop-kodes', progress(5, nextStep('portal_published', 'portals'))],
   ['prop-initech', requires(1, nextStep('google_linked', 'google'))],
   ['prop-studio', requires(4, nextStep('responsible_manager', 'people'))],
   ['prop-globex', progress(7, null)],

@@ -3,13 +3,12 @@
 // so it renders without any server/RPC. Story the form directly to keep this
 // interaction contract independent from the route's server-function wiring.
 import type { Meta, StoryObj } from '@storybook/react'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { OrganizationSettingsForm } from './organization-settings-form'
 import type { UpdateOrgSettingsInput } from '#/contexts/identity/organization/update-org-settings.contracts'
 
 const organization = {
   name: 'Acme Hotels',
-  slug: 'acme-hotels',
   contactEmail: 'ops@acme.example',
 }
 
@@ -39,19 +38,13 @@ export const Default: Story = {
     isPending: false,
     error: null,
   },
-}
-
-// Slug edit — no warning. Guest links are /p/<token>, and no link, email,
-// QR code or NFC tag carries the organization slug, so a new one breaks nothing.
-export const SlugEdit: Story = {
-  args: { ...Default.args },
+  // The name and the contact email are the whole form: no guest link, email or
+  // printed code carries the organization's slug, so a manager never needs it.
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const slugInput = canvas.getByLabelText(/slug/i)
-    await userEvent.clear(slugInput)
-    await userEvent.type(slugInput, 'acme-renamed')
-    await expect(slugInput).toHaveValue('acme-renamed')
-    await expect(canvas.queryByRole('alert')).not.toBeInTheDocument()
+    expect(canvas.getAllByRole('textbox')).toHaveLength(2)
+    expect(canvas.queryByLabelText(/slug/i)).not.toBeInTheDocument()
+    expect(canvas.getByText('Organization name and contact information.')).toBeVisible()
   },
 }
 
@@ -73,7 +66,7 @@ export const Submitting: Story = {
 export const WithError: Story = {
   args: {
     ...Default.args,
-    error: new Error('Slug is already taken by another organization.'),
+    error: new Error('The organization could not be saved.'),
   },
 }
 
@@ -95,5 +88,6 @@ export const ResetRestoresTheSavedIdentity: Story = {
     expect(canvas.getByLabelText(/contact email/i)).toHaveAccessibleName(
       'Contact email Optional',
     )
+    await waitFor(() => expect(save).toBeDisabled())
   },
 }

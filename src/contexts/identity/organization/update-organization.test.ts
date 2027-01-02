@@ -32,17 +32,14 @@ const setup = () => {
 // ── Tests ────────────────────────────────────────────────────────
 
 describe('updateOrganization', () => {
-  it('happy path: AccountAdmin can update organization name and slug', async () => {
+  it('happy path: AccountAdmin can update the organization name', async () => {
     const { useCase, updateCalls } = setup()
     const ctx = buildTestAuthContext({ role: 'AccountAdmin' })
 
-    await useCase({ name: 'New Org Name', slug: 'new-org-slug' }, ctx)
+    await useCase({ name: 'New Org Name' }, ctx)
 
     expect(updateCalls).toHaveLength(1)
-    expect(updateCalls[0]).toEqual({
-      name: 'New Org Name',
-      slug: 'new-org-slug',
-    })
+    expect(updateCalls[0]).toEqual({ name: 'New Org Name' })
   })
 
   it('rejects PropertyManager from updating organization, and updates nothing', async () => {
@@ -62,16 +59,6 @@ describe('updateOrganization', () => {
     await expect(useCase({ name: 'Member Org' }, ctx)).rejects.toSatisfy(
       (e: unknown) => isIdentityError(e) && (e as { code: string }).code === 'forbidden',
     )
-  })
-
-  it('rejects an invalid slug and does not call the auth provider', async () => {
-    const { useCase, updateCalls } = setup()
-    const ctx = buildTestAuthContext({ role: 'AccountAdmin' })
-
-    await expect(useCase({ slug: 'INVALID SLUG!' }, ctx)).rejects.toSatisfy(
-      (e: unknown) => isIdentityError(e),
-    )
-    expect(updateCalls).toHaveLength(0)
   })
 
   it('delegates the patch-builder payload to the auth provider', async () => {

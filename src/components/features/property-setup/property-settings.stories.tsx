@@ -338,7 +338,14 @@ export const AnalysisCaughtUp: Story = {
     </div>
   ),
   play: async ({ canvasElement }) => {
-    expect(within(canvasElement).getByText('Up to date')).toBeVisible()
+    const canvas = within(canvasElement)
+    expect(canvas.getByText('Up to date')).toBeVisible()
+    expect(
+      canvas.getByText(
+        'Every review RepKey can analyze has been checked. Ratings without text have nothing to analyze.',
+      ),
+    ).toBeVisible()
+    expect(canvas.queryByRole('progressbar')).not.toBeInTheDocument()
   },
 }
 
@@ -356,11 +363,17 @@ const freshlyImported: PropertySetup = {
   ],
 }
 
+/** Presses the one line of Overview; its steps are inside. */
+async function openSetupLine(canvasElement: HTMLElement, done: string) {
+  const canvas = within(canvasElement)
+  await userEvent.click(canvas.getByText(`Finish setup · ${done} done`))
+  return canvas
+}
+
 export const SetupStripAfterImport: Story = {
   render: () => <PropertySetupStrip propertyId={PROPERTY_ID} setup={freshlyImported} />,
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    expect(canvas.getByText('2 of 7 done')).toBeVisible()
+    const canvas = await openSetupLine(canvasElement, '2 of 7')
     expect(canvas.getByText('Reviews are syncing')).toBeVisible()
     expect(
       canvas.getByRole('link', { name: /choose a reply language/i }),
@@ -396,7 +409,7 @@ export const SetupStripForAPropertyManager: Story = {
     />
   ),
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
+    const canvas = await openSetupLine(canvasElement, '6 of 7')
     expect(canvas.getByText('An account admin decides on AI')).toBeVisible()
     expect(canvas.queryByRole('link', { name: /decide on ai/i })).toBeNull()
   },
@@ -446,8 +459,7 @@ export const SetupStripWithRatingGoal: Story = {
     />
   ),
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    expect(canvas.getByText('2 of 8 done')).toBeVisible()
+    const canvas = await openSetupLine(canvasElement, '2 of 8')
     expect(
       canvas.getByRole('link', { name: /set a google rating goal/i }),
     ).toHaveAttribute('href', `/properties/${PROPERTY_ID}/goals?start=rating-goal`)
@@ -473,11 +485,106 @@ export const SetupStripRatingGoalNotNow: Story = {
     />
   ),
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    expect(canvas.getByText('3 of 8 done')).toBeVisible()
+    const canvas = await openSetupLine(canvasElement, '3 of 8')
     expect(canvas.queryByRole('link', { name: /set a google rating goal/i })).toBeNull()
     expect(canvas.queryByRole('button', { name: /not now/i })).toBeNull()
   },
+}
+
+/** On a settings page: the one step finished there, and the way to the others. */
+export const SetupBoxOnReplies: Story = {
+  render: () => (
+    <PropertySetupStrip
+      propertyId={PROPERTY_ID}
+      setup={withRatingGoal}
+      section="replies"
+    />
+  ),
+  play: ({ canvasElement }) => {
+    const box = within(
+      within(canvasElement).getByRole('region', {
+        name: 'Finish setting up this property',
+      }),
+    )
+    expect(box.getByText('2 of 8 done')).toBeVisible()
+    expect(box.getByText('Choose a reply language')).toBeVisible()
+    // The step is finished on this page, so only the way to the others is a link.
+    expect(box.getAllByRole('link')).toHaveLength(1)
+    expect(box.getByRole('link', { name: 'See all 6 open steps' })).toHaveAttribute(
+      'href',
+      `/properties/${PROPERTY_ID}/setup`,
+    )
+    expect(box.queryByText(/AI|alerts|portal|goal|syncing/i)).toBeNull()
+  },
+}
+
+/** No open step is finished on Property details, so the page says nothing about setup. */
+export const SetupBoxOnProfile: Story = {
+  render: () => (
+    <div data-testid="strip-host">
+      <PropertySetupStrip
+        propertyId={PROPERTY_ID}
+        setup={withRatingGoal}
+        section="profile"
+      />
+    </div>
+  ),
+  play: SetupStripHiddenWhenDone.play!,
+}
+
+/** A manager sees the two steps only an account admin finishes, as facts and not as tasks. */
+export const SetupBoxForAPropertyManager: Story = {
+  decorators: [withRole('PropertyManager')],
+  render: () => {
+    const setup: PropertySetup = {
+      ...withRatingGoal,
+      steps: withRatingGoal.steps.map((step) =>
+        step.key === 'google_linked' || step.key === 'ai_decision'
+          ? { ...step, status: 'needs_admin' }
+          : step,
+      ),
+    }
+    return (
+      <div className="space-y-6">
+        <PropertySetupStrip propertyId={PROPERTY_ID} setup={setup} section="google" />
+        <PropertySetupStrip propertyId={PROPERTY_ID} setup={setup} section="ai" />
+      </div>
+    )
+  },
+  play: ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const step = canvas.getByText(/^Link the Google Business Profile/)
+    expect(step).toHaveTextContent(
+      'Link the Google Business Profile · Needs an account admin',
+    )
+    const [done] = canvas.getAllByText('1 of 8 done')
+    expect(getComputedStyle(step).color).toBe(getComputedStyle(done!).color)
+    // This step's own name already says who decides.
+    expect(canvas.getByText(/decides on AI/)).toHaveTextContent(
+      /^An account admin decides on AI$/,
+    )
+  },
+}
+
+/** Google sync is paused with the property: nobody finishes that, so no box asks for it. */
+export const SetupBoxWhileGoogleIsPaused: Story = {
+  render: () => (
+    <div data-testid="strip-host">
+      <PropertySetupStrip
+        propertyId={PROPERTY_ID}
+        setup={{
+          ...withRatingGoal,
+          steps: withRatingGoal.steps.map((step) =>
+            step.key === 'google_linked'
+              ? { ...step, status: 'waiting', googleIssue: 'paused' }
+              : step,
+          ),
+        }}
+        section="google"
+      />
+    </div>
+  ),
+  play: SetupStripHiddenWhenDone.play!,
 }
 
 export const ProfileResetRestoresTheSavedName: Story = {

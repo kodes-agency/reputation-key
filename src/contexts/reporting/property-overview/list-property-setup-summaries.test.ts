@@ -19,7 +19,6 @@ const FACTS: readonly PropertySetupFacts[] = [
     merchantAiState: 'enabled',
     aiDecisionDeferred: false,
     responsibleManagerAssigned: true,
-    replyVoiceConfigured: true,
     portalPublished: true,
     propertyActive: true,
     googleReviewCount: null,
@@ -34,7 +33,6 @@ const FACTS: readonly PropertySetupFacts[] = [
     merchantAiState: 'disabled',
     aiDecisionDeferred: true,
     responsibleManagerAssigned: false,
-    replyVoiceConfigured: false,
     portalPublished: false,
     propertyActive: true,
     googleReviewCount: null,
@@ -83,11 +81,11 @@ describe('listPropertySetupSummaries', () => {
         nextStep: null,
         nextRequiredStep: null,
       },
-      // Google, first sync, manager, voice, portal; the deferral counts as decided.
+      // Google, first sync, manager, portal; the deferral counts as decided.
       {
         propertyId: DEFERRED,
-        attentionCount: 5,
-        completedCount: 2,
+        attentionCount: 4,
+        completedCount: 3,
         stepCount: 7,
         nextStep: LINK_GOOGLE,
         nextRequiredStep: LINK_GOOGLE,
@@ -112,8 +110,8 @@ describe('listPropertySetupSummaries', () => {
     ).resolves.toEqual([
       {
         propertyId: DEFERRED,
-        attentionCount: 5,
-        completedCount: 2,
+        attentionCount: 4,
+        completedCount: 3,
         stepCount: 7,
         // Google is an AccountAdmin's; the first sync has no section to open.
         nextStep: CHOOSE_MANAGER,
@@ -154,6 +152,19 @@ describe('listPropertySetupSummaries', () => {
     expect(repo.listPropertyFacts).not.toHaveBeenCalled()
   })
 
+  it('has no next step for a Property that only follows the account’s reply voice', async () => {
+    const summaries = await listPropertySetupSummaries({
+      repository: repository([FACTS[0]!]),
+    })({
+      organizationId: ORG,
+      role: 'PropertyManager',
+      accessiblePropertyIds: [CONFIGURED],
+      ratingGoalsEnabled: false,
+    })
+
+    expect(summaries).toMatchObject([{ attentionCount: 0, nextStep: null }])
+  })
+
   it.each([
     [
       'the manager, ahead of an optional step that stands before it',
@@ -161,7 +172,6 @@ describe('listPropertySetupSummaries', () => {
       {
         merchantAiState: 'disabled',
         responsibleManagerAssigned: false,
-        replyVoiceConfigured: false,
       },
       { nextStep: { key: 'ai_decision' }, nextRequiredStep: CHOOSE_MANAGER },
     ],

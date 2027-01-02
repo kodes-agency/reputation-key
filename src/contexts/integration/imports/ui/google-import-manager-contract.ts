@@ -108,9 +108,13 @@ export type GoogleImportManagerProps = Readonly<{
   viewerUserId: string
   /**
    * The last thing a single-Property import offers: the Property's Google
-   * rating goal (decision 9). A multi-Property import skips it.
+   * rating goal (decision 9). A multi-Property import skips it. It says when its
+   * question is open, as the setup step before it does.
    */
-  ratingGoalStep?: (propertyId: string) => ReactNode
+  ratingGoalStep?: (
+    propertyId: string,
+    onAskingChange: (isAsking: boolean) => void,
+  ) => ReactNode
 }>
 
 export type GoogleImportReviewOptions = Readonly<{

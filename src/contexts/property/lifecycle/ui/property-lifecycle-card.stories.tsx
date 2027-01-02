@@ -59,7 +59,22 @@ export const Active: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(canvas.getByText('Active')).toBeVisible()
-    expect(canvas.getByText('Archive temporarily')).toBeVisible()
+    expect(
+      canvas.getByRole('heading', {
+        name: 'Closed for up to 30 days? Archive. Sold or closed for good? Remove.',
+      }),
+    ).toBeVisible()
+    expect(canvas.getByText('Archive for up to 30 days')).toBeVisible()
+    for (const sentence of [
+      /Either way, you can restore it yourself for 30 days, from All properties under Removed/,
+      /Customer pages, publishing and new Google work stop\./,
+      /disconnect its Google profile\. You can restore it yourself for 30 days\./,
+      /from when RepKey last got them from Google\. Archiving does not extend this\./,
+    ]) {
+      expect(canvas.getByText(sentence)).toBeVisible()
+    }
+    expect(canvas.queryByText('Restore within 30 days')).toBeNull()
+    expect(canvas.queryByText(/season|guest pages/i)).toBeNull()
     expect(canvas.getByRole('button', { name: 'Remove property' })).toBeEnabled()
     expect(canvas.queryByRole('button', { name: /disconnect this property/i })).toBeNull()
     const archiveButton = canvas.getByRole('button', { name: 'Archive property' })
@@ -75,6 +90,12 @@ export const Active: Story = {
     await waitFor(() => expect(heading).toBeVisible())
     const confirm = dialog.getByRole('button', { name: 'Archive property' })
     expect(confirm).toBeDisabled()
+    expect(
+      within(dialog.getByRole('alertdialog')).getByText(/^Customer pages, publishing/),
+    ).toBeInTheDocument()
+    expect(
+      dialog.getByPlaceholderText('For example: Closed for renovation'),
+    ).toBeInTheDocument()
     await userEvent.type(
       dialog.getByLabelText('Archive note'),
       'Temporarily closed for refurbishment',

@@ -16,6 +16,7 @@ import {
 } from './merchant-ai-property-authorization'
 
 const PROPERTY_ID = '10000000-0000-4000-8000-000000000001'
+const DEFERRED_AT = '2026-12-01T10:00:00.000Z'
 
 const enabled: MerchantAiSnapshot = {
   organizationId: 'org-1',
@@ -41,6 +42,21 @@ const enabled: MerchantAiSnapshot = {
   redactionProfileFamily: 'gbp-review-global-v1',
 }
 
+/** Off, and nobody has decided about it. */
+const undecided: MerchantAiSnapshot = {
+  ...enabled,
+  state: 'disabled',
+  capabilities: [],
+  capabilityRuntimeProfileVersions: {},
+}
+
+/** On, under a notice that is no longer in force: the agreement has to be renewed. */
+const lapsed: MerchantAiSnapshot = {
+  ...enabled,
+  noticeVersion: 'merchant-ai-notice-2026-09-15.v1',
+  noticeDigest: '6c98ae3bb57b5b142afed1749a1b9f59be8d6ca7edaca3250e39055897289a9c',
+}
+
 function action<TInput>(isPending: boolean): Action<TInput, MerchantAiSnapshot> {
   return Object.assign(async (_input: TInput) => enabled, {
     isPending,
@@ -50,8 +66,17 @@ function action<TInput>(isPending: boolean): Action<TInput, MerchantAiSnapshot> 
   })
 }
 
+const deferAction = (isPending: boolean) =>
+  Object.assign(
+    async (_input: { data: { propertyId: string } }) => ({
+      propertyId: PROPERTY_ID,
+      decisionDeferredAt: DEFERRED_AT,
+    }),
+    { isPending, error: null, isSuccess: false, data: null },
+  )
+
 function render(
-  inFlight: Partial<Record<'enable' | 'change' | 'revoke', boolean>>,
+  inFlight: Partial<Record<'enable' | 'change' | 'revoke' | 'defer', boolean>>,
   snapshot = enabled,
 ): string {
   const props: MerchantAiPropertyAuthorizationProps = {
@@ -61,6 +86,7 @@ function render(
     enable: action(inFlight.enable ?? false),
     change: action(inFlight.change ?? false),
     revoke: action(inFlight.revoke ?? false),
+    defer: deferAction(inFlight.defer ?? false),
   }
   return renderToStaticMarkup(createElement(MerchantAiPropertyAuthorization, props))
 }
@@ -82,35 +108,62 @@ const turnOff = (markup: string) => {
 
 describe('MerchantAiPropertyAuthorization pending state', () => {
   it('labels an enabled lapsed head as paused and keeps turning AI off available', () => {
-    const markup = render(
-      {},
-      {
-        ...enabled,
-        noticeVersion: 'merchant-ai-notice-2026-09-15.v1',
-        noticeDigest: '6c98ae3bb57b5b142afed1749a1b9f59be8d6ca7edaca3250e39055897289a9c',
-      },
-    )
+    const markup = render({}, lapsed)
     expect(markup).toContain('Paused — needs attention')
     expect(markup).not.toContain('>On</')
     expect(turnOff(markup)).not.toContain('disabled=""')
   })
 
-  it('allows revocation but no acknowledgement while the current notice is collapsed', () => {
+  it('offers only turning AI off while it is on and nothing has to be agreed to', () => {
     const markup = render({})
 
-    expect(acknowledgement(markup)).toContain('disabled=""')
+    expect(markup).not.toContain('id="merchant-ai-acknowledgement"')
+    expect(markup).not.toContain('Save feature access')
+    expect(markup).not.toContain('Property authorization')
     expect(turnOff(markup)).not.toContain('disabled=""')
   })
 
   it.each(['enable', 'change', 'revoke'] as const)(
     'locks the consent and turn-off controls while the route reports %s in flight',
     (command) => {
-      const markup = render({ [command]: true })
+      const markup = render({ [command]: true }, lapsed)
 
       expect(acknowledgement(markup)).toContain('disabled=""')
       expect(turnOff(markup)).toContain('disabled=""')
     },
   )
+})
+
+describe('MerchantAiPropertyAuthorization "Not now"', () => {
+  const NOT_NOW = '>Not now</button>'
+  const PUT_OFF = 'AI stays off here for now. You can enable it at any time.'
+
+  it.each(['disabled', 'revoked'] as const)(
+    'offers it beside Enable while AI is %s and nobody has decided',
+    (state) => {
+      const markup = render({}, { ...undecided, state })
+      expect(markup.indexOf(NOT_NOW)).toBeGreaterThan(-1)
+      expect(markup.indexOf(NOT_NOW)).toBeLessThan(markup.indexOf('Enable AI features<'))
+      expect(markup).not.toContain(PUT_OFF)
+    },
+  )
+
+  it('says that AI stays off once it was chosen, and keeps Enable', () => {
+    const markup = render({}, { ...undecided, decisionDeferredAt: DEFERRED_AT })
+    expect(markup).not.toContain(NOT_NOW)
+    expect(markup).toContain(PUT_OFF)
+    expect(markup).toContain('Enable AI features<')
+  })
+
+  it('has no place while AI is on', () => {
+    const markup = render({})
+    expect(markup).not.toContain(NOT_NOW)
+    expect(markup).not.toContain(PUT_OFF)
+  })
+
+  it('holds the consent controls while it is being saved', () => {
+    expect(acknowledgement(render({ defer: true }, undecided))).toContain('disabled=""')
+  })
 })
 
 it('shows drafting re-consent for the replaced notice and keeps a disabled property disabled', () => {
@@ -125,6 +178,7 @@ it('shows drafting re-consent for the replaced notice and keeps a disabled prope
     enable: action(false),
     change: action(false),
     revoke: action(false),
+    defer: deferAction(false),
   }
   const markup = renderToStaticMarkup(
     createElement(MerchantAiPropertyAuthorization, props),
@@ -137,12 +191,7 @@ it('shows drafting re-consent for the replaced notice and keeps a disabled prope
   const disabled = renderToStaticMarkup(
     createElement(MerchantAiPropertyAuthorization, {
       ...props,
-      snapshot: {
-        ...enabled,
-        state: 'disabled',
-        capabilities: [],
-        capabilityRuntimeProfileVersions: {},
-      },
+      snapshot: undecided,
     }),
   )
   expect(disabled).toContain('Enable AI features')

@@ -99,6 +99,14 @@ describe('voice languages', () => {
     })
   })
 
+  it('sends no list for a space or an empty line alone', () => {
+    const typed = ` ${saved.lists['en-Latn'].threeStar} \n\n`
+    const draft = withList(saved, 'en-Latn', 'threeStar', typed)
+    expect(
+      voiceSaveHasChanges(propertyVoiceSaveInput(PROPERTY_ID, draft, saved, library)),
+    ).toBe(false)
+  })
+
   it('sends only the English list that changed and copies no other language', () => {
     const draft = withList(
       saved,
@@ -210,6 +218,15 @@ describe('changedVoiceLabels', () => {
   })
 })
 
+describe('the short name in lists of changes', () => {
+  it('has the name its field has on the card', () => {
+    const draft = { ...saved, businessName: 'Harborline' }
+    expect(
+      changedVoiceLabels(propertyVoiceSaveInput(PROPERTY_ID, draft, saved, library)),
+    ).toEqual(['Short name for signatures'])
+  })
+})
+
 describe('account style review', () => {
   const account = { version: 7, propertiesRevision: 'a'.repeat(64) }
   it('reviews a changed greeting band without writing local identity, contact or unrelated fields', () => {
@@ -232,6 +249,13 @@ describe('account style review', () => {
     expect(accountVoiceDiff(input, draft, base)).toEqual([
       { label: 'Greeting for 4–5 stars', from: 'Hello', to: 'Dear' },
     ])
+  })
+  it('has nothing to save once emoji are off again, whatever was typed for them', () => {
+    const draft = { ...saved, emojiSet: `${saved.emojiSet} 🌊` }
+    expect(voiceDraftChanged(draft, saved)).toBe(true)
+    expect(voiceSaveHasChanges(accountStyleChanges(account, draft, saved))).toBe(false)
+    const greeted = { ...draft, useFirstName: !saved.useFirstName }
+    expect(voiceSaveHasChanges(accountStyleChanges(account, greeted, saved))).toBe(true)
   })
   it('names the specific language, list and values when wording changes', () => {
     const draft = withList(saved, 'es-Latn', 'negative', 'Gracias por informarnos.')

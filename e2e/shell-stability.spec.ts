@@ -367,6 +367,9 @@ test.describe('Shell stability', () => {
     await expect(topBar).toBeVisible()
     await expect(sectionNav).toBeVisible()
 
+    // With both folds closed the page is too short to scroll this far.
+    await page.getByRole('button', { name: 'More options', exact: true }).click()
+    await page.locator('summary', { hasText: /^Advanced/u }).click()
     await expect
       .poll(() =>
         page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight),

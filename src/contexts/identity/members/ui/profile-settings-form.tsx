@@ -128,7 +128,7 @@ function ProfileDetailsCard({
           </div>
 
           <FormActions form={form} error={updateProfile.error}>
-            <SubmitButton mutation={updateProfile} form={form}>
+            <SubmitButton mutation={updateProfile} form={form} requireChange>
               Save profile
             </SubmitButton>
           </FormActions>

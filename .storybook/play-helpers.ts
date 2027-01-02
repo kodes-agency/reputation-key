@@ -1,6 +1,6 @@
 // Assertions that several stories' `play` functions share.
 
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 
 /**
  * The unhandled rejections raised while `act` runs. `unhandledrejection` is
@@ -24,6 +24,13 @@ export async function unhandledRejectionsDuring(
     window.removeEventListener('unhandledrejection', record)
   }
   return unhandled
+}
+
+/** The question about unsaved changes is asked; the person stays on the page. */
+export async function keepEditing(canvasElement: HTMLElement) {
+  const body = within(canvasElement.ownerDocument.body)
+  await userEvent.click(await body.findByRole('button', { name: 'Keep editing' }))
+  await waitFor(() => expect(body.queryByRole('alertdialog')).toBeNull())
 }
 
 /**

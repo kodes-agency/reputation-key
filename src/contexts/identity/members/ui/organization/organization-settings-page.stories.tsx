@@ -13,7 +13,6 @@ type PageProps = Parameters<typeof OrganizationSettingsPage>[0]
 const saved = {
   id: 'org-1',
   name: 'Acme Hotels',
-  slug: 'acme-hotels',
   logo: null,
   contactEmail: 'ops@acme.example',
 }

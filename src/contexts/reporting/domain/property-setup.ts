@@ -91,8 +91,6 @@ export type PropertySetupFacts = Readonly<{
   aiDecisionDeferred: boolean
   /** At least one current Property Responsible Manager. */
   responsibleManagerAssigned: boolean
-  /** A reply profile (reply voice) exists. */
-  replyVoiceConfigured: boolean
   /** At least one Portal is published with a live publication activation. */
   portalPublished: boolean
   /** `properties.lifecycle_state` is `active`. */
@@ -195,7 +193,9 @@ const STATUS_OF = {
           accountAdminWork(viewer),
         ),
   responsible_manager: (facts) => doneOr(facts.responsibleManagerAssigned, 'pending'),
-  reply_voice: (facts) => doneOr(facts.replyVoiceConfigured, 'pending'),
+  // A property always has a reply voice: its own or the account's, and the
+  // account's starts with working defaults.
+  reply_voice: () => 'complete',
   portal_published: (facts) => doneOr(facts.portalPublished, 'pending'),
   rating_goal: (facts) =>
     decided(facts.ratingGoalSet, facts.ratingGoalDeferred, 'pending'),

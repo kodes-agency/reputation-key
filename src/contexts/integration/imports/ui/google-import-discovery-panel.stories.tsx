@@ -137,8 +137,12 @@ export const Loaded: Story = {
       canvas.getAllByRole('checkbox', { name: /select the meridian/i })[0]!,
     )
     await expect(canvas.getByRole('button', { name: /review 1 property/i })).toBeEnabled()
+    await expect(canvas.getByText('1 selected · 4 shown')).toBeVisible()
+    await expect(
+      canvas.getByText('“Select all” loads the remaining locations first.'),
+    ).toBeVisible()
     await userEvent.type(
-      canvas.getByRole('searchbox', { name: /search loaded/i }),
+      canvas.getByRole('searchbox', { name: /search locations/i }),
       'café',
     )
     await expect(canvas.getAllByText('Juniper Street Café')[0]).toBeVisible()
@@ -151,9 +155,9 @@ export const SearchFindsNothing: Story = {
   render: () => <DiscoveryHarness />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const box = canvas.getByRole('searchbox', { name: /search loaded/i })
+    const box = canvas.getByRole('searchbox', { name: /search locations/i })
     await userEvent.type(box, 'zzzz')
-    await expect(canvas.getByText('No matching loaded locations')).toBeVisible()
+    await expect(canvas.getByText('No locations match')).toBeVisible()
     const panel = within(
       canvasElement.querySelector<HTMLElement>('[data-slot="empty-state"]')!,
     )
@@ -190,6 +194,28 @@ export const Loading: Story = {
     onLoadMoreAccounts: () => {},
     onLoadMoreCandidates: () => {},
     onReview: () => {},
+  },
+}
+
+/**
+ * The only business account can open by itself and hold nothing, for example after
+ * signing in with the wrong Google account: the panel says so and what to do.
+ */
+export const AccountWithoutLocations: Story = {
+  args: {
+    ...Loading.args,
+    accounts: [accounts[0]!],
+    selectedAccountRef: 'account.north',
+    isLoadingAccounts: false,
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('No locations in this account')).toBeVisible()
+    await expect(
+      canvas.getByText(
+        'Choose another business account, or connect the Google account that manages your business.',
+      ),
+    ).toBeVisible()
+    await expect(canvas.queryByRole('button', { name: 'Clear search' })).toBeNull()
   },
 }
 
@@ -239,5 +265,20 @@ export const UnrecoverableCandidateFailure: Story = {
     await expect(
       canvas.queryByRole('button', { name: /rediscover locations/i }),
     ).toBeNull()
+  },
+}
+
+/** Google does not always say what the role is; then the row names only the account. */
+export const UnknownRoleIsNotPrinted: Story = {
+  args: {
+    ...Loading.args,
+    accounts: [
+      { accountRef: 'account.east', displayName: 'East region', role: 'unknown' },
+    ],
+    isLoadingAccounts: false,
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('button', { name: 'East region' })).toBeVisible()
+    await expect(canvas.queryByText(/unknown/i)).toBeNull()
   },
 }

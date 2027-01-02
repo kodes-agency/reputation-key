@@ -30,7 +30,7 @@ function savedReplySettings() {
   )
 }
 
-test('an admin can select properties for reply style and go back without saving', async ({
+test('an admin can select properties for the reply voice and go back without saving', async ({
   page,
 }) => {
   await signIn(page)
@@ -45,8 +45,8 @@ test('an admin can select properties for reply style and go back without saving'
   await expect(heading).toBeVisible()
   await expectPhoneLayout(page)
 
-  const replyStyle = action(page, /Set your reply style/i)
-  await replyStyle.click()
+  const replyVoice = action(page, /Set the reply voice/i)
+  await replyVoice.click()
   const first = page.getByRole('checkbox', { name: seed.propertyName })
   const second = page.getByRole('checkbox', { name: secondProperty })
   await first.check()
@@ -59,7 +59,7 @@ test('an admin can select properties for reply style and go back without saving'
   await action(page, /^Back(?: to setup)?$/i).click()
   await expect(first).toBeHidden()
   await expect(heading).toBeVisible()
-  await expect(replyStyle).toBeVisible()
+  await expect(replyVoice).toBeVisible()
   expect(await savedReplySettings()).toEqual(before)
 })
 
@@ -81,9 +81,7 @@ test('setup shows a restricted manager only their assigned property', async ({
   await expect(page.getByText('Check the Google listing', { exact: true })).toBeVisible()
 })
 
-test('on a phone the property keeps its guides and offers two distinct goal choices', async ({
-  page,
-}) => {
+test('on a phone the property keeps its guides', async ({ page }) => {
   await signIn(page)
   await page.setViewportSize(PHONE_VIEWPORT)
   await page.goto(`/properties/${seed.propertyId}/setup`)
@@ -95,11 +93,6 @@ test('on a phone the property keeps its guides and offers two distinct goal choi
   await expect(action(page, /^Open Inbox$/i)).toBeVisible()
   await expect(action(page, /(?:Create|Set up) a portal/i)).toBeVisible()
   await expect(action(page, /Set up your team/i)).toBeVisible()
-  await expectNoHorizontalOverflow(page)
-
-  await action(page, /Set a goal/i).click()
-  await expect(page.getByText('Google rating goal', { exact: true })).toBeVisible()
-  await expect(page.getByText('Monthly portal goal', { exact: true })).toBeVisible()
   await expectNoHorizontalOverflow(page)
 })
 
@@ -153,6 +146,7 @@ test('a keyboard user can choose a property for a goal from the setup page', asy
   page,
 }) => {
   await signIn(page)
+  await page.setViewportSize(PHONE_VIEWPORT)
   await page.goto('/setup')
   await waitForHydration(page)
   await action(page, /Set a goal/i).click()
@@ -162,4 +156,6 @@ test('a keyboard user can choose a property for a goal from the setup page', asy
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
   await expect(page.getByText('Google rating goal', { exact: true })).toBeVisible()
+  await expect(page.getByText('Monthly portal goal', { exact: true })).toBeVisible()
+  await expectNoHorizontalOverflow(page)
 })

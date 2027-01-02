@@ -4,6 +4,7 @@ import { propertyId } from '#/shared/domain/ids'
 import {
   completedPropertySetupStepCount,
   firstPropertySetupSection,
+  openPropertySetupStepIn,
   openPropertySetupSteps,
   propertyAiIsOn,
   propertySetupStepLabel,
@@ -48,7 +49,7 @@ describe('property setup steps', () => {
         setup({
           ai_decision: 'needs_admin',
           responsible_manager: 'pending',
-          reply_voice: 'pending',
+          reply_language: 'pending',
         }),
       ),
     ).toBe('replies')
@@ -62,6 +63,24 @@ describe('property setup steps', () => {
       firstPropertySetupSection(setup({ responsible_manager: 'pending' })),
     ).toBeNull()
     expect(firstPropertySetupSection(setup({ portal_published: 'pending' }))).toBeNull()
+  })
+
+  it('finds the open step that is finished in one settings section, and no other', () => {
+    const current = setup({
+      reply_language: 'pending',
+      responsible_manager: 'pending',
+      portal_published: 'pending',
+    })
+
+    expect(openPropertySetupStepIn(current, 'replies')?.key).toBe('reply_language')
+    for (const section of ['danger', 'profile', null]) {
+      expect(openPropertySetupStepIn(current, section)).toBeNull()
+    }
+    expect(openPropertySetupStepIn(setup({}), 'replies')).toBeNull()
+  })
+
+  it('never takes a step without a section for the page that has none', () => {
+    expect(openPropertySetupStepIn(setup({ reviews_synced: 'waiting' }), null)).toBeNull()
   })
 
   it('counts a deferred AI decision as done and a sync as open but waiting', () => {

@@ -185,17 +185,20 @@ export function MerchantAiSettingsContent({
         fullNotice
       )}
       <HumanReviewNotice />
-      <ConsentCheckbox
-        id="merchant-ai-acknowledgement"
-        className={acknowledged ? 'bg-accent' : undefined}
-        checked={acknowledged}
-        disabled={pending || noticeForReference}
-        onCheckedChange={onAcknowledgedChange}
-        description="Required to enable or change AI features. RepKey records who agreed and the notice version they read. Turning features off does not need it."
-      >
-        I have read this notice and agree to this data use for {propertyName} on behalf of
-        my organization.
-      </ConsentCheckbox>
+      {/* A notice kept for reference leaves nothing to agree to. */}
+      {noticeForReference ? null : (
+        <ConsentCheckbox
+          id="merchant-ai-acknowledgement"
+          className={acknowledged ? 'bg-accent' : undefined}
+          checked={acknowledged}
+          disabled={pending}
+          onCheckedChange={onAcknowledgedChange}
+          description="Required to enable or change AI features. RepKey records who agreed and the notice version they read. Turning features off does not need it."
+        >
+          I have read this notice and agree to this data use for {propertyName} on behalf
+          of my organization.
+        </ConsentCheckbox>
+      )}
       {/* A refusal of the command, not of the checkbox: it ends the body, directly
           above the actions. */}
       <FormErrorBanner error={errorMessage} />

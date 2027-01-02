@@ -53,6 +53,16 @@ export function openPropertySetupSteps(
   )
 }
 
+/** The first open step that is finished on this settings page; null when none is. */
+export function openPropertySetupStepIn(
+  setup: PropertySetup,
+  section: string | null,
+): PropertySetupStep | null {
+  // The first review sync has no section, and no page finishes it.
+  if (section === null) return null
+  return openPropertySetupSteps(setup).find((step) => step.section === section) ?? null
+}
+
 export function completedPropertySetupStepCount(setup: PropertySetup): number {
   return setup.steps.filter(
     (step) => step.status === 'complete' || step.status === 'deferred',

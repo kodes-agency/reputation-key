@@ -1,6 +1,7 @@
 import type { GoogleConnectionDto } from '#/contexts/integration/public-api'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
+import { InlineLink } from '#/components/ui/inline-link'
 import { GoogleImportDiscoveryPanel } from './google-import-discovery-panel'
 import {
   discoveryErrorIsRecoverable,
@@ -26,16 +27,13 @@ function visibleError(error: unknown): string | null {
   return discoveryErrorMessage(error)
 }
 
+/** Shown for every way the details go: their time, the page's authorization, access. */
 function ClearedContentNotice({ onResume }: Readonly<{ onResume: () => void }>) {
   return (
     <Alert variant="info">
-      <AlertTitle>Google location details were cleared</AlertTitle>
+      <AlertTitle>Google location details expired</AlertTitle>
       <AlertDescription className="space-y-3">
-        <p>
-          RepKey cleared location details from this screen because its temporary
-          authorization lapsed, your access changed, or the 24-hour discovery window
-          ended. Rediscover locations to load them again.
-        </p>
+        <p>Rediscover locations to load them again.</p>
         <Button type="button" variant="outline" onClick={onResume}>
           Rediscover locations
         </Button>
@@ -61,10 +59,7 @@ export function GoogleImportManagerBody({
     return (
       <Alert variant="info">
         <AlertTitle>Connect Google to import properties</AlertTitle>
-        <AlertDescription>
-          Use the connection button above. RepKey keeps location details only while this
-          page is open, for at most 24 hours.
-        </AlertDescription>
+        <AlertDescription>Use the connection button above.</AlertDescription>
       </Alert>
     )
   }
@@ -74,8 +69,14 @@ export function GoogleImportManagerBody({
       <Alert variant="warning">
         <AlertTitle>Reconnect Google to continue</AlertTitle>
         <AlertDescription>
-          None of the saved Google connections can be used for discovery. Open Integration
-          settings to reauthorize any connection that needs attention.
+          <p>
+            No connected Google account works right now. Connect Google again above, or
+            open{' '}
+            <InlineLink to="/settings/integrations" underline="always">
+              Google accounts
+            </InlineLink>{' '}
+            to see which one needs attention.
+          </p>
         </AlertDescription>
       </Alert>
     )

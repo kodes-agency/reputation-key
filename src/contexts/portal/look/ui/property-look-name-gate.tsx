@@ -32,6 +32,7 @@ export function PropertyLookNameGate({
         <PropertyPublicDisplayNameCard
           propertyId={propertyId}
           displayName=""
+          nameConfirmed={false}
           action={saveDisplayName}
           showLookLink={false}
         />

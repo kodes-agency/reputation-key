@@ -278,6 +278,23 @@ describe('SetupReview answers', () => {
     expect(times(text, 'Skipped')).toBe(1)
   })
 
+  it('leaves out a skipped reply voice, which then follows the account', () => {
+    const skippedVoice = { replyVoice: null }
+    const html = render(
+      [answered('Harbour Inn', skippedVoice), answered('Pine House', skippedVoice)],
+      [fact('Harbour Inn'), fact('Pine House')],
+    )
+    const withLanguage = render(
+      [answered('Harbour Inn', { ...skippedVoice, language: null })],
+      [fact('Harbour Inn')],
+    )
+
+    expect(textOf(html)).not.toContain(CLOSING)
+    expect(textOf(html)).not.toContain('Reply voice')
+    expect(textOf(withLanguage)).toContain(CLOSING)
+    expect(textOf(withLanguage)).not.toContain('Reply voice')
+  })
+
   it('does not point to the setup list for a skipped public display name', () => {
     const html = render(
       [answered('Harbour Inn', { displayName: null })],

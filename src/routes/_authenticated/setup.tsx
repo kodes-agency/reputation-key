@@ -8,7 +8,10 @@ import { roleUnavailable } from '#/shared/auth/route-notice'
 import { can } from '#/shared/domain/permissions'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { useCapabilities } from '#/shared/hooks/useCapabilities'
-import { WorkspaceGuides } from '#/contexts/reporting/property-overview/ui/setup-paths'
+import {
+  setupProgress,
+  WorkspaceGuides,
+} from '#/contexts/reporting/property-overview/ui/setup-paths'
 import { GuidedSetup } from './-guided-setup'
 
 export const Route = createFileRoute('/_authenticated/setup')({
@@ -39,9 +42,7 @@ function WorkspaceSetup() {
     return {
       id,
       name,
-      progress: summary
-        ? `${summary.completedCount} of ${summary.stepCount} steps`
-        : undefined,
+      progress: summary && setupProgress(summary),
     }
   })
   const importAllowed = allowed('property.import_gbp_v2') && has('property.import_gbp_v2')

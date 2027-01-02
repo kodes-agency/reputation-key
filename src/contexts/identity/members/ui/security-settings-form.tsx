@@ -93,7 +93,7 @@ export function SecuritySettingsForm({ changePassword, staff = false }: Props) {
           </CardContent>
           <CardFooter>
             <FormActions form={form} error={changePassword.error}>
-              <SubmitButton mutation={changePassword} form={form}>
+              <SubmitButton mutation={changePassword} form={form} requireChange>
                 Update password
               </SubmitButton>
             </FormActions>

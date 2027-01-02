@@ -3,6 +3,23 @@ import { SectionTitle } from '#/components/ui/section-title'
 import { TONE_FILL, TONE_INK, type Tone } from '#/components/ui/tone'
 import { cn } from '#/shared/class-names/utils'
 
+/** In a report the answer is the strongest line under its heading, never its faintest. */
+function ReportAnswer({
+  figure,
+  answer,
+  tone,
+}: Readonly<{ figure: string | null; answer: string | undefined; tone: Tone }>) {
+  const ink = tone === 'neutral' ? undefined : TONE_INK[tone]
+  if (figure !== null)
+    return (
+      <p className={cn('text-sm tabular-nums', ink)}>
+        <b className="text-3xl">{figure}</b> {answer}
+      </p>
+    )
+  if (answer === undefined) return null
+  return <p className={cn('text-base font-semibold tabular-nums', ink)}>{answer}</p>
+}
+
 /** Answer first in the DOM; evidence stacks below it in a narrow page container. */
 export function CheckInSection({
   title,
@@ -10,6 +27,7 @@ export function CheckInSection({
   compact = false,
   layout = 'band',
   hint,
+  figure = null,
   answer,
   aside,
   footer,
@@ -22,6 +40,8 @@ export function CheckInSection({
   /** One column of a larger report, separated by the parent’s rules. */
   layout?: 'band' | 'report'
   hint?: string
+  /** In a report: the one number the section is about, before the answer that explains it. */
+  figure?: string | null
   answer?: string
   aside?: ReactNode
   footer?: ReactNode
@@ -35,11 +55,7 @@ export function CheckInSection({
         <SectionTitle id={headingId} tabIndex={-1}>
           {title}
         </SectionTitle>
-        {answer !== undefined && (
-          <p className={cn('text-base font-semibold tabular-nums', TONE_INK[tone])}>
-            {answer}
-          </p>
-        )}
+        <ReportAnswer figure={figure} answer={answer} tone={tone} />
         {hint ? <p className="text-sm text-muted-foreground">{hint}</p> : null}
         {aside}
         {children}

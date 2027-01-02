@@ -18,7 +18,6 @@ const UNCONFIGURED: PropertySetupFacts = {
   merchantAiState: 'disabled',
   aiDecisionDeferred: false,
   responsibleManagerAssigned: true,
-  replyVoiceConfigured: false,
   portalPublished: false,
   propertyActive: true,
   googleReviewCount: null,
@@ -56,10 +55,10 @@ describe('getPropertySetup', () => {
       ['reply_language', 'pending'],
       ['ai_decision', 'pending'],
       ['responsible_manager', 'complete'],
-      ['reply_voice', 'pending'],
+      ['reply_voice', 'complete'],
       ['portal_published', 'pending'],
     ])
-    expect(setup.attentionCount).toBe(4)
+    expect(setup.attentionCount).toBe(3)
   })
 
   it('lets the viewer role decide needs_admin for a granted PropertyManager', async () => {
@@ -74,7 +73,7 @@ describe('getPropertySetup', () => {
     expect(setup.steps.find((step) => step.key === 'ai_decision')?.status).toBe(
       'needs_admin',
     )
-    expect(setup.attentionCount).toBe(4)
+    expect(setup.attentionCount).toBe(3)
   })
 
   it('adds the Google rating goal step for a viewer who may set one, and only for them', async () => {

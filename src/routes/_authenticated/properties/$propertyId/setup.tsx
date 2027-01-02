@@ -14,12 +14,15 @@ import {
   propertySetupStepLabel,
   propertySetupStepTarget,
   propertySetupStepSearch,
+  type PropertySetupStepTarget,
 } from '#/components/features/property-setup/property-setup-steps'
 import { partitionWorkspaceProperties } from '#/contexts/property/lifecycle/ui/property-workspace'
 import {
   SetupGuides,
   type GuideTask,
 } from '#/contexts/reporting/property-overview/ui/setup-guides'
+import { setupProgress } from '#/contexts/reporting/property-overview/ui/setup-paths'
+import type { PropertySetupStep } from '#/contexts/reporting/public-api'
 
 export const Route = createFileRoute('/_authenticated/properties/$propertyId/setup')({
   staticData: {
@@ -36,6 +39,40 @@ export const Route = createFileRoute('/_authenticated/properties/$propertyId/set
   component: SetupRoute,
 })
 
+/** Opens the step's guided questions where there are some, otherwise its own page. */
+function StepAction({
+  propertyId,
+  step,
+  target,
+  start,
+}: Readonly<{
+  propertyId: string
+  step: PropertySetupStep
+  target: PropertySetupStepTarget
+  start: (() => void) | null
+}>) {
+  const name = `Start ${propertySetupStepLabel(step)}`
+  if (start)
+    return (
+      <Button variant="outline" aria-label={name} onClick={start}>
+        Start
+      </Button>
+    )
+  const isPortal = step.key === 'portal_published'
+  return (
+    <Button variant="outline" asChild>
+      <Link
+        to={target}
+        params={{ propertyId }}
+        search={propertySetupStepSearch(step)}
+        aria-label={isPortal ? 'Open portals' : name}
+      >
+        {isPortal ? 'Open portals' : 'Start'}
+      </Link>
+    </Button>
+  )
+}
+
 function SetupRoute() {
   const { propertyId } = Route.useParams()
   const {
@@ -46,6 +83,7 @@ function SetupRoute() {
   // A removed property has no setup left to finish.
   const { workspace } = partitionWorkspaceProperties(list?.properties ?? [])
   const otherProperties = workspace.filter((p) => p.id !== propertyId)
+  const activeCount = workspace.filter((p) => p.lifecycleState === 'active').length
   const { data: summaries } = useQuery({
     ...propertySetupSummariesQuery,
     enabled: otherProperties.length > 0,
@@ -56,16 +94,11 @@ function SetupRoute() {
   const others = otherProperties.map((p) => {
     const summary = byProperty.get(p.id)
     const next = summary?.nextStep
-    const progress = summary
-      ? summary.completedCount === summary.stepCount
-        ? 'All set up'
-        : [
-            `${summary.completedCount} of ${summary.stepCount} done`,
-            next && propertySetupStepLabel(next),
-          ]
-            .filter(Boolean)
-            .join(' · ')
-      : undefined
+    const progress =
+      summary &&
+      [setupProgress(summary), next && propertySetupStepLabel(next)]
+        .filter(Boolean)
+        .join(' · ')
     return { id: p.id, name: p.name, progress }
   })
   const canOpenInbox = can('inbox.read') && has('inbox.use')
@@ -79,7 +112,7 @@ function SetupRoute() {
     has('property.publish_reply')
   const { user } = Route.useRouteContext()
   const invitation = useSetupInvitation()
-  const tasks: GuideTask[] = setup.steps.map((step) => {
+  const guideTask = (step: PropertySetupStep, start: (() => void) | null): GuideTask => {
     const target = propertySetupStepTarget(step)
     const allowed =
       step.status === 'pending' &&
@@ -89,46 +122,34 @@ function SetupRoute() {
         (property.lifecycleState === 'active' &&
           can('portal.read') &&
           has('portal.read'))) &&
-      (step.key !== 'reply_voice' ||
-        (can('reply_library.manage') && has('property.publish_reply'))) &&
       (step.key !== 'responsible_manager' ||
         (can('member.list') && can('property.update')))
-    const label = propertySetupStepLabel(step)
     return {
       ...step,
-      label,
+      label: propertySetupStepLabel(step),
       action:
         allowed && target ? (
-          <Button variant="secondary" asChild>
-            <Link
-              to={target}
-              params={{ propertyId }}
-              search={propertySetupStepSearch(step)}
-              aria-label={
-                step.key === 'portal_published' ? 'Open portals' : `Start ${label}`
-              }
-            >
-              {step.key === 'portal_published' ? 'Open portals' : 'Start'}
-            </Link>
-          </Button>
+          <StepAction propertyId={propertyId} step={step} target={target} start={start} />
         ) : null,
     }
-  })
+  }
   return (
     <GuidedSetup
       key={propertyId}
       locations={property.lifecycleState === 'active' ? [property] : []}
       current
+      steps={setup.steps}
       viewerUserId={user.id}
     >
-      {(paths) => (
+      {(paths, start) => (
         <SetupGuides
           propertyId={propertyId}
           name={property.name}
           inbox={canOpenInbox ? (canReply ? 'reply' : 'read') : null}
           invitation={property.lifecycleState === 'active' ? invitation : null}
-          tasks={tasks}
+          tasks={setup.steps.map((step) => guideTask(step, start(step.key)))}
           others={others}
+          activeCount={activeCount}
         >
           {paths}
         </SetupGuides>

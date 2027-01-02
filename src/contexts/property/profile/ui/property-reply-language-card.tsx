@@ -136,7 +136,7 @@ export function PropertyReplyLanguageCard({ property, updateProperty }: Props) {
 
         <CardFooter className="border-t">
           <FormActions form={form} error={updateProperty.error}>
-            <SubmitButton mutation={updateProperty} form={form}>
+            <SubmitButton mutation={updateProperty} form={form} requireChange>
               Save reply language
             </SubmitButton>
           </FormActions>

@@ -70,6 +70,8 @@ function PropertyProfileSettings() {
           key={`${propertyId}:display-name:${displayName}`}
           propertyId={propertyId}
           displayName={displayName}
+          nameConfirmed={portalExperience.publicDisplayNameConfirmed}
+          propertyName={data.property.name}
           action={savePublicDisplayName}
         />
       ) : null}

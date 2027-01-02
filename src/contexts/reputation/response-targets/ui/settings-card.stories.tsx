@@ -94,6 +94,50 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
 
+// The page sets targets; how they are kept is folded until someone asks, and then
+// says in plain words what each figure counts and what it leaves out.
+export const PerformanceIsFoldedUntilOpened: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(canvas.queryAllByRole('term')).toHaveLength(0)
+    expect(canvas.queryByRole('heading', { level: 3 })).toBeNull()
+    expect(
+      canvas.getByText(/^The time from a new, changed or reopened review/),
+    ).not.toHaveTextContent(/onboarding/i)
+
+    for (const name of [
+      'Show Google review performance',
+      'Show private feedback performance',
+    ])
+      await userEvent.click(canvas.getByRole('button', { name }))
+
+    // Nine Google figures and seven of private feedback, two presses away.
+    expect(canvas.getAllByRole('term')).toHaveLength(16)
+    for (const label of [
+      'Reviews counted',
+      'Feedback counted',
+      'Not counted: from before you connected Google',
+      'Not counted: no saved time',
+    ])
+      expect(canvas.getByText(label)).toBeVisible()
+    expect(canvas.getAllByText('Opened again')).toHaveLength(2)
+    for (const name of [
+      'Google review response performance',
+      'Private feedback performance',
+    ])
+      expect(
+        canvas
+          .getByRole('heading', { level: 3, name })
+          .closest('[data-slot="collapsible-content"]'),
+      ).not.toHaveTextContent(/cycle|onboarding|proof/i)
+  },
+}
+
+export const PerformanceIsFoldedUntilOpenedLight: Story = {
+  ...PerformanceIsFoldedUntilOpened,
+  parameters: { theme: 'light' },
+}
+
 export const Cleared: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -129,6 +173,7 @@ export const ResetRestoresTheSavedHours: Story = {
     await expect(google).toHaveValue(24)
     // The actions end the group's panel, with the primary last.
     const save = canvas.getAllByRole('button', { name: 'Save target' })[1]!
+    await waitFor(() => expect(save).toBeDisabled())
     expect(save.closest('form')).toContainElement(feedback)
   },
 }
@@ -168,4 +213,54 @@ export const LowRatingTargetIsASwitchAndARatingSelect: Story = {
 export const LowRatingTargetIsASwitchAndARatingSelectLight: Story = {
   ...LowRatingTargetIsASwitchAndARatingSelect,
   parameters: { theme: 'light' },
+}
+
+// The rule names the low-rating hours, and the ordinary hours can be the ones to change.
+// Save judges the values as they are now: it refuses again while they are still wrong,
+// and sends them once they are right.
+export const SavesAfterTheOtherHoursAreCorrected: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    mocked(updatePolicy).mockClear()
+    const save = canvas.getAllByRole('button', { name: 'Save target' })[0]!
+    const ordinary = canvas.getByLabelText('Hours', {
+      selector: '#google_review_response-hours',
+    })
+    const setHours = async (field: HTMLElement, hours: string) => {
+      await userEvent.clear(field)
+      await userEvent.type(field, hours)
+    }
+    const refusal = 'The low-rating target must not be longer than the ordinary target'
+
+    await userEvent.click(
+      canvas.getByRole('switch', { name: 'Answer low-rated reviews sooner' }),
+    )
+    const low = await canvas.findByLabelText('Within (hours)')
+    await setHours(low, '48')
+    await userEvent.click(save)
+    await expect(await canvas.findByText(refusal)).toBeVisible()
+
+    await setHours(ordinary, '36')
+    await userEvent.click(save)
+    await waitFor(() => expect(save).toBeEnabled())
+    await expect(canvas.getByText(refusal)).toBeVisible()
+    await expect(low).toHaveAttribute('aria-invalid', 'true')
+    await expect(save).toHaveFocus()
+    expect(updatePolicy).not.toHaveBeenCalled()
+
+    await setHours(ordinary, '72')
+    // A double click while the first one is being sent sends nothing more.
+    mocked(updatePolicy).mockImplementationOnce(
+      () => new Promise((resolve) => setTimeout(resolve, 200)),
+    )
+    await userEvent.dblClick(save)
+    await waitFor(() => expect(updatePolicy).toHaveBeenCalledOnce())
+    expect(updatePolicy).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        durationMinutes: 72 * 60,
+        lowRating: { threshold: 2, durationMinutes: 48 * 60 },
+      }),
+    })
+    expect(canvas.queryByText(refusal)).toBeNull()
+  },
 }

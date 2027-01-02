@@ -3,12 +3,11 @@
 // "Set goal" opens the wizard on the Goals page, and a dash says there is
 // neither. In the table the target and the status are two deliberate lines
 // (the target never breaks; the longest status, "New reviews too low", gets a
-// line of its own); stacked on a phone they are one quiet line of the
-// row, "Google goal: 4.5 · On pace" ("Goal:" where it shares the line with the
-// work that waits), whose link is padded into a tap target that stays inside the
-// row's gaps. "Set goal" is the column's one action, so it is in the medium weight
-// with a chevron that says it goes on (to the wizard), in the text's ink as every
-// link in a row but the name (`row-link.ts`). It is not an add, so not a Plus
+// line of its own); stacked on a phone they are one quiet line of the row,
+// "Goal: 4.5 · On pace", whose link is padded into a tap target that stays inside
+// the row's gaps. "Set goal" is the column's one action, so it is in the medium
+// weight with a chevron that says it goes on (to the wizard), in the text's ink as
+// every link in a row but the name (`row-link.ts`). It is not an add, so not a Plus
 // (`AddAction`), and the chevron is the sidebar's, already in first paint.
 import { Link } from '@tanstack/react-router'
 import { ChevronRight } from 'lucide-react'
@@ -27,21 +26,21 @@ import type {
 const PHONE_TAP_AREA = 'max-md:min-h-(--control-touch) max-md:min-w-(--control-touch)'
 
 /** The table's column header names the figure; stacked, its own label does. */
-function GoalLabel({ short }: Readonly<{ short: boolean }>) {
-  if (!short) return <span className="@4xl:sr-only">Google goal: </span>
-  return (
-    <>
-      <span aria-hidden="true" className="@4xl:hidden">
-        Goal:{' '}
-      </span>
-      <span className="sr-only">Google goal: </span>
-    </>
-  )
-}
+const GOAL_LABEL = (
+  <>
+    <span aria-hidden="true" className="@4xl:hidden">
+      Goal:
+    </span>
+    <span className="sr-only">Google goal: </span>
+  </>
+)
+
+/** Stacked, the label and the link are level; in the table only the link is drawn. */
+const LABELLED = '@max-4xl:inline-flex @max-4xl:items-center @max-4xl:gap-1'
 
 /**
  * "4.5" over "On pace" in the table (the goal's page), "Set goal" (the wizard),
- * or a dash. Stacked on a phone it is one quiet line, named "Google goal"; in
+ * or a dash. Stacked on a phone it is one quiet line, named "Goal"; in
  * the table the column header names it.
  */
 export function GoogleGoalValue({
@@ -49,14 +48,11 @@ export function GoogleGoalValue({
   fleet,
   propertyId,
   propertyName,
-  sharesLine = false,
 }: Readonly<{
   comparison: PropertyComparison | undefined
   fleet: DataState
   propertyId: string
   propertyName: string
-  /** Stacked, the row's work is on the same line: the label on screen is short. */
-  sharesLine?: boolean
 }>) {
   const { can } = usePermissions()
   if (!comparison) {
@@ -65,11 +61,10 @@ export function GoogleGoalValue({
     ) : null
   }
   const cell = googleGoalCell(comparison.ratingGoal, can('goal.create'))
-  const label = <GoalLabel short={sharesLine} />
   if (cell.kind === 'none') {
     return (
-      <span className="text-muted-foreground">
-        {label}
+      <span className={cn('text-muted-foreground', LABELLED)}>
+        {GOAL_LABEL}
         <span aria-hidden="true">–</span>
         <span className="sr-only">none</span>
       </span>
@@ -77,8 +72,8 @@ export function GoogleGoalValue({
   }
   if (cell.kind === 'set') {
     return (
-      <span>
-        {label}
+      <span className={LABELLED}>
+        {GOAL_LABEL}
         <Link
           to="/properties/$propertyId/goals"
           params={{ propertyId }}
@@ -97,8 +92,8 @@ export function GoogleGoalValue({
     )
   }
   return (
-    <span>
-      {label}
+    <span className={LABELLED}>
+      {GOAL_LABEL}
       <Link
         to="/properties/$propertyId/goals/google-rating"
         params={{ propertyId }}

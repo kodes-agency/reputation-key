@@ -53,6 +53,66 @@ function progressItem(row: Item): ImportProgressItemDto {
   }
 }
 
+type ItemGroup = Readonly<{
+  status: GbpImportItemStatus
+  outcomeCode: Item['outcomeCode']
+  count: number
+  attempted: boolean
+}>
+type StatusCounts = Readonly<Record<GbpImportItemStatus, number>>
+
+const countByStatus = (groups: readonly ItemGroup[]): StatusCounts =>
+  Object.fromEntries(
+    GBP_IMPORT_ITEM_STATUSES.map((status) => [
+      status,
+      groups
+        .filter((group) => group.status === status)
+        .reduce((total, group) => total + group.count, 0),
+    ]),
+  ) as Record<GbpImportItemStatus, number>
+
+/** How the finished items ended; an item without an outcome says nothing. */
+function outcomeKinds(groups: readonly ItemGroup[]) {
+  const kinds = groups.flatMap(({ outcomeCode }) =>
+    outcomeCode ? [IMPORT_OUTCOME_PRESENTATION[outcomeCode].reducerClass] : [],
+  )
+  const hasSuccess = kinds.includes('success')
+  return {
+    hasSuccess,
+    hasPositive: hasSuccess || kinds.includes('benign_skip'),
+    hasFailure: kinds.includes('failure'),
+    isAllCancelled: kinds.every((kind) => kind === 'cancellation'),
+  }
+}
+
+function finishedStatus(
+  groups: readonly ItemGroup[],
+  counts: StatusCounts,
+  totalCount: number,
+): ImportParentStatus {
+  const { hasSuccess, hasPositive, hasFailure, isAllCancelled } = outcomeKinds(groups)
+  if (hasSuccess && counts.imported + counts.relinked === totalCount) return 'completed'
+  if (!hasPositive && isAllCancelled) return 'cancelled'
+  if (!hasPositive && hasFailure) return 'failed'
+  // A location that was already linked is no issue by itself.
+  return hasPositive && counts.failed === 0 && counts.cancelled === 0
+    ? 'completed'
+    : 'completed_with_issues'
+}
+
+function parentStatus(
+  groups: readonly ItemGroup[],
+  counts: StatusCounts,
+  totalCount: number,
+  hasFinishedBefore: boolean,
+): ImportParentStatus {
+  if (counts.pending + counts.processing === 0) {
+    return finishedStatus(groups, counts, totalCount)
+  }
+  const hasStarted = hasFinishedBefore || groups.some((group) => group.attempted)
+  return counts.pending === totalCount && !hasStarted ? 'queued' : 'processing'
+}
+
 /** Counts and outcomes come from checkpoints; there are no writable progress counters. */
 export async function getImportProgress(
   db: Database,
@@ -91,38 +151,17 @@ export async function getImportProgress(
           ),
         )
         .groupBy(googleImportItems.status, googleImportItems.outcomeCode)
-      const counts = Object.fromEntries(
-        GBP_IMPORT_ITEM_STATUSES.map((status) => [status, 0]),
-      ) as Record<GbpImportItemStatus, number>
-      let success = false,
-        positive = false,
-        failure = false,
-        allCancelled = true,
-        attempted = parent.firstTerminalAt !== null
-      for (const group of groups) {
-        counts[group.status] += group.count
-        attempted ||= group.attempted
-        if (group.outcomeCode) {
-          const kind = IMPORT_OUTCOME_PRESENTATION[group.outcomeCode].reducerClass
-          success ||= kind === 'success'
-          positive ||= kind === 'success' || kind === 'benign_skip'
-          failure ||= kind === 'failure'
-          allCancelled &&= kind === 'cancellation'
-        }
-      }
+      const counts = countByStatus(groups)
       const totalCount = Object.values(counts).reduce((a, b) => a + b, 0)
       if (totalCount !== parent.totalCount)
         throw new Error('Google import item checkpoint is incomplete')
       const processedCount = totalCount - counts.pending - counts.processing
-      const active = counts.pending + counts.processing > 0
-      let status: ImportParentStatus
-      if (active)
-        status = counts.pending === totalCount && !attempted ? 'queued' : 'processing'
-      else if (success && counts.imported + counts.relinked === totalCount)
-        status = 'completed'
-      else if (!positive && allCancelled) status = 'cancelled'
-      else if (!positive && failure) status = 'failed'
-      else status = 'completed_with_issues'
+      const status = parentStatus(
+        groups,
+        counts,
+        totalCount,
+        parent.firstTerminalAt !== null,
+      )
       const rows = await tx
         .select()
         .from(googleImportItems)

@@ -143,7 +143,6 @@ export function NotificationQuietHoursCard({
               Your quiet hours
             </SectionTitle>
             <QuietHoursEditor
-              key={`personal:${settings.quietHoursStart}:${settings.quietHoursEnd}`}
               start={settings.quietHoursStart}
               end={settings.quietHoursEnd}
               categoryLabel="Your quiet hours"
@@ -202,11 +201,12 @@ export function NotificationQuietHoursCard({
             {overriding ? (
               <>
                 <QuietHoursEditor
-                  key={`${property.id}:${effective.quietHoursStart}:${effective.quietHoursEnd}`}
+                  key={property.id}
                   start={propertyWindow.quietHoursStart}
                   end={propertyWindow.quietHoursEnd}
                   categoryLabel={property.name}
                   disabled={pending}
+                  hint="Leave both times empty to send this property's email at any hour."
                   onSave={(quietHoursStart, quietHoursEnd) =>
                     saveEditor(
                       {
@@ -233,9 +233,6 @@ export function NotificationQuietHoursCard({
                     )
                   }
                 />
-                <p className="text-sm text-muted-foreground">
-                  Leave both times empty to send this property&apos;s email at any hour.
-                </p>
               </>
             ) : null}
           </section>

@@ -5,11 +5,11 @@ import { Link } from '@tanstack/react-router'
 import {
   ArrowRight,
   Bell,
-  Building2,
   ChevronRight,
   Link2,
   MessageCircle,
   PenLine,
+  QrCode,
   Sparkles,
   Target,
   Users,
@@ -24,7 +24,11 @@ import { PropertyPickerList } from '#/components/forms/property-picker'
 import { SectionTitle } from '#/components/ui/section-title'
 import { PageShell } from '#/components/layout/page-shell'
 import { PageHeader } from '#/components/layout/page-header'
-import { EverydayGuides } from './setup-guides'
+import type {
+  PropertySetupStep,
+  PropertySetupStepKey,
+} from '#/contexts/reporting/public-api'
+import { EverydayGuides, PropertySetupRows } from './setup-guides'
 
 export type SetupLocation = Readonly<{
   id: string
@@ -32,6 +36,11 @@ export type SetupLocation = Readonly<{
   progress?: string | undefined
 }>
 const paths = {
+  portal: [
+    'Set up a portal',
+    'Add a page for another place, such as a table or a second desk.',
+    QrCode,
+  ],
   reply: [
     'Answer a review',
     'Find a review that needs a reply and check your draft.',
@@ -48,7 +57,7 @@ const paths = {
     Sparkles,
   ],
   style: [
-    'Set your reply style',
+    'Set the reply voice',
     'Try a greeting, choose a language and preview your signature.',
     PenLine,
   ],
@@ -68,32 +77,82 @@ const paths = {
     Link2,
   ],
 } as const
-export type SetupPath = keyof typeof paths | 'portal'
+export type SetupPath = keyof typeof paths
 
 export function pathName(path: SetupPath) {
-  return path === 'portal' ? 'Set up a portal' : paths[path][0]
+  return paths[path][0]
+}
+
+/** The setup step a guided task finishes; the other tasks have none. */
+const stepOfTask: Partial<Record<SetupPath, PropertySetupStepKey>> = {
+  google: 'google_linked',
+  ai: 'ai_decision',
+  alerts: 'responsible_manager',
+  style: 'reply_voice',
+  goal: 'rating_goal',
+  portal: 'portal_published',
+}
+
+/** The guided tasks to list beside a property's steps, so that none stands twice. */
+export function tasksBesideSteps(
+  available: readonly SetupPath[],
+  steps: readonly PropertySetupStep[],
+): readonly SetupPath[] {
+  return available.filter((task) => {
+    const step = steps.find(({ key }) => key === stepOfTask[task])
+    if (!step) return true
+    // After the first portal, another one is new work.
+    if (task === 'portal') return step.status === 'complete'
+    // A step put off with "Not now" has no link of its own: the task is the way back.
+    return (task === 'ai' || task === 'goal') && step.status === 'deferred'
+  })
+}
+
+/**
+ * The guided task an open step starts with. The other steps open their own page:
+ * their task would only stand in front of it, ask for something else or, for AI
+ * that was turned off or needs a renewed agreement, have no question left.
+ */
+export function guidedTaskOf(stepKey: PropertySetupStepKey): SetupPath | null {
+  if (stepKey === 'portal_published') return 'portal'
+  return stepKey === 'responsible_manager' ? 'alerts' : null
+}
+
+export function setupProgress({
+  completedCount,
+  stepCount,
+}: Readonly<{ completedCount: number; stepCount: number }>) {
+  return completedCount === stepCount
+    ? 'All set up'
+    : `${completedCount} of ${stepCount} done`
 }
 
 export function SetupTasks({
   available,
+  hero,
   start,
-}: Readonly<{ available: readonly SetupPath[]; start: (task: SetupPath) => void }>) {
+}: Readonly<{
+  available: readonly SetupPath[]
+  /** The portal as a large card above the rows, where no step asks for one. */
+  hero: boolean
+  start: (task: SetupPath) => void
+}>) {
   return (
     <div className="space-y-4">
-      {available.includes('portal') && (
+      {hero && available.includes('portal') && (
         <section
           aria-labelledby="create-portal-guide"
           className="space-y-4 rounded-xl bg-primary p-6 text-primary-foreground sm:p-8"
         >
-          <p className="text-sm font-medium">Guest feedback</p>
+          <p className="text-sm font-medium">Customer feedback</p>
           <h2
             id="create-portal-guide"
             className="max-w-sm text-2xl font-semibold tracking-tight text-balance"
           >
-            Give guests a page to rate their visit
+            Give customers a page to rate their visit
           </h2>
           <p className="max-w-md text-sm leading-relaxed">
-            Choose where guests will scan the code, design the page and check it on a
+            Choose where customers will scan the code, design the page and check it on a
             phone before publishing.
           </p>
           <Button variant="secondary" onClick={() => start('portal')}>
@@ -103,7 +162,7 @@ export function SetupTasks({
       )}
       <ul className="divide-y">
         {available.map((task) => {
-          if (task === 'portal') return null
+          if (hero && task === 'portal') return null
           const [title, description, Icon] = paths[task]
           return (
             <li key={task}>
@@ -267,29 +326,7 @@ export function WorkspaceGuides({
               {filter}
               {clear}
               {!visible.length && <p role="status">No matching properties.</p>}
-              <ul className="divide-y">
-                {visible.map((p) => (
-                  <li key={p.id}>
-                    <RowButton variant="ghost" asChild>
-                      <Link
-                        to="/properties/$propertyId/setup"
-                        params={{ propertyId: p.id }}
-                      >
-                        <span className="flex min-w-0 items-center gap-3">
-                          <Building2 aria-hidden="true" />
-                          <span className="min-w-0 wrap-anywhere">
-                            {p.name}
-                            <span className="block font-normal text-muted-foreground">
-                              {p.progress}
-                            </span>
-                          </span>
-                        </span>
-                        <ChevronRight aria-hidden="true" />
-                      </Link>
-                    </RowButton>
-                  </li>
-                ))}
-              </ul>
+              <PropertySetupRows properties={visible} />
             </section>
           )}
           <EverydayGuides />

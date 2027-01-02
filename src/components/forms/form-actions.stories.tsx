@@ -28,10 +28,12 @@ function SavedGroup({
   saved,
   onSave,
   mutation = IDLE,
+  requireChange = false,
 }: Readonly<{
   saved: string
   onSave: (name: string) => Promise<void>
   mutation?: Mutation
+  requireChange?: boolean
 }>) {
   const form = useForm({
     defaultValues: { name: saved },
@@ -52,7 +54,7 @@ function SavedGroup({
         </CardContent>
         <CardFooter>
           <FormActions form={form} error={mutation.error} pending={mutation.isPending}>
-            <SubmitButton mutation={mutation} form={form}>
+            <SubmitButton mutation={mutation} form={form} requireChange={requireChange}>
               Save profile
             </SubmitButton>
           </FormActions>
@@ -63,12 +65,16 @@ function SavedGroup({
 }
 
 /** The page: a save changes the saved name, which remounts the group on it. */
-function Page({ initial = 'Harborline Suites' }: Readonly<{ initial?: string }>) {
+function Page({
+  initial = 'Harborline Suites',
+  requireChange,
+}: Readonly<{ initial?: string; requireChange?: boolean }>) {
   const [saved, setSaved] = useState(initial)
   return (
     <SavedGroup
       key={saved}
       saved={saved}
+      requireChange={requireChange}
       onSave={async (name) => {
         setSaved(name)
       }}
@@ -153,6 +159,28 @@ export const ResetRestoresTheSavedValue: Story = {
       expect(canvas.queryByRole('button', { name: 'Reset' })).toBeNull(),
     )
     expect(name).toHaveFocus()
+  }),
+}
+
+/** A Save that requires a change waits for one, and again after Reset and after a save. */
+export const SaveWaitsForAChange: Story = {
+  render: () => <Page requireChange />,
+  play: playInThemes(async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const save = () => canvas.getByRole('button', { name: 'Save profile' })
+    const name = () => canvas.getByRole('textbox', { name: NAME })
+    expect(save()).toBeDisabled()
+
+    await userEvent.type(name(), ' & Spa')
+    await waitFor(() => expect(save()).toBeEnabled())
+    await userEvent.click(await canvas.findByRole('button', { name: 'Reset' }))
+    await waitFor(() => expect(save()).toBeDisabled())
+
+    await userEvent.type(name(), ' & Spa')
+    await waitFor(() => expect(save()).toBeEnabled())
+    await userEvent.click(save())
+    await waitFor(() => expect(save()).toBeDisabled())
+    expect(name()).toHaveValue('Harborline Suites & Spa')
   }),
 }
 

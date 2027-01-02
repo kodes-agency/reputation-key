@@ -37,6 +37,7 @@ import {
 import { SetupQuestionnaire, setupQuestionCount } from './setup-questionnaire'
 import { SetupResults } from './setup-results'
 import { SetupReview } from './setup-review'
+import { useReportAsking, type OnAskingChange } from './use-report-asking'
 import { useSetupFacts, type SetupFactsState } from './use-setup-facts'
 import { TouchInlineLink } from '#/components/ui/inline-touch-link'
 
@@ -49,6 +50,8 @@ type Props = Readonly<{
    * the Google rating goal of a single-Property import (decision 9).
    */
   then?: ReactNode
+  /** A question or the review is open: its button is the page's main one. */
+  onAskingChange?: OnAskingChange
 }>
 
 function writeFnsFrom(
@@ -125,6 +128,7 @@ function SetupFlow({
   fns,
   viewerUserId,
   then,
+  onAskingChange,
 }: Readonly<{
   facts: readonly SetupPropertyFacts[]
   members: ReadonlyMap<string, SetupMember>
@@ -133,10 +137,12 @@ function SetupFlow({
   fns: PropertySetupFns
   viewerUserId: string
   then: ReactNode
+  onAskingChange: OnAskingChange | undefined
 }>) {
   const { identityKeys } = createKeys(useTenantScope())
   const queryClient = useQueryClient()
   const [phase, setPhase] = useState<'questions' | 'review' | 'results'>('questions')
+  useReportAsking(phase !== 'results', onAskingChange)
   const [answers, setAnswers] = useState<SetupAnswers>(() =>
     initialSetupAnswers(facts, viewerUserId),
   )
@@ -260,12 +266,14 @@ export function SetupStepBody({
   fns,
   viewerUserId,
   then,
+  onAskingChange,
 }: Readonly<{
   focus?: SetupFocus
   ready: Extract<SetupFactsState, { status: 'ready' }>
   fns: PropertySetupFns
   viewerUserId: string
   then: ReactNode
+  onAskingChange?: OnAskingChange
 }>) {
   const [snapshot] = useState(ready)
   if (setupQuestionCount(snapshot.facts, focus) === 0) {
@@ -286,6 +294,7 @@ export function SetupStepBody({
       fns={fns}
       viewerUserId={viewerUserId}
       then={then}
+      onAskingChange={onAskingChange}
     />
   )
 }
@@ -353,7 +362,13 @@ function ImportedPropertyLinks({ properties }: Pick<Props, 'properties'>) {
  * Inbox starts, then the questions of decision 2, each answered once for every
  * property the import produced, then one review and one save.
  */
-export function SetupPropertiesStep({ properties, fns, viewerUserId, then }: Props) {
+export function SetupPropertiesStep({
+  properties,
+  fns,
+  viewerUserId,
+  then,
+  onAskingChange,
+}: Props) {
   const state = useSetupFacts(properties, fns)
 
   return (
@@ -393,6 +408,7 @@ export function SetupPropertiesStep({ properties, fns, viewerUserId, then }: Pro
           fns={fns}
           viewerUserId={viewerUserId}
           then={then}
+          onAskingChange={onAskingChange}
         />
       )}
     </section>

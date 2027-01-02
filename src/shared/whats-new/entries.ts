@@ -132,7 +132,7 @@ export const PRODUCT_UPDATES: readonly ProductUpdate[] = [
     kind: 'highlight',
     audience: 'everyone',
     title: 'Get started with one task at a time',
-    body: 'Open Setup & guides to choose a task, like setting your reply style or creating a portal. You can review your choices before saving.',
+    body: 'Open Setup & guides to choose a task, like setting the reply voice or creating a portal. You can review your choices before saving.',
     icon: 'Check',
   },
   {

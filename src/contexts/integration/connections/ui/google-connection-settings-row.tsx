@@ -1,10 +1,17 @@
+import { useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import type { ConnectionUsage } from '../contracts'
+import { Button } from '#/components/ui/button'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '#/components/ui/collapsible'
+import { offersPropertySearch, searchMatcher } from '#/components/ui/property-search'
+import { SearchField } from '#/components/ui/search-field'
 import { InlineLink } from '#/components/ui/inline-link'
 import { ConnectGoogleButton } from './connect-google-button'
-import {
-  ConfirmationDialog,
-  ConfirmationTrigger,
-} from '#/components/ui/confirmation-dialog'
+import { ConfirmationDialog } from '#/components/ui/confirmation-dialog'
 import { StatusBadge, type StatusMap } from '#/components/ui/status-badge'
 import type {
   GoogleAuthUrlInput,
@@ -39,6 +46,68 @@ const CONNECTION_STATUS: StatusMap<GoogleConnectionStatus> = {
   failed: { label: 'Connection unavailable', tone: 'negative' },
 }
 
+/** A few properties are shown outright; so is any list with one that needs a person. */
+const OPEN_UP_TO_PROPERTIES = 3
+
+function LinkedProperties({ usage }: Readonly<{ usage: readonly ConnectionUsage[] }>) {
+  const [query, setQuery] = useState('')
+  const searchable = offersPropertySearch(usage.length)
+  const matches = searchMatcher(query)
+  const visible = searchable ? usage.filter((row) => matches(row.name)) : usage
+
+  return (
+    <Collapsible
+      className="mt-2"
+      defaultOpen={
+        usage.length <= OPEN_UP_TO_PROPERTIES ||
+        usage.some((row) => row.state !== 'active')
+      }
+    >
+      <CollapsibleTrigger asChild>
+        <Button type="button" variant="ghost" className="group -ml-3">
+          {usage.length} {usage.length === 1 ? 'property' : 'properties'} on this account
+          <ChevronDown
+            aria-hidden="true"
+            className="transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
+          />
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="space-y-2 pt-1">
+        {searchable ? (
+          <SearchField label="Find a property" value={query} onValueChange={setQuery} />
+        ) : null}
+        {visible.length === 0 ? (
+          <p className="text-sm text-muted-foreground" role="status">
+            No matching properties.
+          </p>
+        ) : null}
+        <ul className="space-y-1">
+          {visible.map((row) => (
+            <li key={row.propertyId} className="text-sm">
+              <InlineLink
+                standalone
+                to="/properties/$propertyId/settings/google"
+                params={{ propertyId: row.propertyId }}
+              >
+                {row.name}
+                {row.state !== 'active' && (
+                  <span className="text-warn">
+                    {' '}
+                    ·{' '}
+                    {row.state === 'account_confirmation_required'
+                      ? 'Confirm account'
+                      : 'Check connection'}
+                  </span>
+                )}
+              </InlineLink>
+            </li>
+          ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
 export function GoogleConnectionSettingsRow({
   connection,
   usage,
@@ -64,34 +133,7 @@ export function GoogleConnectionSettingsRow({
             Property links unavailable.
           </p>
         ) : usage && usage.length > 0 ? (
-          <div className="mt-2 space-y-1">
-            <p className="text-sm text-muted-foreground">
-              {usage.length} {usage.length === 1 ? 'property' : 'properties'} on this
-              account
-            </p>
-            <ul className="space-y-1">
-              {usage.map((row) => (
-                <li key={row.propertyId} className="text-sm">
-                  <InlineLink
-                    standalone
-                    to="/properties/$propertyId/settings/google"
-                    params={{ propertyId: row.propertyId }}
-                  >
-                    {row.name}
-                    {row.state !== 'active' && (
-                      <span className="text-warn">
-                        {' '}
-                        ·{' '}
-                        {row.state === 'account_confirmation_required'
-                          ? 'Confirm account'
-                          : 'Check connection'}
-                      </span>
-                    )}
-                  </InlineLink>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <LinkedProperties usage={usage} />
         ) : null}
         {reauthorization ? (
           <p className="mt-2 max-w-lg text-sm text-muted-foreground">
@@ -125,25 +167,31 @@ export function GoogleConnectionSettingsRow({
         ) : null}
         {/* Account-wide access revocation affects every bound Property, so it
             confirms here too. Imported content keeps its existing expiry,
-            30 days from the last successful fetch, rather than from disconnect. */}
-        <ConfirmationDialog
-          trigger={
-            <ConfirmationTrigger
-              tone="destructive"
-              size="sm"
-              disabled={disconnectPending}
-            >
-              Disconnect
-            </ConfirmationTrigger>
-          }
-          title="Disconnect this Google account?"
-          description="RepKey stops syncing and replying through this account for every property that uses it, and revokes its access. Imported reviews and replies stay in the Inbox until 30 days after they were last fetched from Google. Disconnecting does not restart that clock. Nothing is deleted on Google."
-          cancelLabel="Keep connected"
-          confirmLabel="Disconnect account"
-          pendingLabel="Disconnecting…"
-          tone="destructive"
-          onConfirm={() => onDisconnect(connection.id)}
-        />
+            30 days from the last successful fetch, rather than from disconnect.
+            The red belongs to the confirmation, because this button stops reviews
+            and replies for every property of the account and almost nobody wants
+            it. */}
+        {connection.status === 'disconnected' ? null : (
+          <ConfirmationDialog
+            trigger={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={disconnectPending}
+              >
+                Disconnect
+              </Button>
+            }
+            title="Disconnect this Google account?"
+            description="RepKey stops syncing and replying through this account for every property that uses it, and revokes its access. Imported reviews and replies stay in the Inbox until 30 days after they were last fetched from Google. Disconnecting does not restart that clock. Nothing is deleted on Google."
+            cancelLabel="Keep connected"
+            confirmLabel="Disconnect account"
+            pendingLabel="Disconnecting…"
+            tone="destructive"
+            onConfirm={() => onDisconnect(connection.id)}
+          />
+        )}
       </div>
     </div>
   )

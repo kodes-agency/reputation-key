@@ -300,10 +300,10 @@ handled-on-time/late counts, manual reopen counts, and average elapsed time to t
 first approved handling outcome. Cancelled/withdrawn cycles are excluded.
 
 The Organization settings surface manages both Organization policies and presents
-both analytics families. Property settings can enable/disable only the private-
-feedback override. Inbox detail presents the current cycle's target in the Property
-timezone with distinct copy for active, overdue, completed, cancelled, onboarding-
-history, and legacy-unknown states.
+both analytics families, each behind a disclosure. Property settings can
+enable/disable only the private-feedback override. Inbox detail presents the current
+cycle's target in the Property timezone with distinct copy for active, overdue,
+completed, cancelled, onboarding-history, and legacy-unknown states.
 
 ## Repository wiring versus hosted evidence
 

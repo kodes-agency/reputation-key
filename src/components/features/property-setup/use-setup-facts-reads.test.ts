@@ -65,9 +65,6 @@ const experience = (displayName: string | null) => ({
   profile: displayName ? { displayName } : null,
   publicDisplayNameConfirmed: displayName !== null,
 })
-const setup = (voiceComplete: boolean) => ({
-  steps: [{ key: 'reply_voice', status: voiceComplete ? 'complete' : 'todo' }],
-})
 
 /** Put every read into the cache the way the hook's own queries would fill it. */
 async function seed(options: { skip?: string; fail?: string } = {}) {
@@ -91,8 +88,6 @@ async function seed(options: { skip?: string; fail?: string } = {}) {
     [propertyKeys.responsibleManagers('p2'), managers('m2')],
     [portalKeys.propertyExperience('p1'), experience('First Hotel')],
     [portalKeys.propertyExperience('p2'), experience(null)],
-    [propertyKeys.setup('p1'), setup(true)],
-    [propertyKeys.setup('p2'), setup(false)],
     [
       reviewKeys.replyLibrary('p1'),
       replyLibraryFixture({ voiceVersion: { account: 0, property: 2 } }),
@@ -276,7 +271,7 @@ describe('useSetupFacts', () => {
   })
 
   it('reports an error when a read failed before everything loaded', async () => {
-    await seed({ fail: JSON.stringify(propertyKeys.setup('p2')) })
+    await seed({ fail: JSON.stringify(reviewKeys.replyLibrary('p2')) })
 
     expect(render(asFns({})).status).toBe('error')
   })

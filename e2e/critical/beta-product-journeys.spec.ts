@@ -1664,13 +1664,9 @@ test.describe('Critical: beta-local-1 product journeys', () => {
     }
 
     await page.goto('/settings/organization')
-    // Organization settings are name/slug/contactEmail — the billing block was
-    // removed from this surface, and the update DTO is `.strict()`, so sending
-    // the old fields is rejected outright.
-    const organizationFields = {
-      slug: await page.locator('#org-slug').inputValue(),
-      contactEmail: await page.locator('#org-contact-email').inputValue(),
-    }
+    // Organization settings are name and contactEmail. The update DTO is
+    // `.strict()`, so sending any other field is rejected outright.
+    const contactEmail = await page.locator('#org-contact-email').inputValue()
     const changedName = `${seed.organizationName} Persisted`
     // The organization's name is shared suite state: it is restored even when a
     // step in between fails.
@@ -1678,7 +1674,7 @@ test.describe('Critical: beta-local-1 product journeys', () => {
       await callServerFn(page, {
         file: 'src/contexts/identity/server/organizations.update.ts',
         exportName: 'updateOrganization',
-        data: { name: changedName, ...organizationFields },
+        data: { name: changedName, contactEmail },
       })
       await page.reload()
       await expect(page.locator('#org-name')).toHaveValue(changedName)
@@ -1688,7 +1684,7 @@ test.describe('Critical: beta-local-1 product journeys', () => {
       await callServerFn(page, {
         file: 'src/contexts/identity/server/organizations.update.ts',
         exportName: 'updateOrganization',
-        data: { name: seed.organizationName, ...organizationFields },
+        data: { name: seed.organizationName, contactEmail },
       })
     }
   })
@@ -1825,7 +1821,9 @@ test.describe('Critical: beta-local-1 product journeys', () => {
       data: { connectionId },
     })
     await page.reload()
-    await expect(page.getByText('Disconnected').first()).toBeVisible()
+    await expect(
+      page.getByRole('button', { name: /^Disconnected accounts \(\d+\)/ }),
+    ).toBeVisible()
   })
 
   test('Properties proves many, one, and zero-property states with tenant-safe values', async ({

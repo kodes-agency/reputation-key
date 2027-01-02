@@ -15,6 +15,7 @@ import { propertyAiIsOn } from '#/components/features/property-setup/property-se
 import { ReviewAnalysisProgressCard } from '#/contexts/ai/replay/ui/review-analysis-progress-card'
 import {
   changeMerchantAiCapabilitiesFn,
+  deferMerchantAiDecisionFn,
   enableMerchantAiFn,
   revokeMerchantAiFn,
 } from '#/contexts/identity/server/merchant-ai'
@@ -143,6 +144,10 @@ function PropertyAiConsent() {
     successMessage: 'AI features turned off for this property',
     invalidateKeys: afterChange,
   })
+  // No toast: the line that takes the button's place says it.
+  const defer = useActionMutation(deferMerchantAiDecisionFn, {
+    invalidateKeys: afterChange,
+  })
 
   return (
     <>
@@ -155,6 +160,7 @@ function PropertyAiConsent() {
           enable={enable}
           change={change}
           revoke={revoke}
+          defer={defer}
         />
       ) : null}
       <ReviewAnalysisProgressCard progress={progress} />

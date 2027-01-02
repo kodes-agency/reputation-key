@@ -13,10 +13,16 @@ import {
   SetupTasks,
   SetupReadError,
   SetupPicker,
+  guidedTaskOf,
   pathName,
+  tasksBesideSteps,
   type SetupPath,
   type SetupLocation,
 } from '#/contexts/reporting/property-overview/ui/setup-paths'
+import type {
+  PropertySetupStep,
+  PropertySetupStepKey,
+} from '#/contexts/reporting/public-api'
 import { RATING_GOAL_ARRIVAL_SEARCH } from '#/contexts/reporting/rating-goals/ui/rating-goal-arrival-search'
 import { SetupStepBody } from '#/components/features/property-setup/setup-properties-step'
 import { useSetupFacts } from '#/components/features/property-setup/use-setup-facts'
@@ -232,6 +238,10 @@ function StartTask({
           <li>Choose the look and the links guests see.</li>
           <li>Check the phone preview, then review and publish.</li>
         </ol>
+        {/* The step is open beside a draft too, and nothing read here knows of one. */}
+        <p>
+          Already started a portal? Open it under View existing portals and publish it.
+        </p>
         <div className="flex flex-wrap gap-3">
           <Button asChild>
             <Link
@@ -310,32 +320,21 @@ function StartTask({
 }
 
 type Selection = { task: SetupPath; ids: string[] }
-export function GuidedSetup({
+
+/** A started task: which property it is for, where that is still open, then its questions. */
+function OpenTask({
+  selection,
   locations,
-  current,
   viewerUserId,
-  children,
+  onSelect,
+  onExit,
 }: Readonly<{
+  selection: Selection
   locations: readonly SetupLocation[]
-  current?: boolean
   viewerUserId: string
-  children: (tasks: ReactNode) => ReactNode
+  onSelect: (selection: Selection) => void
+  onExit: () => void
 }>) {
-  const [selection, setSelection] = useState<Selection | null>(null)
-  const available = usePaths(!!current)
-  const exit = () => setSelection(null)
-  if (!selection || !available.includes(selection.task) || locations.length === 0) {
-    return children(
-      locations.length > 0 ? (
-        <SetupTasks
-          available={available}
-          start={(task) =>
-            setSelection({ task, ids: current ? locations.map((p) => p.id) : [] })
-          }
-        />
-      ) : null,
-    )
-  }
   const { task, ids } = selection
   const chosen = locations.filter((p) => ids.includes(p.id))
   const batch = task === 'style' || task === 'ai' || task === 'alerts'
@@ -347,7 +346,7 @@ export function GuidedSetup({
         key={task + ids.length}
         label="Back to setup"
         flush
-        onClick={exit}
+        onClick={onExit}
       />
       <PageHeader
         title={pathName(task)}
@@ -367,18 +366,64 @@ export function GuidedSetup({
           locations={locations}
           many={batch}
           limit={task === 'ai' ? 100 : undefined}
-          onChoose={(next) => setSelection({ task, ids: next })}
+          onChoose={(next) => onSelect({ task, ids: next })}
         />
       ) : batch ? (
         <TaskQuestions
           locations={chosen}
           focus={task}
           viewerUserId={viewerUserId}
-          finish={exit}
+          finish={onExit}
         />
       ) : (
         <StartTask task={task} propertyId={first.id} />
       )}
     </PageShell>
+  )
+}
+
+export function GuidedSetup({
+  locations,
+  current,
+  steps,
+  viewerUserId,
+  children,
+}: Readonly<{
+  locations: readonly SetupLocation[]
+  current?: boolean
+  /** The property's own steps: a task one of them covers is not listed again. */
+  steps?: readonly PropertySetupStep[]
+  viewerUserId: string
+  /** `start` opens the guided task of a step; null when there is none to open. */
+  children: (
+    tasks: ReactNode,
+    start: (stepKey: PropertySetupStepKey) => (() => void) | null,
+  ) => ReactNode
+}>) {
+  const [selection, setSelection] = useState<Selection | null>(null)
+  const available = usePaths(!!current)
+  if (!selection || !available.includes(selection.task) || locations.length === 0) {
+    const start = (task: SetupPath) =>
+      setSelection({ task, ids: current ? locations.map((p) => p.id) : [] })
+    const listed = steps ? tasksBesideSteps(available, steps) : available
+    return children(
+      locations.length > 0 && listed.length > 0 ? (
+        <SetupTasks available={listed} hero={!current} start={start} />
+      ) : null,
+      (stepKey) => {
+        const task = guidedTaskOf(stepKey)
+        if (!task || !available.includes(task) || locations.length === 0) return null
+        return () => start(task)
+      },
+    )
+  }
+  return (
+    <OpenTask
+      selection={selection}
+      locations={locations}
+      viewerUserId={viewerUserId}
+      onSelect={setSelection}
+      onExit={() => setSelection(null)}
+    />
   )
 }

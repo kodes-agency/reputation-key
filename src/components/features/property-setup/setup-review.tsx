@@ -123,7 +123,7 @@ function answersOffSetupList(
   return [...name, ['Inbox start', INBOX_HISTORY_LABEL[history]]]
 }
 
-/** What will apply to the property, and whether a question on the setup list was skipped. */
+/** What will apply to the property, and whether a step on its setup list stays open. */
 function propertyAnswers(
   entry: PropertySetupPlan,
   facts: SetupPropertyFacts | undefined,
@@ -135,14 +135,18 @@ function propertyAnswers(
     ['Reply language', languageCell(entry, facts)],
     ['Review alerts', managerCell(entry, facts, members)],
     ['AI features', aiCell(entry, facts, plan, notice)],
-    ['Reply voice', replyVoiceCell(entry, facts)],
   ]
+  const voice: readonly AnswerRow[] = entry.replyVoice
+    ? [['Reply voice', replyVoiceCell(entry, facts)]]
+    : []
   return {
     propertyId: entry.propertyId,
     propertyName: entry.propertyName,
     rows: [
       ...answersOffSetupList(entry, facts),
       ...onSetupList.filter(([, value]) => !NOT_ANSWERS.has(value)),
+      // Skipped, it follows the account, so no step stays open for it.
+      ...voice,
     ],
     skipped: onSetupList.some(([, value]) => value === SKIPPED),
   }

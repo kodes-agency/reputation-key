@@ -91,7 +91,7 @@ export function NotificationsSettingsView(props: NotificationsSettingsViewProps)
   return (
     <div className="@container min-w-0 space-y-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-muted-foreground">
-        <span>What you receive. Choices for</span>
+        <span>Choices for</span>
         <div className="min-w-0 max-w-full">
           <PropertyPicker
             open={pickerOpen}
@@ -212,8 +212,8 @@ export function NotificationsSettingsView(props: NotificationsSettingsViewProps)
           }
         />
         <p className="text-sm text-muted-foreground">
-          Account and security notices are always on. Email delivery depends on your
-          current access, recipient assignments and organization settings.
+          Account and security notices are always on. Which emails reach you also depends
+          on your access and on who receives review alerts.
         </p>
       </fieldset>
       {review && (

@@ -4,6 +4,7 @@ import type {
   ImportParentStatus,
   ImportProfileField,
   ImportProgressDto,
+  ImportProgressItemDto,
 } from '#/contexts/integration/public-api'
 
 const ITEM_STATUS_MESSAGES: Record<GbpImportItemStatus, string> = {
@@ -98,8 +99,17 @@ export type ImportProgressSummary = Readonly<{
   completed: number
   alreadyLinked: number
   issues: number
+  /** Cancelled by the person who ran the import; cancelled by RepKey is an issue. */
+  cancelled: number
   remaining: number
 }>
+
+const isCancelledByPerson = (item: ImportProgressItemDto): boolean =>
+  item.status === 'cancelled' && item.outcomeCode === 'user_cancelled'
+
+/** The person's own cancel is no surprise and leaves nothing to do about the location. */
+export const importItemNeedsAttention = (item: ImportProgressItemDto): boolean =>
+  item.status === 'failed' || (item.status === 'cancelled' && !isCancelledByPerson(item))
 
 /**
  * Partitions every item status into exactly one summary figure. `already_exists`
@@ -107,17 +117,20 @@ export type ImportProgressSummary = Readonly<{
  * nothing needs attention — folding it into either one, or into neither, made an
  * all-already-bound import render as 0 / 0 / 0.
  *
- * Every status is named explicitly and no figure is derived by subtraction, so the
- * colocated partition test detects a status that is dropped or double counted.
+ * Every status is named explicitly, so the colocated partition test detects a status
+ * that is dropped or double counted. Only the items say who cancelled, so those the
+ * person cancelled are counted there and taken out of the issues.
  */
 export function importProgressSummary(
   progress: ImportProgressDto,
 ): ImportProgressSummary {
   const { counts } = progress
+  const cancelled = progress.items.filter(isCancelledByPerson).length
   return {
     completed: counts.imported + counts.relinked,
     alreadyLinked: counts.already_exists,
-    issues: counts.failed + counts.cancelled,
+    issues: counts.failed + counts.cancelled - cancelled,
+    cancelled,
     remaining: counts.pending + counts.processing,
   }
 }

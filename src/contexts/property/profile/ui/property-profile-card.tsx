@@ -183,17 +183,9 @@ export function PropertyProfileCard({ property, canEdit, updateProperty }: Props
         {canEdit ? (
           <CardFooter className="border-t">
             <FormActions form={form} error={updateProperty.error}>
-              <form.Subscribe selector={(state) => state.isDefaultValue}>
-                {(unchanged) => (
-                  <SubmitButton
-                    disabled={unchanged}
-                    mutation={updateProperty}
-                    form={form}
-                  >
-                    Save changes
-                  </SubmitButton>
-                )}
-              </form.Subscribe>
+              <SubmitButton mutation={updateProperty} form={form} requireChange>
+                Save changes
+              </SubmitButton>
             </FormActions>
           </CardFooter>
         ) : null}

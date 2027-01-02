@@ -789,7 +789,7 @@ describe('public Google imports against the import store (PostgreSQL, fake trans
     const { importJobId } = await f.commands().start(selection.input, f.actor)
     await finish()
     expect(await f.commands().status(importJobId, f.actor)).toMatchObject({
-      status: 'completed_with_issues',
+      status: 'completed',
       totalCount: 2,
       processedCount: 2,
       counts: { imported: 1, already_exists: 1 },

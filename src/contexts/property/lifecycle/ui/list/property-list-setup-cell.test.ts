@@ -38,12 +38,22 @@ function render(props: Partial<Props>): string {
 const STEP_IN_PROGRESS: NonNullable<Props['setup']> = {
   completedCount: 5,
   stepCount: 7,
-  nextStep: { key: 'reply_voice', section: 'replies', status: 'pending', asked: false },
-  // The reply voice is optional, so no required step is left here.
+  nextStep: {
+    key: 'portal_published',
+    section: 'portals',
+    status: 'pending',
+    asked: false,
+  },
+  // A portal is optional, so no required step is left here.
   nextRequiredStep: null,
 }
 
 describe('setup cell', () => {
+  it('keeps the count on one line beside its bar', () => {
+    const html = render({ setup: { ...STEP_IN_PROGRESS, stepCount: 8 } })
+    expect(html).toMatch(/class="[^"]*whitespace-nowrap[^"]*">5 of 8</)
+  })
+
   it('draws nothing when setup is not read and not being read', () => {
     expect(render({ setup: undefined, state: 'unavailable' })).toBe('')
   })
@@ -62,18 +72,18 @@ describe('setup cell', () => {
     const html = render({ setup: STEP_IN_PROGRESS })
 
     expect(html).toContain('5 of 7')
-    expect(html).toContain('Next: Set the reply voice')
+    expect(html).toContain('Next: Publish a portal')
   })
 
   it('keeps the next step on one line and the whole step in the title and the label', () => {
     const html = render({ setup: STEP_IN_PROGRESS })
 
     expect(html).toContain('truncate')
-    expect(html).toContain('title="Next: Set the reply voice"')
+    expect(html).toContain('title="Next: Publish a portal"')
     expect(html).toContain('aria-label="Setup 5 of 7 at Hotel Elmwood. Next:')
   })
 
-  it('names the required step that is open, not the optional one before it', () => {
+  it('names the required step that is open, not the optional one', () => {
     const html = render({
       setup: {
         ...STEP_IN_PROGRESS,
@@ -88,7 +98,7 @@ describe('setup cell', () => {
 
     expect(html).toContain('5 of 7')
     expect(html).toContain('Next: Choose who gets review alerts')
-    expect(html).not.toContain('Set the reply voice')
+    expect(html).not.toContain('Publish a portal')
   })
 
   it('is one line when setup is done', () => {

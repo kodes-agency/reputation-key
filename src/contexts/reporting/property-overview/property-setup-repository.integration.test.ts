@@ -314,11 +314,6 @@ beforeAll(async () => {
     kind: 'enable',
   })
   await insertManager(ORG, CONFIGURED, null)
-  await pool.query(
-    `INSERT INTO property_reply_voices (organization_id, property_id, updated_by)
-     VALUES ($1, $2, $3)`,
-    [ORG, CONFIGURED, OWNER],
-  )
   await insertPortal({
     property: CONFIGURED,
     publicationState: 'published',
@@ -428,34 +423,6 @@ afterAll(async () => {
 })
 
 describe('property setup repository', () => {
-  it('does not count a retired account signer as a configured voice for a new property', async () => {
-    await pool.query(
-      `INSERT INTO organization_reply_voices
-        (organization_id, signer_name, overridden_fields, version, updated_by)
-       VALUES ($1, 'Retired signer', '{}', 2, 'admin')`,
-      [ORG],
-    )
-    try {
-      const read = () =>
-        createPropertySetupRepository(db).readPropertyFacts({
-          organizationId: ORG,
-          propertyId: BARE,
-        })
-      await expect(read()).resolves.toMatchObject({ replyVoiceConfigured: false })
-      await pool.query(
-        `UPDATE organization_reply_voices SET emoji_mode = 'off', overridden_fields = '{emojiMode}'
-          WHERE organization_id = $1`,
-        [ORG],
-      )
-      await expect(read()).resolves.toMatchObject({ replyVoiceConfigured: true })
-    } finally {
-      await pool.query(
-        'DELETE FROM organization_reply_voices WHERE organization_id = $1',
-        [ORG],
-      )
-    }
-  })
-
   it('reads every fact as held for a fully configured Property', async () => {
     await expect(
       createPropertySetupRepository(db).readPropertyFacts({
@@ -470,7 +437,6 @@ describe('property setup repository', () => {
       merchantAiState: 'enabled',
       aiDecisionDeferred: false,
       responsibleManagerAssigned: true,
-      replyVoiceConfigured: true,
       portalPublished: true,
       propertyActive: true,
       googleReviewCount: 812,
@@ -493,7 +459,6 @@ describe('property setup repository', () => {
       merchantAiState: 'disabled',
       aiDecisionDeferred: false,
       responsibleManagerAssigned: false,
-      replyVoiceConfigured: false,
       portalPublished: false,
       propertyActive: true,
       googleReviewCount: null,
@@ -518,7 +483,6 @@ describe('property setup repository', () => {
       aiDecisionDeferred: true,
       // The only manager interval has ended.
       responsibleManagerAssigned: false,
-      replyVoiceConfigured: false,
       // Closed activation, disabled Portal, deleted Portal, unpublished draft.
       portalPublished: false,
       propertyActive: false,

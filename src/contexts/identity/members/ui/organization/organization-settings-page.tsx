@@ -20,7 +20,6 @@ import type {
 type OrgData = Readonly<{
   id: string
   name: string
-  slug: string
   logo: string | null
   contactEmail: string | null
 }>
@@ -110,7 +109,7 @@ export function OrganizationSettingsPage({
       />
 
       <OrganizationSettingsForm
-        key={`${organization.name}:${organization.slug}:${organization.contactEmail ?? 'no-contact-email'}`}
+        key={`${organization.name}:${organization.contactEmail ?? 'no-contact-email'}`}
         organization={organization}
         onSubmit={async (values) => {
           await updateOrganization({ data: values })

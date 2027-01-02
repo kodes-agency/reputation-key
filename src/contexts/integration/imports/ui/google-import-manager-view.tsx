@@ -4,13 +4,7 @@ import { GoogleAccountSelector } from '#/contexts/integration/connections/ui/goo
 import { ConnectGoogleButton } from '#/contexts/integration/connections/ui/connect-google-button'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '#/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '#/components/ui/card'
 import { Field, FieldLabel } from '#/components/ui/field'
 import { GoogleImportManagerBody } from './google-import-manager-body'
 import type {
@@ -55,11 +49,6 @@ export function GoogleImportManagerView({
         <Card className="gap-4">
           <CardHeader>
             <CardTitle as="h2">Google Business Profile connection</CardTitle>
-            <CardDescription>
-              Location details stay on this page while it is open, including when you
-              switch to another tab, for at most 24 hours. They are cleared when you leave
-              the page, change the Google account, or your access changes.
-            </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <Field className="max-w-xl flex-1">
@@ -73,7 +62,14 @@ export function GoogleImportManagerView({
                 onValueChange={(value) => void discovery.changeConnection(value)}
               />
             </Field>
-            <ConnectGoogleButton getAuthUrl={getAuthUrl} disabled={startPending} />
+            <ConnectGoogleButton
+              getAuthUrl={getAuthUrl}
+              disabled={startPending}
+              // With an account that works, choosing its locations is the main step.
+              {...(connections.some((connection) => connection.status === 'active')
+                ? { label: 'Connect another account', variant: 'outline' as const }
+                : {})}
+            />
           </CardContent>
         </Card>
       )}

@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   useActionMutation,
@@ -164,23 +165,35 @@ function ReplyLibrarySettings({
         action={saveVoice}
         accountAction={saveAccountDefaults}
       />
-      {reviewed ? (
-        <ReplyScenarioEditor
-          key={`situations-${propertyId}`}
-          propertyId={propertyId}
-          library={managed}
-          onCommand={runScenarioCommand}
-        />
-      ) : null}
-      <ReplyTemplateLibraryCard
-        propertyId={propertyId}
-        propertyName={propertyName}
-        propertyCount={propertyNames.length}
-        library={managed}
-        saveAction={saveTemplate}
-        hideAction={setTemplateHidden}
-        resetAction={resetTemplate}
-      />
+      {/* A native fold keeps its content mounted, and with it an unsaved situation edit. */}
+      <details className="group/advanced">
+        <summary className="focus-ring flex min-h-9 w-fit cursor-pointer items-center gap-2 font-semibold max-md:min-h-(--control-touch)">
+          {reviewed ? 'Advanced: situations and templates' : 'Advanced: templates'}
+          <ChevronDown
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground transition-transform group-open/advanced:rotate-180 motion-reduce:transition-none"
+          />
+        </summary>
+        <div className="mt-3 space-y-5 md:space-y-8">
+          {reviewed ? (
+            <ReplyScenarioEditor
+              key={`situations-${propertyId}`}
+              propertyId={propertyId}
+              library={managed}
+              onCommand={runScenarioCommand}
+            />
+          ) : null}
+          <ReplyTemplateLibraryCard
+            propertyId={propertyId}
+            propertyName={propertyName}
+            propertyCount={propertyNames.length}
+            library={managed}
+            saveAction={saveTemplate}
+            hideAction={setTemplateHidden}
+            resetAction={resetTemplate}
+          />
+        </div>
+      </details>
     </>
   )
 }

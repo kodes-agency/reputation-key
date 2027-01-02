@@ -98,6 +98,13 @@ const meta: Meta<typeof PortalExperienceFormsShowcase> = {
 export default meta
 type Story = StoryObj<typeof PortalExperienceFormsShowcase>
 
+/** The property's wording is written, so its fold starts closed. */
+async function openPropertyWording(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  await userEvent.click(canvas.getByRole('button', { name: /property wording/i }))
+  return canvas
+}
+
 /** Opens the folded list of sites allowed for links and adds `address`. */
 async function addSite(canvasElement: HTMLElement, address: string) {
   const canvas = within(canvasElement)
@@ -109,17 +116,15 @@ async function addSite(canvasElement: HTMLElement, address: string) {
 export const CommandsUseSharedDtos: Story = {
   args: { actions: experienceActions() },
   play: async ({ canvasElement, args }) => {
-    const canvas = within(canvasElement)
-
-    // The property's wording is written, so its fold starts closed.
-    await userEvent.click(canvas.getByRole('button', { name: /property wording/i }))
+    const canvas = await openPropertyWording(canvasElement)
+    await userEvent.type(canvas.getByLabelText('Welcome line for every portal'), ' back')
     await userEvent.click(canvas.getByRole('button', { name: /save property wording/i }))
     await waitFor(() =>
       expect(args.actions.saveContent).toHaveBeenCalledWith({
         data: {
           propertyId: 'property-1',
           locale: 'en',
-          title: 'Welcome',
+          title: 'Welcome back',
           shortDescription: 'Tell us about your stay.',
         },
       }),
@@ -156,6 +161,26 @@ export const CommandsUseSharedDtos: Story = {
         data: { portalId: 'portal-1', uri: 'https://example.com/reviews' },
       }),
     )
+  },
+}
+
+// The server keeps the trimmed wording, which here is the wording it already had: nothing
+// new comes back, so the form itself must stop reading as edited.
+export const ASpaceAtTheEndIsGoneAfterTheSave: Story = {
+  args: { actions: experienceActions() },
+  play: async ({ canvasElement, args }) => {
+    const canvas = await openPropertyWording(canvasElement)
+    const save = canvas.getByRole('button', { name: 'Save property wording' })
+    const title = canvas.getByLabelText('Welcome line for every portal')
+    const description = canvas.getByLabelText('Link preview for every portal')
+    await userEvent.type(title, ' ')
+    await userEvent.type(description, ' ')
+    await userEvent.click(save)
+    await waitFor(() => expect(args.actions.saveContent).toHaveBeenCalledOnce())
+    await waitFor(() => expect(save).toBeDisabled())
+    expect(title).toHaveValue('Welcome')
+    expect(description).toHaveValue('Tell us about your stay.')
+    expect(canvas.queryByRole('button', { name: 'Reset' })).toBeNull()
   },
 }
 

@@ -2,6 +2,7 @@
 // renders it: consent against the served notice, then enable, change or turn
 // off. The property is fixed by the caller, so there is no selector, and reply
 // language is set in the Replies section rather than beside the consent.
+import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import {
@@ -9,6 +10,7 @@ import {
   withRole,
 } from '../../../../../.storybook/AuthedRouterDecorator'
 import type { Action } from '#/components/hooks/use-action'
+import { Button } from '#/components/ui/button'
 import { MERCHANT_AI_NOTICE } from '#/contexts/identity/consent/merchant-ai-notice.contracts'
 import { ServerFunctionError } from '#/shared/auth/server-function-error'
 import {
@@ -87,16 +89,26 @@ const NOTICE_CHANGED =
  * the mutation's own state beside. The wrapper calls through to the spy, so a
  * story still reads what was sent, and never marks the spy itself in flight.
  */
-function asAction<TInput>(
-  run: (input: TInput) => Promise<MerchantAiSnapshot>,
+function asAction<TInput, TOutput>(
+  run: (input: TInput) => Promise<TOutput>,
   state: Readonly<{ isPending?: boolean }> = {},
-): Action<TInput, MerchantAiSnapshot> {
+): Action<TInput, TOutput> {
   return Object.assign((input: TInput) => run(input), {
     isPending: state.isPending ?? false,
     error: null,
     isSuccess: false,
     data: null,
   })
+}
+
+/** Nothing to agree to and nothing to save: the card offers neither. */
+function expectNothingToAgreeTo(canvas: ReturnType<typeof within>) {
+  expect(
+    canvas.queryByRole('checkbox', { name: AI_CONSENT_ACKNOWLEDGEMENT }),
+  ).not.toBeInTheDocument()
+  expect(
+    canvas.queryByRole('button', { name: /save feature access/i }),
+  ).not.toBeInTheDocument()
 }
 
 const enableAction = fn(async (_input: { data: { acknowledgement: unknown } }) => enabled)
@@ -128,6 +140,12 @@ const revokeAction = fn(async (_input: { data: Record<string, unknown> }) => ({
   stateVersion: enabled.stateVersion + 1,
 }))
 
+const DEFERRED_AT = '2026-12-01T10:00:00.000Z'
+const deferAction = fn(async ({ data }: { data: { propertyId: string } }) => ({
+  ...data,
+  decisionDeferredAt: DEFERRED_AT,
+}))
+
 const meta = {
   title: 'Settings/MerchantAiPropertyAuthorization',
   component: MerchantAiPropertyAuthorization,
@@ -147,6 +165,7 @@ const meta = {
     enable: asAction(enableAction),
     change: asAction(changeAction),
     revoke: asAction(revokeAction),
+    defer: asAction(deferAction),
   },
 } satisfies Meta<typeof MerchantAiPropertyAuthorization>
 
@@ -172,10 +191,60 @@ export const AwaitingConsent: Story = {
     // Consent names the notice that was on screen, not a password.
     expect(enableAction.mock.calls[0]?.[0].data.acknowledgement).toEqual(SERVED_NOTICE)
     expect(await canvas.findByText('On')).toBeInTheDocument()
-    // The next consent is acknowledged afresh.
-    expect(
-      canvas.getByRole('checkbox', { name: AI_CONSENT_ACKNOWLEDGEMENT }),
-    ).not.toBeChecked()
+    // The open dialog hides the page from the accessibility tree: wait until it is back.
+    await canvas.findByRole('button', { name: /turn off ai features/i })
+    expectNothingToAgreeTo(canvas)
+  },
+}
+
+// Nobody has to turn AI on: "Not now" answers the question and asks for no agreement.
+// The page then says that AI stays off, where the button was, and Enable remains.
+export const NotNow: Story = {
+  args: { snapshot: disabled },
+  play: async ({ canvasElement }) => {
+    deferAction.mockClear()
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: 'Not now' }))
+
+    const putOff = await canvas.findByText(/^AI stays off here for now\./)
+    expect(putOff).toBeVisible()
+    // The pressed button is gone: the line that answers it takes the focus.
+    expect(putOff).toHaveFocus()
+    expect(canvas.queryByRole('button', { name: 'Not now' })).not.toBeInTheDocument()
+    expect(deferAction).toHaveBeenCalledOnce()
+    expect(deferAction).toHaveBeenCalledWith({ data: { propertyId: PROPERTY_ID } })
+
+    await consentToAi(canvasElement, property.name)
+    expect(await canvas.findByText('On')).toBeInTheDocument()
+  },
+}
+
+// "Not now" can also be given in the setup questions, and it leaves the state version as
+// it was: a read that arrives after the page opened still withdraws the question.
+export const PutOffInTheSetupQuestions: Story = {
+  args: { snapshot: disabled },
+  render: function WithALaterRead(args) {
+    const [snapshot, setSnapshot] = useState(args.snapshot)
+    return (
+      <>
+        <MerchantAiPropertyAuthorization {...args} snapshot={snapshot} />
+        <Button
+          variant="outline"
+          onClick={() => setSnapshot({ ...snapshot, decisionDeferredAt: DEFERRED_AT })}
+        >
+          Read again
+        </Button>
+      </>
+    )
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await userEvent.click(canvas.getByRole('button', { name: 'Read again' }))
+    expect(canvas.queryByRole('button', { name: 'Not now' })).not.toBeInTheDocument()
+    const putOff = canvas.getByText(/^AI stays off here for now\./)
+    expect(putOff).toBeVisible()
+    // Nobody pressed "Not now" here, so the focus stays where it was.
+    expect(putOff).not.toHaveFocus()
   },
 }
 
@@ -212,9 +281,7 @@ export const CommandInFlight: Story = {
     await expect(
       canvas.getByRole('button', { name: /turn off ai features/i }),
     ).toBeDisabled()
-    await expect(
-      canvas.getByRole('checkbox', { name: AI_CONSENT_ACKNOWLEDGEMENT }),
-    ).toBeDisabled()
+    expectNothingToAgreeTo(canvas)
     for (const label of CAPABILITY_LABELS) {
       await expect(canvas.getByRole('checkbox', { name: label })).toBeDisabled()
     }
@@ -226,9 +293,7 @@ export const EnabledSelectiveControls: Story = {
   play: async ({ canvasElement }) => {
     changeAction.mockClear()
     const canvas = within(canvasElement)
-    await expect(
-      canvas.getByRole('checkbox', { name: AI_CONSENT_ACKNOWLEDGEMENT }),
-    ).toBeDisabled()
+    expectNothingToAgreeTo(canvas)
     await userEvent.click(canvas.getByRole('checkbox', { name: /^reply drafting/i }))
     await expect(canvas.getByText(MERCHANT_AI_NOTICE.payload.title)).toBeVisible()
     const save = canvas.getByRole('button', { name: /save feature access/i })
@@ -248,9 +313,7 @@ export const EnabledSelectiveControls: Story = {
     await expect(
       canvas.getByRole('checkbox', { name: /^reply drafting/i }),
     ).not.toBeChecked()
-    await expect(
-      canvas.getByRole('checkbox', { name: AI_CONSENT_ACKNOWLEDGEMENT }),
-    ).not.toBeChecked()
+    await waitFor(() => expectNothingToAgreeTo(canvas))
   },
 }
 
@@ -278,16 +341,23 @@ export const EnabledResetPutsTheSavedChoiceBack: Story = {
     for (const label of CAPABILITY_LABELS) {
       await expect(canvas.getByRole('checkbox', { name: label })).toBeChecked()
     }
-    await expect(
-      canvas.getByRole('checkbox', { name: AI_CONSENT_ACKNOWLEDGEMENT }),
-    ).not.toBeChecked()
     await waitFor(() =>
       expect(canvas.queryByRole('button', { name: 'Reset' })).not.toBeInTheDocument(),
     )
+    expectNothingToAgreeTo(canvas)
     // The footer that holds Reset has no form and no field of its own: the focus goes to
     // the first control of the card, not to the page.
     const [firstCapability] = CAPABILITY_LABELS
     await expect(canvas.getByRole('checkbox', { name: firstCapability })).toHaveFocus()
+
+    // The next change is agreed to afresh: the tick went with the edit it was given for.
+    await userEvent.click(canvas.getByRole('checkbox', { name: /^reply drafting/i }))
+    await expect(
+      canvas.getByRole('checkbox', { name: AI_CONSENT_ACKNOWLEDGEMENT }),
+    ).not.toBeChecked()
+    await expect(
+      canvas.getByRole('button', { name: /save feature access/i }),
+    ).toBeDisabled()
   },
 }
 
@@ -404,9 +474,9 @@ export const DraftingKeepsItsConsent: Story = {
     },
   },
   play: async ({ canvasElement }) => {
-    const c = within(canvasElement)
-    await userEvent.click(c.getByRole('checkbox', { name: AI_CONSENT_ACKNOWLEDGEMENT }))
-    expect(c.getByRole('button', { name: /save feature access/i })).toBeDisabled()
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('checkbox', { name: /^reply drafting/i })).toBeChecked()
+    expectNothingToAgreeTo(canvas)
   },
 }
 
@@ -464,9 +534,7 @@ export const TurnOffWithoutAcknowledgement: Story = {
   play: async ({ canvasElement }) => {
     revokeAction.mockClear()
     const canvas = within(canvasElement)
-    expect(
-      canvas.getByRole('checkbox', { name: AI_CONSENT_ACKNOWLEDGEMENT }),
-    ).not.toBeChecked()
+    expectNothingToAgreeTo(canvas)
     await userEvent.click(canvas.getByRole('button', { name: /turn off ai features/i }))
     const page = within(canvasElement.ownerDocument.body)
     await userEvent.click(page.getByRole('button', { name: /^turn off$/i }))

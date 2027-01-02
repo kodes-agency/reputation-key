@@ -89,7 +89,7 @@ function AiOverviewRoute() {
     <>
       <PageHeader
         title="AI overview"
-        description="What AI costs and where it is on. Each property has its own AI settings."
+        description="Where AI is on and what it costs. Each property has its own AI settings."
         breadcrumbs={trailCrumbs('settings', {}, 'AI overview')}
       />
       <div className="mt-6">

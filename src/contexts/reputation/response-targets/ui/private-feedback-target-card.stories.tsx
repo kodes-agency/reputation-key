@@ -99,6 +99,7 @@ export const ResetRestoresTheSavedHours: Story = {
     await waitFor(() =>
       expect(canvas.queryByRole('button', { name: 'Reset' })).toBeNull(),
     )
+    expect(canvas.getByRole('button', { name: 'Save target' })).toBeDisabled()
   },
 }
 

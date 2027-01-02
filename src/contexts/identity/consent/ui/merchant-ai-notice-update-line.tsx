@@ -15,9 +15,7 @@ export function MerchantAiNoticeUpdateLine({
   const trigger = useRef<HTMLButtonElement>(null)
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-      <span>
-        Updated automatically on {formatDayMonthYear(update.renewedAt)}: {update.title}
-      </span>
+      <span>AI notice updated on {formatDayMonthYear(update.renewedAt)}</span>
       <Button
         ref={trigger}
         size="inline"

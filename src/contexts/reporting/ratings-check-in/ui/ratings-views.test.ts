@@ -275,7 +275,8 @@ describe('replyBandView', () => {
 describe('shownBandView', () => {
   it('answers with the number and where it came from', () => {
     const view = shownBandView(BUSY)
-    expect(view.answer).toBe('4.4★, up from 4.3★ on Nov 12')
+    expect(view.figure).toBe('4.4★')
+    expect(view.answer).toBe('up from 4.3★ on Nov 12')
     expect(view.hint).toContain('From 212 reviews on Google.')
     expect(view.change).toBeNull()
   })
@@ -294,6 +295,7 @@ describe('shownBandView', () => {
 
   it('says it is not recorded when no number exists for the dates', () => {
     expect(shownBandView(QUIET)).toMatchObject({
+      figure: null,
       answer: 'Not recorded for these dates',
     })
   })

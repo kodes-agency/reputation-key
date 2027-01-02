@@ -32,18 +32,27 @@ const connection: GoogleConnectionDto = {
   updatedAt: new Date('2026-08-27T00:00:00Z'),
 }
 
+const renderRow = (row: GoogleConnectionDto, onDisconnect = vi.fn()) =>
+  renderToStaticMarkup(
+    createElement(GoogleConnectionSettingsRow, {
+      connection: row,
+      getAuthUrl: vi.fn(),
+      authorizationPending: false,
+      disconnectPending: false,
+      onDisconnect,
+    }),
+  )
+
 describe('GoogleConnectionSettingsRow disconnect confirmation', () => {
+  it('offers no Disconnect for an account that is already disconnected', () => {
+    const html = renderRow({ ...connection, status: 'disconnected' })
+
+    expect(html).not.toContain('Disconnect this Google account?')
+  })
+
   it('explains stopped work and the unchanged fetch-based expiry without deleting on Google', () => {
     const onDisconnect = vi.fn()
-    const html = renderToStaticMarkup(
-      createElement(GoogleConnectionSettingsRow, {
-        connection,
-        getAuthUrl: vi.fn(),
-        authorizationPending: false,
-        disconnectPending: false,
-        onDisconnect,
-      }),
-    )
+    const html = renderRow(connection, onDisconnect)
 
     expect(html).toContain(
       'stops syncing and replying through this account for every property that uses it',

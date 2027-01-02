@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
-import { expect, userEvent, within } from 'storybook/test'
+import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 import { AuthedRouterDecorator } from '../../../../../.storybook/AuthedRouterDecorator'
 import type {
   ImportProgressDto,
   ImportProgressItemDto,
 } from '#/contexts/integration/public-api'
+import { Button } from '#/components/ui/button'
 import { SetupPropertiesStep } from '#/components/features/property-setup'
 import {
   createSetupFnsFixture,
@@ -75,7 +76,7 @@ const processing: ImportProgressDto = {
   updatedAt: '2026-08-12T10:00:00.000Z',
 }
 
-/** Settled with one failed row, so the rows stay open under the setup step. */
+/** Settled with one failed row, which stands above the setup step; the rest fold below it. */
 const completedWithIssues: ImportProgressDto = {
   ...processing,
   status: 'completed_with_issues',
@@ -97,13 +98,14 @@ function ProgressHarness({
     <>
       <GoogleImportProgressView
         progress={snapshot}
-        setupStep={
+        setupStep={(onAskingChange) => (
           <SetupPropertiesStep
             properties={importedPropertiesForAi(snapshot)}
             fns={fns}
             viewerUserId={STORY_ADMIN.userId}
+            onAskingChange={onAskingChange}
           />
-        }
+        )}
         isPollingError={false}
         isRefreshing={false}
         isCancelling={false}
@@ -117,12 +119,22 @@ function ProgressHarness({
   )
 }
 
+/** A finished import reports itself in words: nothing left to watch or refresh. */
+async function expectSettled(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  // Named: the setup questions draw a progress bar of their own.
+  await expect(
+    canvas.queryByRole('progressbar', { name: /google property import/i }),
+  ).toBeNull()
+  await expect(canvas.queryByRole('button', { name: /refresh/i })).toBeNull()
+}
+
 const meta: Meta<typeof GoogleImportProgressView> = {
   title: 'Integration/GoogleImport/ProgressView',
   component: GoogleImportProgressView,
   parameters: { layout: 'padded' },
   decorators: [AuthedRouterDecorator],
-  args: { setupStep: null },
+  args: { setupStep: () => null },
 }
 export default meta
 type Story = StoryObj<typeof GoogleImportProgressView>
@@ -160,7 +172,7 @@ export const Queued: Story = {
 
 /**
  * The import settled with a property: the wizard's last step opens under the
- * summary, and the import's rows stay open because one needs attention.
+ * summary and the one row that needs attention. The imported row folds away.
  */
 export const ImportedThenSetUp: Story = {
   render: () => <ProgressHarness snapshot={completedWithIssues} />,
@@ -172,10 +184,18 @@ export const ImportedThenSetUp: Story = {
     await expect(
       canvas.findByRole('textbox', { name: 'Public display name' }),
     ).resolves.toHaveValue('The Meridian Grand Resort')
-    const propertyLinks = canvas.getAllByRole('link', {
-      name: /view property the meridian grand resort/i,
-    })
-    await expect(propertyLinks.some((link) => link.checkVisibility())).toBe(true)
+    await expect(
+      canvas.queryByRole('link', { name: /view property the meridian grand resort/i }),
+    ).toBeNull()
+    await expectSettled(canvasElement)
+    await expect(canvas.getByText('3 properties ready · 1 needs attention')).toBeVisible()
+    // The question's Next is the one filled button while setup is open.
+    for (const name of ['View properties', 'Start another import']) {
+      await expect(canvas.getByRole('link', { name })).toHaveAttribute(
+        'data-variant',
+        'outline',
+      )
+    }
     await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth)
   },
 }
@@ -221,15 +241,17 @@ export const ResumedWithMixedOutcomes: Story = {
       '/settings/integrations',
     )
     await expect(
-      canvas.getByRole('link', { name: /view property the meridian grand resort/i }),
-    ).toBeVisible()
-    await expect(
       canvas.getByRole('button', { name: /^try (this property )?again$/i }),
     ).toBeVisible()
+    await openImportDetailsForProperty(
+      canvasElement,
+      /view property the meridian grand resort/i,
+    )
+    await expectSettled(canvasElement)
   },
 }
 
-/** Without issues the finished rows fold away behind "Import details". */
+/** The rows that are fine fold away behind "Import details". */
 export const ImportDetailsFolded: Story = {
   render: () => (
     <ProgressHarness
@@ -253,6 +275,7 @@ export const ImportDetailsFolded: Story = {
       canvasElement,
       /view property the meridian grand resort/i,
     )
+    await expectSettled(canvasElement)
   },
 }
 
@@ -290,6 +313,12 @@ export const RelinkedPropertyAlreadySetUp: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.findByText('Nothing left to ask')).resolves.toBeVisible()
     await expect(canvas.queryByRole('radio')).toBeNull()
+    // No question is open, so going on to the properties is the main step.
+    await expect(canvas.getByRole('link', { name: 'View properties' })).toHaveAttribute(
+      'data-variant',
+      'default',
+    )
+    await expectSettled(canvasElement)
   },
 }
 
@@ -312,19 +341,87 @@ export const CompletedWithIssues: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(canvas.getByRole('link', { name: /view properties/i })).toBeVisible()
+    await expectSettled(canvasElement)
+    // What needs attention comes before the setup questions.
+    const failed = canvas
+      .getAllByText('Juniper Street Café')
+      .find((row) => row.checkVisibility())!
+    const setup = await canvas.findByRole('heading', { name: 'Set up properties' })
+    await expect(
+      failed.compareDocumentPosition(setup) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    // The rows that are fine do not stand between the two.
+    const details = canvas.getByRole('button', { name: /import details/i })
+    await expect(
+      setup.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  },
+}
+
+const completed: ImportProgressDto = {
+  ...processing,
+  status: 'completed',
+  processedCount: 4,
+  pollAfterMs: null,
+  canRetry: false,
+  items: [],
+  counts: { ...processing.counts, pending: 0, imported: 4, failed: 0 },
+}
+
+/** The button stands for the next status read, which the page makes by itself. */
+function EndingHarness() {
+  const [snapshot, setSnapshot] = useState(processing)
+  return (
+    <>
+      <ProgressHarness snapshot={snapshot} />
+      <Button onClick={() => setSnapshot(completed)}>Read the status</Button>
+    </>
+  )
+}
+
+/**
+ * The import ends while someone waits on it: the end is said once, politely, and
+ * the focus that was on a button of the running import goes to the heading.
+ */
+export const EndsWhileWaiting: Story = {
+  render: () => <EndingHarness />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const news = canvasElement.querySelector('p.sr-only[aria-live="polite"]')
+    await expect(news).toBeEmptyDOMElement()
+    canvas.getByRole('button', { name: 'Refresh status' }).focus()
+    // Not a user's press: that would take the focus with it.
+    await fireEvent.click(canvas.getByRole('button', { name: 'Read the status' }))
+    const heading = await canvas.findByRole('heading', { name: 'Import complete' })
+    await expect(news).toHaveTextContent('Import complete. 4 properties ready')
+    await waitFor(() => expect(heading).toHaveFocus())
+  },
+}
+
+/** Someone who is elsewhere on the page when the import ends is left there. */
+export const EndsWithoutTakingFocus: Story = {
+  render: () => <EndingHarness />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const elsewhere = canvas.getByRole('button', { name: 'Read the status' })
+    await userEvent.click(elsewhere)
+    await expect(
+      canvas.findByRole('heading', { name: 'Import complete' }),
+    ).resolves.toBeVisible()
+    await expect(elsewhere).toHaveFocus()
   },
 }
 
 /**
- * Every selected location was already bound. Before `already_exists` was surfaced
- * this rendered 0 / 0 / 0 under "Import complete with issues".
+ * Every selected location was already bound. Nothing failed, so the server calls
+ * the import complete, and one sentence says why nothing new appeared.
  */
 export const AllAlreadyLinked: Story = {
   render: () => (
     <ProgressHarness
       snapshot={{
         ...processing,
-        status: 'completed_with_issues',
+        status: 'completed',
         totalCount: 3,
         processedCount: 3,
         pollAfterMs: null,
@@ -344,13 +441,10 @@ export const AllAlreadyLinked: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const figure = (label: RegExp) =>
-      canvas.getByText(label).nextElementSibling?.textContent
-
-    await expect(figure(/^Already linked$/)).toBe('3')
-    await expect(figure(/^Imported or linked$/)).toBe('0')
-    await expect(figure(/^Need attention$/)).toBe('0')
-    await expect(figure(/^Remaining$/)).toBe('0')
+    await expect(canvas.getByRole('heading', { name: 'Import complete' })).toBeVisible()
+    await expect(canvas.queryByText('Complete with issues')).toBeNull()
+    await expect(canvas.getByText('3 properties were already here')).toBeVisible()
+    await expectSettled(canvasElement)
     await expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth)
   },
 }
@@ -396,6 +490,8 @@ export const RejectedProfile: Story = {
     await expect(
       canvas.queryByRole('button', { name: /try (this property )?again/i }),
     ).toBeNull()
+    await expect(canvas.getByText('No properties were imported.')).toBeVisible()
+    await expectSettled(canvasElement)
   },
 }
 
@@ -408,7 +504,7 @@ export const AlreadyLinkedProperty: Story = {
     <ProgressHarness
       snapshot={{
         ...processing,
-        status: 'completed_with_issues',
+        status: 'completed',
         totalCount: 1,
         processedCount: 1,
         pollAfterMs: null,
@@ -442,6 +538,9 @@ export const AlreadyLinkedProperty: Story = {
       '/properties/10000000-0000-4000-8000-000000000031',
     )
     await expect(canvas.queryByRole('heading', { name: 'Set up properties' })).toBeNull()
+    await expect(canvas.getByRole('heading', { name: 'Import complete' })).toBeVisible()
+    await expect(canvas.getByText('1 property was already here')).toBeVisible()
+    await expectSettled(canvasElement)
   },
 }
 
@@ -455,6 +554,9 @@ export const LiveUpdatesPaused: Story = {
     onRefresh: () => {},
     onRetry: () => {},
     onCancel: () => {},
+  },
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('alert')).toHaveTextContent('Live updates paused')
   },
 }
 

@@ -50,9 +50,9 @@ export function PropertyLifecycleActions({
         {states.archive.show && (
           <div className="flex flex-col items-start gap-3 border-b pb-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1">
-              <h3 className="text-base font-semibold">Archive temporarily</h3>
+              <h3 className="text-base font-semibold">Archive for up to 30 days</h3>
               <p className="text-sm text-muted-foreground">
-                Pause guest pages, publishing and new Google work. The property moves to
+                Customer pages, publishing and new Google work stop. The property moves to
                 Removed.{' '}
                 {property.googleBindingState === 'active'
                   ? 'Its Google profile stays linked.'
@@ -73,8 +73,8 @@ export function PropertyLifecycleActions({
             <div className="space-y-1">
               <h3 className="text-base font-semibold">Remove property</h3>
               <p className="text-sm text-muted-foreground">
-                Archive the property and disconnect its Google profile. Your other
-                properties keep their connections.
+                Archive the property and disconnect its Google profile. You can restore it
+                yourself for 30 days. Your other properties keep their connections.
               </p>
             </div>
             <PropertyRemoveDialog

@@ -39,6 +39,7 @@ const meta: Meta<typeof SetupRatingGoalStep> = {
     })),
     onNotNow: fn(async () => ({ propertyId: FIXTURE_PROPERTY_ID })),
     onGoToGoals: fn(),
+    onAskingChange: fn(),
   },
   render: (args) => (
     <div className="max-w-3xl">
@@ -75,11 +76,13 @@ async function pressNotNow(
 
 /** Google's numbers are in: the wizard, on the page, and a status line that says it appeared. */
 export const Offered: Story = {
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, args }) => {
     const { canvas, step } = await offeredStep(canvasElement)
     await expect(step.getByRole('heading', { name: 'Your Google goal' })).toBeVisible()
     await expect(step.getByText('Google shows 3.9 from 261 reviews.')).toBeVisible()
     await expect(canvas.getByRole('status')).toHaveTextContent(RATING_GOAL_STEP_APPEARED)
+    // The page around it holds back its own main button while the wizard has one.
+    await expect(args.onAskingChange).toHaveBeenLastCalledWith(true)
   },
 }
 
@@ -91,10 +94,11 @@ export const WaitingForGoogle: Story = {
       eligibility: { eligible: false, reason: 'waiting_for_google' },
     }),
   },
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     await expect(canvas.queryByRole('region', { name: 'Google rating goal' })).toBeNull()
     await expect(canvas.getByRole('status')).toBeEmptyDOMElement()
+    await expect(args.onAskingChange).not.toHaveBeenCalled()
   },
 }
 
@@ -105,6 +109,7 @@ export const NotNow: Story = {
     await pressNotNow(step, args.onNotNow)
     const sentence = await canvas.findByText(/No Google rating goal for now/)
     await waitFor(() => expect(sentence).toHaveFocus())
+    await expect(args.onAskingChange).toHaveBeenLastCalledWith(false)
     await expect(canvas.getByRole('link', { name: 'Goals' })).toHaveAttribute(
       'href',
       `/properties/${FIXTURE_PROPERTY_ID}/goals`,

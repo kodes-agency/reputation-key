@@ -27,7 +27,6 @@ const BOOLEAN_FACTS = [
   'replyLanguageChosen',
   'aiDecisionDeferred',
   'responsibleManagerAssigned',
-  'replyVoiceConfigured',
   'portalPublished',
 ] as const
 
@@ -40,7 +39,6 @@ function facts(overrides: Partial<PropertySetupFacts> = {}): PropertySetupFacts 
     merchantAiState: 'disabled',
     aiDecisionDeferred: false,
     responsibleManagerAssigned: false,
-    replyVoiceConfigured: false,
     portalPublished: false,
     propertyActive: true,
     googleReviewCount: null,
@@ -56,7 +54,6 @@ const COMPLETE: PropertySetupFacts = facts({
   replyLanguageChosen: true,
   merchantAiState: 'enabled',
   responsibleManagerAssigned: true,
-  replyVoiceConfigured: true,
   portalPublished: true,
 })
 
@@ -69,7 +66,7 @@ function statuses(
   ) as Record<PropertySetupStepKey, PropertySetupStepStatus>
 }
 
-/** Every combination of the seven boolean facts and the three AI states. */
+/** Every combination of the six boolean facts and the three AI states. */
 function everyFactCombination(): readonly PropertySetupFacts[] {
   const combinations: PropertySetupFacts[] = []
   for (let mask = 0; mask < 2 ** BOOLEAN_FACTS.length; mask += 1) {
@@ -127,7 +124,7 @@ const SPEC: Readonly<
     otherwise: () => ({ AccountAdmin: 'pending', PropertyManager: 'pending' }),
   },
   reply_voice: {
-    complete: (subject) => subject.replyVoiceConfigured,
+    complete: () => true,
     otherwise: () => ({ AccountAdmin: 'pending', PropertyManager: 'pending' }),
   },
   portal_published: {
@@ -162,17 +159,17 @@ describe('derivePropertySetupSteps', () => {
     }
   })
 
-  it('leaves every step of an untouched Property to an AccountAdmin', () => {
+  it('leaves every step but the reply voice of an untouched Property to an AccountAdmin', () => {
     expect(statuses(facts(), 'AccountAdmin')).toEqual({
       google_linked: 'pending',
       reviews_synced: 'pending',
       reply_language: 'pending',
       ai_decision: 'pending',
       responsible_manager: 'pending',
-      reply_voice: 'pending',
+      reply_voice: 'complete',
       portal_published: 'pending',
     })
-    expect(derivePropertySetup(facts(), { role: 'AccountAdmin' }).attentionCount).toBe(7)
+    expect(derivePropertySetup(facts(), { role: 'AccountAdmin' }).attentionCount).toBe(6)
   })
 
   it('shows a PropertyManager that Google and the AI decision need an AccountAdmin', () => {
@@ -182,11 +179,11 @@ describe('derivePropertySetupSteps', () => {
       reply_language: 'pending',
       ai_decision: 'needs_admin',
       responsible_manager: 'pending',
-      reply_voice: 'pending',
+      reply_voice: 'complete',
       portal_published: 'pending',
     })
     expect(derivePropertySetup(facts(), { role: 'PropertyManager' }).attentionCount).toBe(
-      7,
+      6,
     )
   })
 
@@ -198,7 +195,7 @@ describe('derivePropertySetupSteps', () => {
         google_linked: 'complete',
         reviews_synced: 'waiting',
       })
-      expect(derivePropertySetup(linked, { role }).attentionCount).toBe(5)
+      expect(derivePropertySetup(linked, { role }).attentionCount).toBe(4)
     }
   })
 
@@ -237,7 +234,7 @@ describe('derivePropertySetupSteps', () => {
       expect(statuses(deferred, 'PropertyManager').ai_decision).toBe('deferred')
       expect(
         derivePropertySetup(deferred, { role: 'PropertyManager' }).attentionCount,
-      ).toBe(6)
+      ).toBe(5)
     }
   })
 
@@ -352,7 +349,6 @@ describe('nextPropertySetupStep', () => {
       reviewsSyncedForCurrentSource: true,
       replyLanguageChosen: true,
       responsibleManagerAssigned: true,
-      replyVoiceConfigured: true,
       portalPublished: true,
     })
 
@@ -368,7 +364,6 @@ describe('nextPropertySetupStep', () => {
       replyLanguageChosen: true,
       merchantAiState: 'enabled',
       responsibleManagerAssigned: true,
-      replyVoiceConfigured: true,
       portalPublished: true,
     })
 
@@ -385,7 +380,6 @@ describe('nextPropertySetupStep', () => {
       replyLanguageChosen: true,
       merchantAiState: 'enabled',
       responsibleManagerAssigned: true,
-      replyVoiceConfigured: true,
       portalPublished: true,
     })
 
