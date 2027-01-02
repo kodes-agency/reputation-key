@@ -8,6 +8,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu'
+import { useIsMobile } from '#/components/hooks/use-mobile'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import type { ReactNode } from 'react'
 import type { Permission } from '#/shared/domain/permissions'
@@ -133,12 +134,10 @@ function buildChoices(
  * `[&>*]` selectors only reach direct children, and Radix's `DropdownMenu`
  * root renders no DOM, so the trigger `Button` is that child.
  *
- * Below `md` the TRIGGER is `iconBelow="md"`'s 36 px square (row 20, the
- * canvas's `[Closed ▾][GI][⚑]` = 180 px at 390), so its label goes `sr-only`
- * and its chevron away, and the disc or glyph alone remains. `sr-only`, not
- * `hidden`: the `aria-label` is the name either way, and the word stays in the
- * DOM. The FACT does not collapse — see `Fact` — so its label is never
- * `sr-only`: on a phone `GH Grace Hopper` and `Assigned` are still words.
+ * Below `md` the TRIGGER says the short word (`phoneLabel`) beside its mark, cut
+ * at 80 px, and drops its chevron: with the status it has one line of a 320 px
+ * phone, and the status is the member that must keep its word. It does not
+ * shrink there. The FACT prints the whole label at every width (see `Fact`).
  *
  * `max-w-40 truncate` caps a long directory name at 160 px so one person
  * cannot push the reply-due fact off the toolbar; the full name stays in
@@ -153,11 +152,18 @@ function buildChoices(
  * `md:min-w-18` (the disc, the chevron and their padding), and only then does the
  * status truncate. A plain `shrink` would split a shortage between the owner and
  * the status in proportion to their widths, and `Open` would lose a few pixels
- * and print `Op…`. Below `md` the trigger is a fixed 36 px square and none of
- * this applies.
+ * and print `Op…`.
  */
 const NAME_CLASS = 'max-w-40 truncate'
-const TRIGGER_LABEL_CLASS = `${NAME_CLASS} max-md:sr-only`
+const PHONE_LABEL_CLASS = 'max-w-20 truncate'
+
+/**
+ * The trigger's word on a phone: the move when nobody has the item, and the
+ * first name of whoever does (`You` and `Assigned` are one word already).
+ */
+function phoneLabel({ isAssigned, label }: InboxOwnerView): string {
+  return isAssigned ? label.replace(/\s.*$/su, '') : 'Assign'
+}
 
 /**
  * The disc's own classes for the trigger (`OwnerDisc`, in `ui/`, owns the tones:
@@ -178,9 +184,9 @@ const DISC_CLASS = {
  * WHETHER someone holds the item even when no name can be found for them —
  * `UserRound` for nobody, `UserRoundCheck` for a holder the directory cannot
  * name (a Member has no `member.list`, so every colleague's item resolves to
- * `Assigned`) or a viewer with no session name. Below `md` the trigger shows
- * nothing BUT this mark, so a single shared glyph made an item a colleague
- * holds pixel-identical to one that is free to claim.
+ * `Assigned`) or a viewer with no session name. On a phone `Assign` and
+ * `Assigned` are two letters apart, so the two glyphs are what tells an item a
+ * colleague holds from one that is free to claim.
  */
 function OwnerMark({
   owner,
@@ -209,6 +215,7 @@ export function InboxOwnerControl({
   onAssign,
 }: Props) {
   const { can } = usePermissions()
+  const isPhone = useIsMobile()
   const owner = resolveInboxOwner(assignedTo, assignmentOptions, currentUser)
   const canHandle = can('inbox.write') && can(INBOX_SOURCE_HANDLE_PERMISSION[sourceType])
   const choices = canHandle
@@ -236,11 +243,12 @@ export function InboxOwnerControl({
           size="sm"
           disabled={isPending}
           aria-label={`Assignment: ${owner.label}`}
-          iconBelow="md"
           className="group/owner md:min-w-18 md:flex-1"
         >
           <OwnerMark owner={owner} tone="control" />
-          <span className={TRIGGER_LABEL_CLASS}>{owner.label}</span>
+          <span className={isPhone ? PHONE_LABEL_CLASS : NAME_CLASS}>
+            {isPhone ? phoneLabel(owner) : owner.label}
+          </span>
           <ChevronDown className="size-3.5 opacity-60 max-md:hidden" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>

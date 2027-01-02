@@ -1,19 +1,16 @@
 // The Inbox's property select: whose work the queues below are counting. It sits
-// above the queues in the rail, because the scope decides their counts, and on
-// the list header's scope line below the desktop floor, where there is no rail.
-// Each option counts the queue in view, so where the backlog sits is one click
-// away.
-import { useRef, useState, type ComponentProps } from 'react'
-import { Building2, ChevronDown, ChevronsUpDown } from 'lucide-react'
+// above the queues, because the scope decides their counts: in the rail, and in the
+// queue button's sheet below the desktop floor, where there is no rail. Each option
+// counts the queue in view, so where the backlog sits is one click away.
+import { useState } from 'react'
+import { Building2, ChevronsUpDown } from 'lucide-react'
 import { Button } from '#/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '#/components/ui/popover'
+import { Popover, PopoverTrigger } from '#/components/ui/popover'
 import {
-  focusPropertyPicker,
-  PropertyPickerList,
+  PropertyPickerContent,
   type PropertyPickerOption,
 } from '#/components/forms/property-picker'
 import type { InboxQueue } from '#/contexts/reputation/public-api'
-import { cn } from '#/shared/class-names/utils'
 import { scopeCount, type InboxPropertyScope } from './inbox-property-scope'
 import { queueLabel } from './inbox-queues'
 import type { InboxServerFns } from './types'
@@ -30,59 +27,24 @@ type Props = Readonly<{
   queue: InboxQueue
   /** Reply stages are available; without them the reply queue reads "Open". */
   hasReplyStages?: boolean
-  /** `rail`: a full-width control above the queues. `header`: the list header's scope line. */
-  placement: 'rail' | 'header'
   getInboxPropertyCounts: InboxServerFns['getInboxPropertyCounts']
+  /** A property was chosen, also the one in view: the sheet around the select closes. */
+  onChosen?: () => void
 }>
-
-function Trigger({
-  placement,
-  scopeLabel,
-  ...props
-}: Readonly<{ placement: Props['placement']; scopeLabel: string }> &
-  ComponentProps<'button'>) {
-  if (placement === 'header') {
-    return (
-      <Button type="button" variant="scope-label" size="inline" {...props}>
-        <span className="truncate">{scopeLabel}</span>
-        <ChevronDown
-          className="size-3.5 shrink-0 text-muted-foreground"
-          aria-hidden="true"
-        />
-      </Button>
-    )
-  }
-  return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      className="w-full justify-between gap-2 text-[13px] font-medium"
-      {...props}
-    >
-      <span className="flex min-w-0 items-center gap-2">
-        <Building2 className="shrink-0 text-muted-foreground" aria-hidden="true" />
-        <span className="truncate">{scopeLabel}</span>
-      </span>
-      <ChevronsUpDown aria-hidden="true" className="opacity-50" />
-    </Button>
-  )
-}
 
 export function InboxPropertySelect({
   scope,
   scopeLabel,
   queue,
   hasReplyStages = true,
-  placement,
   getInboxPropertyCounts,
+  onChosen,
 }: Props) {
   const [open, setOpen] = useState(false)
-  const contentRef = useRef<HTMLDivElement>(null)
   const counts = useInboxPropertyCounts(queue, open, getInboxPropertyCounts)
-  const heading = `${queueLabel(queue, hasReplyStages)} by property`
   const choose = (value: string) => {
     setOpen(false)
+    onChosen?.()
     scope.onSelect(value === ALL_PROPERTIES ? null : value)
   }
 
@@ -106,39 +68,32 @@ export function InboxPropertySelect({
   ]
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    // The sheet lets nothing outside it scroll, and the open list is outside it: as a
+    // modal of its own, the list scrolls.
+    <Popover modal={onChosen !== undefined} open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Trigger
-          placement={placement}
-          scopeLabel={scopeLabel}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="w-full justify-between gap-2 text-[13px] font-medium"
           role="combobox"
           aria-label={`Property: ${scopeLabel}`}
           aria-expanded={open}
-        />
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <Building2 className="shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span className="truncate">{scopeLabel}</span>
+          </span>
+          <ChevronsUpDown aria-hidden="true" className="opacity-50" />
+        </Button>
       </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        // The popover is a dialog, so it needs a name of its own; the list's
-        // heading is that name (axe aria-dialog-name).
-        aria-label={heading}
-        onOpenAutoFocus={(event) => {
-          event.preventDefault()
-          focusPropertyPicker(contentRef.current)
-        }}
-        className={cn(
-          'p-0',
-          placement === 'rail' ? 'w-(--radix-popover-trigger-width) min-w-64' : 'w-64',
-        )}
-      >
-        <div ref={contentRef}>
-          <PropertyPickerList
-            groups={groups}
-            activeValue={scope.activePropertyId ?? ALL_PROPERTIES}
-            heading={heading}
-            onSelect={choose}
-          />
-        </div>
-      </PopoverContent>
+      <PropertyPickerContent
+        groups={groups}
+        activeValue={scope.activePropertyId ?? ALL_PROPERTIES}
+        heading={`${queueLabel(queue, hasReplyStages)} by property`}
+        onSelect={choose}
+      />
     </Popover>
   )
 }

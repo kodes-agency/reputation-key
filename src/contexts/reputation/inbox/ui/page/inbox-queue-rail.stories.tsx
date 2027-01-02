@@ -108,6 +108,9 @@ export const Manager: Story = {
       },
       { name: 'Private feedback', queues: ['To handle', 'Handled'] },
     ])
+    // All open is the one place that gives the whole of it.
+    expect(within(canvasElement).getAllByText('31')).toHaveLength(1)
+    expect(within(canvasElement).queryByText(/^Open items/)).toBeNull()
     const allOpen = queues.getByRole('button', { name: /^All open\s*31$/ })
     expect(allOpen).not.toHaveAttribute('aria-current')
     expect(queues.getByRole('button', { name: /^Needs reply/ })).toHaveAttribute(
@@ -295,7 +298,6 @@ function ScopedRailStory({
             }
             queue={queue}
             hasReplyStages={canManageReplies}
-            placement="rail"
             getInboxPropertyCounts={
               countsFn as unknown as InboxServerFns['getInboxPropertyCounts']
             }
@@ -364,7 +366,7 @@ export const PropertyInView: Story = {
   ),
   play: async ({ canvasElement }) => {
     const { canvas, page, list } = await openPropertySelect(canvasElement)
-    expect(list.getByRole('option', { name: /hotel elegance/i })).toHaveAttribute(
+    expect(list.getByRole('option', { name: /hotel elmwood/i })).toHaveAttribute(
       'aria-current',
       'true',
     )
@@ -430,7 +432,7 @@ export const MemberProperties: Story = {
     expect(page.getByText('Open by property')).toBeInTheDocument()
     await waitFor(() =>
       expect(list.getAllByRole('option').map((option) => option.textContent)).toEqual([
-        'Hotel Elegance9',
+        'Hotel Elmwood9',
         'Rila Grand Hotel6',
       ]),
     )
@@ -452,8 +454,8 @@ export const EmptyPropertyCounts: Story = {
   play: async ({ canvasElement }) => {
     const { list } = await openPropertySelect(canvasElement)
     await waitFor(() =>
-      expect(list.getByRole('option', { name: /hotel elegance/i })).toHaveTextContent(
-        'Hotel Elegance4',
+      expect(list.getByRole('option', { name: /hotel elmwood/i })).toHaveTextContent(
+        'Hotel Elmwood4',
       ),
     )
     expect(list.getByRole('option', { name: /black sea residence/i })).toHaveTextContent(
@@ -475,12 +477,12 @@ export const ChoosingByKeyboard: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    canvas.getByRole('combobox', { name: 'Property: Hotel Elegance' }).focus()
+    canvas.getByRole('combobox', { name: 'Property: Hotel Elmwood' }).focus()
     await userEvent.keyboard('{Enter}')
     const page = within(canvasElement.ownerDocument.body)
     const list = within(await page.findByRole('listbox'))
     await waitFor(() =>
-      expect(list.getByRole('option', { name: /hotel elegance/i })).toHaveAttribute(
+      expect(list.getByRole('option', { name: /hotel elmwood/i })).toHaveAttribute(
         'aria-selected',
         'true',
       ),

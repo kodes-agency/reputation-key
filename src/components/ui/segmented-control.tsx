@@ -24,6 +24,8 @@ export type SegmentedControlOption = Readonly<{
   accessibleLabel?: string
   /** A small picture before the label (the print kit's portrait and landscape shapes): decorative, the label names the segment. */
   icon?: ReactNode
+  /** The words a pointer reads over a segment that shows a picture alone. */
+  title?: string
   disabled?: boolean
 }>
 
@@ -77,6 +79,7 @@ export function SegmentedControl({
           data-slot="segmented-control-item"
           value={option.value}
           disabled={option.disabled}
+          title={option.title}
           aria-label={
             option.accessibleLabel === undefined
               ? undefined

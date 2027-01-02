@@ -611,7 +611,7 @@ export const LongReviewText: Story = {
     await expect(await canvas.findByText(/absolutely magical stay/i)).toBeVisible()
     // ...and the missing reviewer name renders the detail WITHOUT the
     // reviewer block (no broken placeholder, no layout break) — the list
-    // row's Anonymous fallback is covered by the Pages/Inbox LongContent story.
+    // row without a name or text is covered by the Pages/Inbox LongContent story.
     expect(canvasElement.scrollWidth).toBeLessThanOrEqual(canvasElement.clientWidth)
   },
 }
@@ -693,7 +693,7 @@ export const ReviewContentExpired: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      canvas.getByText(/review content unavailable \(source cache expired\)/i),
+      canvas.getByText('Our saved copy of this review has expired'),
     ).toBeInTheDocument()
     // No stale review text may render alongside the unavailable notice.
     await expect(
@@ -707,7 +707,7 @@ export const ReviewContentExpired: Story = {
 }
 
 // Source content not found — the review was deleted at the source. Same
-// unavailable contract, without the cache-expired qualifier.
+// unavailable contract, without a word about an expired copy.
 export const ReviewContentNotFound: Story = {
   decorators: [withRole('PropertyManager')],
   args: {
@@ -724,9 +724,9 @@ export const ReviewContentNotFound: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText('Review content unavailable')).toBeInTheDocument()
+    await expect(canvas.getByText('Review text is not available')).toBeInTheDocument()
     // The exact expired-variant copy must NOT render here.
-    await expect(canvas.queryByText(/source cache expired/i)).toBeNull()
+    await expect(canvas.queryByText(/has expired/)).toBeNull()
     await expect(
       canvas.queryByText(/wonderful stay — the front desk went above and beyond/i),
     ).toBeNull()

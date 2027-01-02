@@ -69,6 +69,12 @@ keeps the queue, the filters and the sort and drops `propertyId` and the open
 item. So the Inbox does not "carry and preserve the param", and the param is
 not "context, not a forced filter" there.
 
+**Note 2027-01-02.** With exactly one Property there is one scope, so `/inbox` names that
+Property in the frame around the page (the tile, the top bar, the phone's bottom
+bar) although the address does not. Access and the scope of server calls do not
+change. A removed Property keeps its reviews in the Inbox, so beside one the frame names
+no Property, and the rows and the open item say whose they are.
+
 **`?propertyId=` is still read, and it is never harmless.** `usePropertyId()`
 reads it from the address on every page that is not under a Property's path, so
 an address that carries the key makes that Property the shell's: the tile names

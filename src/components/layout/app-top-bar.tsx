@@ -74,7 +74,10 @@ type Props = Readonly<{
         }>
       }
     | undefined
-  /** The page is a full-bleed surface: the phone bar is 44 px, as the Inbox grid is. */
+  /**
+   * The page is a full-bleed surface: the phone bar is 44 px and not 52 px, so the
+   * 8 px belong to the list or the work under it.
+   */
   isFullBleed?: boolean
   listBetaFeedback?: ListMyBetaFeedback
   getProductUpdatesClient?: ProductUpdatesClientGetter
@@ -99,14 +102,14 @@ export function AppTopBar({
   // stored theme (and the device in System mode); the menu's control mounts only while open.
   useThemeMode()
   return (
-    // Below md full-bleed surfaces (`isFullBleed`) use a 44 px bar like the phone
-    // grid; other pages keep 52 px. From md the bar is 56 px. Controls are 44 px on a phone, and
-    // the two edge ghost buttons are pulled out by half of (44 - glyph) so the
-    // glyph sits on the 16 px gutter: the trigger's 16 px glyph by 14 px, the
-    // account button's 28 px circle by 8 px. The sidebar trigger shows
-    // on every page from md up; on a phone a page with a parent has a back arrow in
-    // its place. The progress bar lies on the bar's lower edge, which is why the
-    // header is positioned.
+    // Below md the bar is 44 px on a full-bleed page (`isFullBleed`) and not 52 px, so
+    // that the 8 px belong to the list or the work under it; other pages keep 52 px.
+    // From md the bar is 56 px. Controls are 44 px on a phone, and the two edge ghost
+    // buttons are pulled out by half of (44 - glyph) so the glyph sits on the 16 px
+    // gutter: the trigger's 16 px glyph by 14 px, the account button's 28 px circle by
+    // 8 px. The sidebar trigger shows on every page from md up; on a phone a page with
+    // a parent has a back arrow in its place. The progress bar lies on the bar's lower
+    // edge, which is why the header is positioned.
     <header
       data-full-bleed={isFullBleed ? 'true' : undefined}
       className="sticky top-0 z-20 flex h-(--app-top-bar-height) shrink-0 items-center gap-2 border-b bg-card px-4 md:rounded-t-2xl md:px-5"

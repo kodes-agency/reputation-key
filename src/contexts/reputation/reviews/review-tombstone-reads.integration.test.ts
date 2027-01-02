@@ -38,9 +38,13 @@ import { eraseReviewSourceContent } from '#/contexts/reputation/content/store.se
 
 const ORG = organizationId('org-review-tombstone-reads-1111111111')
 const PROPERTY = propertyId('7e100000-0000-4000-8000-000000000001')
+const OTHER_ORG = organizationId('org-review-tombstone-reads-2222222222')
+const OTHER_PROPERTY = propertyId('7e100000-0000-4000-8000-000000000002')
 const LIVE = reviewId('7e100000-0000-4000-8000-0000000000a1')
 const LEGACY_TOMBSTONE = reviewId('7e100000-0000-4000-8000-0000000000a2')
 const ERASED_TODAY = reviewId('7e100000-0000-4000-8000-0000000000a3')
+const OTHER_TENANT_REVIEW = reviewId('7e100000-0000-4000-8000-0000000000a5')
+const EXPIRED_TODAY = reviewId('7e100000-0000-4000-8000-0000000000a6')
 
 const { accountId: GBP_ACCOUNT_ID, locationId: GBP_LOCATION_ID } =
   GOOGLE_PROVIDER_FIXTURES_V1['google-location-primary'].expectedSegments
@@ -66,22 +70,24 @@ const db = getDb()
 const repo = createReviewRepository(db, () => READ_AT, undefined, replyScopeEffects)
 
 async function clean(): Promise<void> {
-  await pool.query('DELETE FROM reviews WHERE organization_id = $1', [ORG])
-  await pool.query('DELETE FROM properties WHERE organization_id = $1', [ORG])
-  await pool.query('DELETE FROM google_connections WHERE organization_id = $1', [ORG])
-  await deleteTestOrganizations(pool, [ORG])
+  for (const org of [ORG, OTHER_ORG]) {
+    await pool.query('DELETE FROM reviews WHERE organization_id = $1', [org])
+    await pool.query('DELETE FROM properties WHERE organization_id = $1', [org])
+    await pool.query('DELETE FROM google_connections WHERE organization_id = $1', [org])
+  }
+  await deleteTestOrganizations(pool, [ORG, OTHER_ORG])
 }
 
-async function seedTenant(): Promise<void> {
+async function seedTenant(org: string, property: string, slug: string): Promise<void> {
   await pool.query(
     `INSERT INTO organization (id, name, slug, "createdAt")
      VALUES ($1, 'Tombstone reads', $2, NOW())`,
-    [ORG, `tombstone-reads-${process.pid}`],
+    [org, `${slug}-${process.pid}`],
   )
   await pool.query(
     `INSERT INTO properties (id, organization_id, name, slug, timezone, created_at, updated_at)
      VALUES ($1, $2, 'Tombstone reads property', $3, 'UTC', NOW(), NOW())`,
-    [PROPERTY, ORG, `tombstone-reads-property-${process.pid}`],
+    [property, org, `${slug}-property-${process.pid}`],
   )
 }
 
@@ -139,7 +145,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await clean()
-  await seedTenant()
+  await seedTenant(ORG, PROPERTY, 'tombstone-reads')
   await insertLiveReview(pool, {
     ...scope,
     id: LIVE,
@@ -203,6 +209,48 @@ describe.sequential('an erased Review in the repository reads', () => {
     const ids = await repo.findIdsByContentFilter(ORG, {}, READ_AT)
 
     expect(ids).toEqual([LIVE])
+  })
+
+  it('findContentStatesByIds answers the state of live and erased Reviews of one Organization', async () => {
+    await insertLiveReview(pool, {
+      ...scope,
+      id: EXPIRED_TODAY,
+      externalId: 'tombstone-reads-expired-today',
+      contentExpiresAt: CLOCK_STILL_RUNNING,
+      lastFetchedAt: FETCHED_AT,
+    })
+    await eraseThroughTheLifecycle(EXPIRED_TODAY, 'source_expired')
+    await seedTenant(OTHER_ORG, OTHER_PROPERTY, 'tombstone-reads-other')
+    await insertLiveReview(pool, {
+      organizationId: OTHER_ORG,
+      propertyId: OTHER_PROPERTY,
+      id: OTHER_TENANT_REVIEW,
+      externalId: 'tombstone-reads-other-tenant',
+      contentExpiresAt: CLOCK_STILL_RUNNING,
+      lastFetchedAt: FETCHED_AT,
+    })
+
+    const states = await repo.findContentStatesByIds(
+      [LIVE, LEGACY_TOMBSTONE, ERASED_TODAY, EXPIRED_TODAY, OTHER_TENANT_REVIEW],
+      ORG,
+    )
+
+    // Exactly these three facts: nothing of the content comes with them.
+    expect([...states].sort((a, b) => a.id.localeCompare(b.id))).toEqual([
+      { id: LIVE, sourceContentState: 'active', contentExpiresAt: CLOCK_STILL_RUNNING },
+      {
+        id: LEGACY_TOMBSTONE,
+        sourceContentState: 'provider_deleted',
+        contentExpiresAt: CLOCK_STILL_RUNNING,
+      },
+      {
+        id: ERASED_TODAY,
+        sourceContentState: 'provider_deleted',
+        contentExpiresAt: null,
+      },
+      { id: EXPIRED_TODAY, sourceContentState: 'source_expired', contentExpiresAt: null },
+    ])
+    await expect(repo.findContentStatesByIds([], ORG)).resolves.toEqual([])
   })
 
   it.each<TombstoneState>(['provider_deleted', 'source_expired'])(

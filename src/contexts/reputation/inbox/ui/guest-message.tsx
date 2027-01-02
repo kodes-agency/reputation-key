@@ -21,6 +21,7 @@ import {
   formatExactTime,
   formatInboxDay,
 } from '#/contexts/reputation/inbox/ui/page/utils'
+import { unavailableReviewSentence } from '#/contexts/reputation/inbox/ui/page/inbox-list-row-view'
 import type { InboxServerFns } from '#/contexts/reputation/inbox/ui/page/types'
 import type { GuestReviewBodyView, GuestReviewDisclosure } from './guest-message-view'
 import type { ReactNode } from 'react'
@@ -218,13 +219,18 @@ function MessageHeader({
   )
 }
 
-function UnavailableReview({ status }: Readonly<{ status: string | null }>): ReactNode {
+/** The sentence of the item's row. The read itself knows one reason, the expired copy. */
+function UnavailableReview({
+  status,
+  reason,
+}: Readonly<{
+  status: InboxItemDetailResult['reviewContentStatus']
+  reason: InboxItem['unavailableReason']
+}>): ReactNode {
   if (status !== 'expired' && status !== 'not_found') return null
   return (
     <p className="text-sm text-muted-foreground">
-      {status === 'expired'
-        ? 'Review content unavailable (source cache expired)'
-        : 'Review content unavailable'}
+      {unavailableReviewSentence(status === 'expired' ? 'copy_expired' : reason)}
     </p>
   )
 }
@@ -459,7 +465,10 @@ export function GuestMessage({
           /* The view deliberately carries no reason for its silence: which
            sentence a textless review earns is `reviewContentStatus`'s to say,
            and a rating-only available review earns none at all. */
-          <UnavailableReview status={detail.reviewContentStatus} />
+          <UnavailableReview
+            status={detail.reviewContentStatus}
+            reason={item.unavailableReason}
+          />
         ) : (
           <ReviewBody
             view={body}

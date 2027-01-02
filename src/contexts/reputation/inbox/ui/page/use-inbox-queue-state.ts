@@ -5,11 +5,16 @@ import { useCapabilities } from '#/shared/hooks/useCapabilities'
 import { canReadInbox } from './inbox-access-policy'
 import { inboxKeys } from '#/shared/queries/query-keys'
 import { canUseReplyQueues, resolveReplyStages } from './inbox-queues'
-import { resolveInboxQueue, type InboxQueueViewer } from './inbox-queue-sections'
+import {
+  otherKindQueue,
+  resolveInboxQueue,
+  type InboxQueueViewer,
+} from './inbox-queue-sections'
 import { offeredListFilters } from './inbox-filter-offer'
 import type { InboxFilterValues } from './inbox-filters'
 import type { InboxSearchParams } from './inbox-search-schema'
 import type { InboxServerFns } from './types'
+import { isFirstAnswerComing } from './use-rows-loading'
 
 export function useInboxQueueState(
   orgId: string | undefined,
@@ -73,5 +78,14 @@ export function useInboxQueueState(
     ],
   )
 
-  return { queue, canManageReplies, queueViewer, queueCounts: queueCounts.data, filters }
+  return {
+    queue,
+    canManageReplies,
+    queueViewer,
+    queueCounts: queueCounts.data,
+    areCountsComing: isFirstAnswerComing(queueCounts),
+    // The reviews behind a finding lead to no queue.
+    mayHaveShortcut: !search.voice && otherKindQueue(queue, queueViewer) !== null,
+    filters,
+  }
 }

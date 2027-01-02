@@ -228,7 +228,13 @@ function useInboxListQuery(
         : inboxListPagesRefetchInterval(activeQuery.state.data?.pages),
   })
 
-  return { query, scope, debouncedFilters, unavailableItem: !!unavailable }
+  return {
+    query,
+    scope,
+    debouncedFilters,
+    isFilterPending: hashKey(inboxKeys.list({ queue, ...filters })) !== scope,
+    unavailableItem: !!unavailable,
+  }
 }
 
 function inboxListError(
@@ -385,14 +391,15 @@ export function useInboxState(
   const { handleRowClick, closeDetail } = useInboxNavigation(onNavigate)
 
   const voice = filters.voice
-  const { query, scope, debouncedFilters, unavailableItem } = useInboxListQuery(
-    orgId,
-    queue,
-    filters,
-    getInboxItems,
-    getMatchingReviews,
-    selectedId,
-  )
+  const { query, scope, debouncedFilters, isFilterPending, unavailableItem } =
+    useInboxListQuery(
+      orgId,
+      queue,
+      filters,
+      getInboxItems,
+      getMatchingReviews,
+      selectedId,
+    )
 
   const {
     pages,
@@ -494,6 +501,8 @@ export function useInboxState(
     responseCutoff,
     viewedUpTo,
     isLoading: query.isPending,
+    /** The filters have changed, and the list and its total still answer the ones before. */
+    isFilterPending,
     error: inboxListError(query, voice),
     // The error panel stays while Try again reads (`hasFailed` above), its button busy.
     isRetrying: isRetrying(query),

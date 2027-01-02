@@ -87,7 +87,7 @@ function Option({
  * root, so arrow keys and Enter never reached the list. The field when there is
  * one, otherwise the list's own root, which carries `tabIndex={-1}`.
  */
-export function focusPropertyPicker(container: HTMLElement | null): void {
+function focusPropertyPicker(container: HTMLElement | null): void {
   const search = container?.querySelector('input')
   const root = container?.querySelector<HTMLElement>('[data-slot="command"]')
   ;(search ?? root)?.focus()
@@ -162,6 +162,31 @@ export function PropertyPickerList({
   )
 }
 
+/**
+ * The open list in its popover: as wide as the trigger, and no taller than the room the
+ * window leaves it, so that the options scroll and the last one can be reached.
+ */
+export function PropertyPickerContent(list: ListProps) {
+  const contentRef = useRef<HTMLDivElement>(null)
+  return (
+    <PopoverContent
+      align="start"
+      // The popover is a dialog, so it needs a name of its own (axe
+      // aria-dialog-name); the list's heading is that name.
+      aria-label={list.heading}
+      onOpenAutoFocus={(event) => {
+        event.preventDefault()
+        focusPropertyPicker(contentRef.current)
+      }}
+      className="flex max-h-(--radix-popover-content-available-height) w-(--radix-popover-trigger-width) min-w-64 flex-col p-0"
+    >
+      <div ref={contentRef} className="flex min-h-0 flex-col">
+        <PropertyPickerList {...list} />
+      </div>
+    </PopoverContent>
+  )
+}
+
 type PickerProps = ListProps &
   Readonly<{
     open: boolean
@@ -175,8 +200,8 @@ type PickerProps = ListProps &
 
 /**
  * The list behind a labelled outline trigger — the shape a settings field
- * wants. A surface with its own trigger (the Inbox rail and list header) uses
- * `PropertyPickerList` directly.
+ * wants. A surface with its own trigger (the Inbox rail and its queue sheet) opens
+ * `PropertyPickerContent` from it.
  */
 export function PropertyPicker({
   open,
@@ -187,7 +212,6 @@ export function PropertyPicker({
   className,
   ...list
 }: PickerProps) {
-  const commandRef = useRef<HTMLDivElement>(null)
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
@@ -204,21 +228,7 @@ export function PropertyPicker({
           <ChevronsUpDown aria-hidden="true" className="opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        // The popover is a dialog, so it needs a name of its own (axe
-        // aria-dialog-name); the list's heading is that name.
-        aria-label={list.heading}
-        onOpenAutoFocus={(event) => {
-          event.preventDefault()
-          focusPropertyPicker(commandRef.current)
-        }}
-        className="w-(--radix-popover-trigger-width) min-w-64 p-0"
-      >
-        <div ref={commandRef}>
-          <PropertyPickerList {...list} />
-        </div>
-      </PopoverContent>
+      <PropertyPickerContent {...list} />
     </Popover>
   )
 }

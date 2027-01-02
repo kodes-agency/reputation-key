@@ -853,7 +853,11 @@ export const NoMatchesOfferClearFilters: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(await canvas.findByText('No matches')).toBeVisible()
-    await userEvent.click(canvas.getByRole('button', { name: 'Clear filters' }))
+    // The chips above the list offer the same way out; this one is the empty state's.
+    const empty = canvas.getByText('No matches').closest('[data-slot="empty-state"]')
+    await userEvent.click(
+      within(empty as HTMLElement).getByRole('button', { name: 'Clear filters' }),
+    )
     await waitFor(() => expect(canvas.queryByText('No matches')).toBeNull())
   },
 }
@@ -876,7 +880,7 @@ export const TabletViewport: Story = {
 }
 
 // BQC-6.8 content robustness: 300-char reviewer name, emoji-dense snippet,
-// and a missing reviewer name (null → Anonymous fallback) — truncation and
+// and a review with neither name nor text (named 'Review') — truncation and
 // line-clamping must hold with no layout break or horizontal overflow.
 const longContentContainer = createInboxContainer()
 longContentContainer.seed([
@@ -909,7 +913,7 @@ export const LongContent: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    // All three rows render: truncated long name, emoji name, Anonymous fallback.
+    // All three rows render: truncated long name, emoji name, no name and no text.
     // The list loads asynchronously via the real use-case → findAllByRole waits
     // (same pattern as the Default story).
     const rows = await canvas.findAllByRole(
@@ -922,7 +926,7 @@ export const LongContent: Story = {
     expect(rows.some((r) => r.getAttribute('aria-label')?.includes('Emoji Guest'))).toBe(
       true,
     )
-    expect(rows.some((r) => r.getAttribute('aria-label')?.includes('Anonymous'))).toBe(
+    expect(rows.some((r) => r.getAttribute('aria-label')?.includes('from Review'))).toBe(
       true,
     )
     // Visual truncation is browser-smoke-tested: the Vitest Storybook canvas

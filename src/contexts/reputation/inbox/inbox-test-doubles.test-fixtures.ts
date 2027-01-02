@@ -21,6 +21,7 @@ export const emptyLookupPorts = {
       status: 'not_found',
     }),
     getReviewSnippetsByIds: async () => new Map(),
+    findUnavailableReasons: async () => new Map(),
     findEligibleReviewIds: async () => [] as string[],
   } satisfies ReviewLookupPort,
   feedbackLookup: {

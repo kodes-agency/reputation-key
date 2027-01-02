@@ -1,7 +1,12 @@
 import type * as React from 'react'
-import { X } from 'lucide-react'
+import { ArrowDownUp, X } from 'lucide-react'
 
 import { cn } from '#/shared/class-names/utils'
+
+const VARIANT_CLASS = {
+  filter: 'bg-background pl-3 hover:bg-muted',
+  order: 'border-dashed bg-muted pl-2.5 hover:bg-accent',
+}
 
 type Props = Omit<
   React.ComponentProps<'button'>,
@@ -12,6 +17,11 @@ type Props = Omit<
     label: string
     /** What pressing it does, as its name: "Remove filter: Reviews", "Remove The Harbor". */
     removeLabel: string
+    /**
+     * `filter`: something left out, or something chosen. `order`: the way a list is
+     * sorted, which leaves nothing out, so it must not read as one more filter.
+     */
+    variant?: keyof typeof VARIANT_CLASS
     onRemove: (event: React.MouseEvent<HTMLButtonElement>) => void
   }>
 
@@ -24,6 +34,7 @@ type Props = Omit<
 export function RemovableChip({
   label,
   removeLabel,
+  variant = 'filter',
   onRemove,
   className,
   ...props
@@ -34,12 +45,14 @@ export function RemovableChip({
       data-slot="removable-chip"
       aria-label={removeLabel}
       className={cn(
-        'inline-flex h-8 shrink-0 items-center gap-1 rounded-full border bg-background pr-2 pl-3 text-xs font-medium transition-colors hover:bg-muted focus-ring max-md:min-h-(--control-touch)',
+        'inline-flex h-8 shrink-0 items-center gap-1 rounded-full border pr-2 text-xs font-medium transition-colors focus-ring max-md:min-h-(--control-touch)',
+        VARIANT_CLASS[variant],
         className,
       )}
       onClick={onRemove}
       {...props}
     >
+      {variant === 'order' && <ArrowDownUp aria-hidden="true" className="size-3.5" />}
       {label}
       <X aria-hidden="true" className="size-3.5" />
     </button>

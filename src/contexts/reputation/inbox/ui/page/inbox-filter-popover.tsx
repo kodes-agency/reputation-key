@@ -45,6 +45,7 @@ export function InboxFilterPopover({ queue, value, onChange }: Props) {
           variant="outline"
           size="icon-sm"
           className="relative"
+          data-inbox-filter-trigger
           label={activeCount > 0 ? `Filters, ${activeCount} active` : 'Filters'}
         >
           <ListFilter />

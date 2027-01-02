@@ -123,24 +123,34 @@ export function resolveInboxQueue(
     : defaultInboxQueue(viewer)
 }
 
+/**
+ * The open queue of the other kind: To handle from a Reviews queue, Needs reply from a
+ * feedback queue. Null from the shared views, which already hold both kinds, and where
+ * the viewer cannot see the other kind's section.
+ */
+export function otherKindQueue(
+  queue: InboxQueue,
+  viewer: InboxQueueViewer,
+): InboxQueue | null {
+  const kind = queueKind(queue)
+  if (kind === 'review') return viewer.canReadFeedback ? 'feedback' : null
+  if (kind === 'feedback') return viewer.canReadReviews ? 'reply' : null
+  return null
+}
+
 type InboxQueueShortcut = Readonly<{ item: InboxQueueItem; count: number }>
 
 /**
- * The phone's chip beside the queue button: the other kind's open queue, with
- * its count. "To handle" from a Reviews queue; "Needs reply" ("Open" without
- * stages) from a feedback queue. Only when that queue has items and its section
- * is visible; never from the shared views, which already hold both kinds.
+ * The chip in the first row of the compact list: the other kind's open queue
+ * (`otherKindQueue`), with its count, only when that queue has items.
  */
 export function otherKindShortcut(
   queue: InboxQueue,
   viewer: InboxQueueViewer,
   counts: InboxQueueCounts | undefined,
 ): InboxQueueShortcut | null {
-  const kind = queueKind(queue)
-  if (kind === null) return null
-  const target: InboxQueue = kind === 'review' ? 'feedback' : 'reply'
-  const targetVisible = kind === 'review' ? viewer.canReadFeedback : viewer.canReadReviews
-  const count = queueCount(counts, target)
-  if (!targetVisible || count === null || count <= 0) return null
+  const target = otherKindQueue(queue, viewer)
+  const count = target && queueCount(counts, target)
+  if (!target || !count) return null
   return { item: queueItem(target, viewer.canManageReplies), count }
 }

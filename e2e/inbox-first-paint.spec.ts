@@ -1,8 +1,8 @@
 // E2E: the Inbox's server render is its first paint on a hard load. On a phone
-// it must already be the compact composition (queue bar above the list), not
-// the desktop queue rail that hydration used to swap out a moment later. The
-// server picks the layout from the width cookie the app writes, or from the
-// user agent on a first visit (src/components/hooks/viewport-hint.ts).
+// it must already be the compact composition (one bar with the queue button above
+// the list), not the desktop queue rail that hydration used to swap out a moment
+// later. The server picks the layout from the width cookie the app writes, or from
+// the user agent on a first visit (src/components/hooks/viewport-hint.ts).
 //
 // The checked browser contexts run with JavaScript off, so what they show is
 // exactly what paints before hydration. The hard load with JavaScript on checks
@@ -47,9 +47,11 @@ function queueRail(inbox: Page) {
   return inbox.locator('[data-inbox-queue-rail]')
 }
 
-/** The phone's bar: one button naming the queue, and a chip to the other kind's. */
+/** The button naming the queue, which leads the phone's one bar: the list header. */
 function queueButton(inbox: Page) {
-  return inbox.locator('[data-inbox-queue-bar] [data-inbox-queue-button]')
+  return inbox.locator(
+    '[data-inbox-list-header] [data-inbox-queue-bar] [data-inbox-queue-button]',
+  )
 }
 
 function withoutViewportCookie(

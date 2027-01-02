@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  isOnePropertyInbox,
   offersPropertyScope,
   scopeCount,
+  showsPropertyNames,
   sortScopeProperties,
+  type InboxPropertyScopeInput,
   type InboxScopeProperty,
 } from './inbox-property-scope'
 
@@ -37,6 +40,42 @@ describe('offersPropertyScope', () => {
     expect(offersPropertyScope([])).toBe(false)
     expect(offersPropertyScope([property('a')])).toBe(false)
     expect(offersPropertyScope([property('a'), property('b')])).toBe(true)
+  })
+})
+
+describe('a property name beside a review', () => {
+  const [a, b] = [property('a'), property('b')]
+  const scope = (
+    properties: ReadonlyArray<InboxScopeProperty>,
+    removed?: ReadonlyArray<InboxScopeProperty>,
+  ): InboxPropertyScopeInput => ({
+    properties,
+    removed,
+    activePropertyId: null,
+    includeAll: true,
+    onSelect: () => undefined,
+  })
+
+  it('is left out when the only property has no removed one beside it', () => {
+    expect(isOnePropertyInbox([a], [])).toBe(true)
+    expect(showsPropertyNames(scope([a]), undefined)).toBe(false)
+    expect(showsPropertyNames(scope([a], []), undefined)).toBe(false)
+  })
+
+  it('is shown when a removed property still has reviews in the list', () => {
+    expect(isOnePropertyInbox([a], [b])).toBe(false)
+    expect(showsPropertyNames(scope([a], [b]), undefined)).toBe(true)
+  })
+
+  it('is shown for several properties until one is chosen', () => {
+    expect(showsPropertyNames(scope([a, b]), undefined)).toBe(true)
+    expect(showsPropertyNames(scope([a, b]), 'a')).toBe(false)
+    expect(showsPropertyNames(scope([a], [b]), 'b')).toBe(false)
+  })
+
+  it('is shown while the properties are not known', () => {
+    expect(showsPropertyNames(undefined, undefined)).toBe(true)
+    expect(showsPropertyNames(scope([]), undefined)).toBe(true)
   })
 })
 

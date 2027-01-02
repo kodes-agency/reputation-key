@@ -5,17 +5,14 @@
 //
 // A fact is plain 13 px text with a glyph and NO box: `ButtonGroupText` with the
 // primitive's own box (`rounded-md border bg-muted shadow-xs`) taken off. Boxed,
-// a fact and a control are indistinguishable at 390 px, where a control collapses
-// to a 36 px glyph square (fill contrast 1.05:1 light, 1.09:1 dark).
+// a fact and a control are hard to tell apart (fill contrast 1.05:1 light,
+// 1.09:1 dark).
 //
-// A control's geometry for the owner and escalation members is the Button's
-// `iconBelow="md"`: 32 px from `md` up, a glyph square below it, as wide as the
-// Button is tall there (the 44 px touch height). The priority member is the
-// same square, but by the TOOLBAR's width and not the window's
-// (`iconBelow="@lg"`): the detail pane is as narrow as 424 px of toolbar on a
-// 1280 px laptop (`inbox-priority-control.tsx`). The status control is
-// deliberately NOT this shape: its word is the information, so it keeps
-// `[● Closed ▾]` at every width.
+// Every control prints a word below `md`, 44 px tall (the Button's own touch
+// height): the status, the owner, the priority and the escalation. Only the
+// priority member is ever a glyph square, and only from `md`, by the TOOLBAR's
+// width and not the window's (`iconBelow="@lg"`): the detail pane is as narrow
+// as 424 px of toolbar on a 1280 px laptop (`inbox-priority-control.tsx`).
 
 /**
  * Restores a control's own edge where it meets a fact. `ButtonGroup` squares

@@ -72,6 +72,7 @@ const hasActiveHandlingAuthority = isNotNull(inboxItems.currentCycleNumber)
 function listContent(
   review: ReviewSnippet | undefined,
   feedback: FeedbackSnippet | undefined,
+  unavailableReason: InboxItem['unavailableReason'],
 ) {
   const text = review?.text ?? feedback?.comment
   const rating = review?.rating ?? feedback?.ratingValue ?? null
@@ -83,6 +84,7 @@ function listContent(
     rating,
     snippet,
     contentAvailability,
+    unavailableReason: unavailableReason ?? null,
     reviewerName: review?.reviewerName ?? null,
     reviewLanguageCode: review?.languageCode ?? null,
   }
@@ -299,6 +301,11 @@ export const createInboxRepository = (
             batchPropertyNames(ports, propertyIdsToFetch, orgId),
             findSuggestedRowLevels(ports, sliced, propertyIdsToFetch, orgId),
           ])
+        const unavailableReasons = await batchUnavailableReasons(
+          ports,
+          reviewIdsToFetch.filter((id) => !reviewSnippets.has(id)),
+          orgId,
+        )
 
         const items = sliced.map((row) => {
           const item = inboxItemFromRow(row)
@@ -308,7 +315,7 @@ export const createInboxRepository = (
             row.sourceType === 'feedback' ? feedbackSnippets.get(row.sourceId) : undefined
           return {
             ...item,
-            ...listContent(review, feedback),
+            ...listContent(review, feedback, unavailableReasons.get(row.sourceId)),
             propertyName: propertyNames.get(row.propertyId) ?? null,
             // The AI suggestion the row shows (ADR 0071): `urgent` or `high`,
             // only for a review with no level a person set.
@@ -585,6 +592,15 @@ async function batchReviewSnippets(
 ): Promise<ReadonlyMap<string, ReviewSnippet>> {
   if (sourceIds.length === 0) return new Map<string, ReviewSnippet>()
   return ports.reviewLookup.getReviewSnippetsByIds(sourceIds.map(reviewId), orgId)
+}
+
+async function batchUnavailableReasons(
+  ports: LookupPorts,
+  sourceIds: string[],
+  orgId: OrganizationId,
+): ReturnType<LookupPorts['reviewLookup']['findUnavailableReasons']> {
+  if (sourceIds.length === 0) return new Map()
+  return ports.reviewLookup.findUnavailableReasons(sourceIds.map(reviewId), orgId)
 }
 
 async function batchFeedbackSnippets(

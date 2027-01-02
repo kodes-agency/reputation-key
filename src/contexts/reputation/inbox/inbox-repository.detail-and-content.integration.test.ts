@@ -1,6 +1,9 @@
 import { describe, it, expect, vi } from 'vitest'
 import { emptyLookupPorts } from '#/contexts/reputation/inbox/inbox-test-doubles.test-fixtures'
-import type { ReviewSnippetResult } from '#/contexts/reputation/inbox/review-lookup.port.server'
+import type {
+  ReviewSnippet,
+  ReviewSnippetResult,
+} from '#/contexts/reputation/inbox/review-lookup.port.server'
 import { inboxItemId, reviewId, feedbackId } from '#/shared/domain/ids'
 import {
   ORG_A,
@@ -283,6 +286,18 @@ describe('inbox repository — detail view', () => {
 describe('inbox repository — live content lookup (BQC-1.2)', () => {
   const repo = createInboxRepository(db, emptyLookupPorts)
 
+  const liveSnippet = (overrides: Partial<ReviewSnippet> = {}): ReviewSnippet => ({
+    sourceRevision: 8,
+    text: 'Live text',
+    translatedText: null,
+    reviewerName: 'Live Reviewer',
+    reviewerProfilePhotoUrl: null,
+    googleReviewUrl: null,
+    rating: 5,
+    languageCode: 'en',
+    ...overrides,
+  })
+
   it('list items read rating/snippet/reviewerName from the eligible lookup map', async () => {
     const srcId = crypto.randomUUID()
     await repo.seedItem(makeInboxItem({ sourceId: reviewId(srcId) }))
@@ -291,22 +306,7 @@ describe('inbox repository — live content lookup (BQC-1.2)', () => {
       ...emptyLookupPorts,
       reviewLookup: {
         ...emptyLookupPorts.reviewLookup,
-        getReviewSnippetsByIds: async () =>
-          new Map([
-            [
-              srcId,
-              {
-                sourceRevision: 8,
-                text: 'Live text',
-                translatedText: null,
-                reviewerName: 'Live Reviewer',
-                reviewerProfilePhotoUrl: null,
-                googleReviewUrl: null,
-                rating: 5,
-                languageCode: 'en',
-              },
-            ],
-          ]),
+        getReviewSnippetsByIds: async () => new Map([[srcId, liveSnippet()]]),
       },
     })
 
@@ -329,19 +329,7 @@ describe('inbox repository — live content lookup (BQC-1.2)', () => {
         ...emptyLookupPorts.reviewLookup,
         getReviewSnippetsByIds: async () =>
           new Map([
-            [
-              sourceId,
-              {
-                sourceRevision: 1,
-                text: null,
-                translatedText: null,
-                reviewerName: null,
-                reviewerProfilePhotoUrl: null,
-                googleReviewUrl: null,
-                rating: 4,
-                languageCode: null,
-              },
-            ],
+            [sourceId, liveSnippet({ text: null, reviewerName: null, rating: 4 })],
           ]),
       },
     })
@@ -386,6 +374,46 @@ describe('inbox repository — live content lookup (BQC-1.2)', () => {
     expect(result.items[0]!.snippet).toBeNull()
     expect(result.items[0]!.reviewerName).toBeNull()
     expect(result.items[0]!.contentAvailability).toBe('unavailable')
+    expect(result.items[0]!.unavailableReason).toBeNull()
+  })
+
+  it('asks why content is missing only for the review without a snippet', async () => {
+    const withWords = reviewId(crypto.randomUUID())
+    const withoutWords = reviewId(crypto.randomUUID())
+    const feedback = feedbackId(crypto.randomUUID())
+    await repo.seedItem(makeInboxItem({ sourceId: withWords }))
+    await repo.seedItem(makeInboxItem({ sourceType: 'feedback', sourceId: feedback }))
+    const findUnavailableReasons = vi.fn(
+      async () => new Map([[withoutWords as string, 'copy_expired' as const]]),
+    )
+    const mixedRepo = createInboxRepository(db, {
+      ...emptyLookupPorts,
+      reviewLookup: {
+        ...emptyLookupPorts.reviewLookup,
+        getReviewSnippetsByIds: async () =>
+          new Map([[withWords as string, liveSnippet()]]),
+        findUnavailableReasons,
+      },
+    })
+    const reasonsBySource = async () => {
+      const page = await mixedRepo.findFilteredPaginated({}, ORG_A)
+      return Object.fromEntries(
+        page.items.map((item) => [item.sourceId, item.unavailableReason]),
+      )
+    }
+
+    // Every review has its words, so there is nothing to ask.
+    expect(await reasonsBySource()).toEqual({ [withWords]: null, [feedback]: null })
+    expect(findUnavailableReasons).not.toHaveBeenCalled()
+
+    await repo.seedItem(makeInboxItem({ sourceId: withoutWords }))
+
+    expect(await reasonsBySource()).toEqual({
+      [withWords]: null,
+      [withoutWords]: 'copy_expired',
+      [feedback]: null,
+    })
+    expect(findUnavailableReasons).toHaveBeenCalledExactlyOnceWith([withoutWords], ORG_A)
   })
 
   it('rating/search filters resolve via reviewLookup.findEligibleReviewIds', async () => {

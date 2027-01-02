@@ -126,8 +126,8 @@ export function TopicChips({
   // `none` is not "in progress". The adapter returns it for a review whose
   // content has expired — it will never be analysed again — as well as for a
   // stale profile or a fence mismatch, so the line must promise no work: on an
-  // expired review it renders directly under `Review content unavailable
-  // (source cache expired)`, and "being analyzed" contradicted it outright.
+  // expired review it renders directly under `Our saved copy of this review has
+  // expired`, and "being analyzed" contradicted it outright.
   if (analysis.status === 'none' || analysis.status === 'unavailable') {
     return (
       <p className="text-xs text-muted-foreground">

@@ -15,6 +15,7 @@ import {
   formatMonthYear,
   formatNumber,
   formatShortDate,
+  formatShortMonthYear,
   formatSignedPercent,
   formatTime,
   formatTimestamp,
@@ -76,6 +77,14 @@ describe('the other date shapes', () => {
     expect(formatMonthYear(NOON_UTC)).toBe('September 2026')
   })
 
+  it('prints a whole month short, in the zone it is given', () => {
+    expect(formatShortMonthYear(NOON_UTC)).toBe('Sep 2026')
+    // 22:30 UTC on 31 Dec is already January in Sofia.
+    expect(formatShortMonthYear('2026-12-31T22:30:00.000Z', 'Europe/Sofia')).toBe(
+      'Jan 2027',
+    )
+  })
+
   it('prints a long date', () => {
     expect(formatLongDate(NOON_UTC)).toBe('September 12, 2026')
   })
@@ -100,6 +109,7 @@ describe('the other date shapes', () => {
     formatMonthName,
     formatMonthName,
     formatMonthYear,
+    formatShortMonthYear,
     formatLongDate,
     formatTime,
     formatClock,

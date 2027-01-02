@@ -1,38 +1,25 @@
-// The phone's queue bar: one button naming the queue in view, a chip to the other
-// kind's open queue, and the rail's sections in a bottom sheet (ADR 0057,
-// amended 2026-10-28).
-//
-// The `mobileStaff` (390 px) and `mobileNarrow` (320 px) parameters really
-// resize the runner window (see the header of `inbox-mobile-390.stories.tsx`),
-// but no Tailwind is compiled in that runner. What these stories assert is
-// behaviour: what the button and the chip say, what the sheet lists, and which
-// queue a choice reports.
+// The compact layout's queue button, which names the queue in view and opens the
+// rail's sections in a bottom sheet, and the row above the list that leads to the
+// other kind's open queue (ADR 0057, amended 2026-10-28 and 2027-01-02). The list
+// header's stories measure the bar the button stands in.
+import { useState, type ComponentProps } from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
-import type { InboxQueueCounts } from '#/contexts/reputation/public-api'
-import { InboxQueueBar } from './inbox-queue-bar'
-import type { InboxQueueViewer } from './inbox-queue-sections'
-
-const counts: InboxQueueCounts = {
-  reply: 12,
-  approval: 3,
-  waiting: 1,
-  older: 0,
-  feedback: 5,
-  escalated: 2,
-  mine: 4,
-  open: 24,
-  replied: null,
-  handled: null,
-  closed: null,
-  replyStages: true,
-}
-
-const MANAGER: InboxQueueViewer = {
-  canManageReplies: true,
-  canReadReviews: true,
-  canReadFeedback: true,
-}
+import { InboxPropertySelect } from './inbox-property-select'
+import {
+  expectHotelOptions,
+  hotelCounts,
+  hotels,
+} from './inbox-property-select-stories-data'
+import { sortScopeProperties } from './inbox-property-scope'
+import { InboxQueueBar, InboxQueueShortcutRow } from './inbox-queue-bar'
+import {
+  managerViewer,
+  queueCounts as counts,
+  withCount,
+} from './inbox-queue-stories-data'
+import type { InboxServerFns } from './types'
+import type { InboxScopeProperty } from './inbox-property-scope'
 
 const onQueueChange = fn()
 
@@ -44,22 +31,22 @@ const meta: Meta<typeof InboxQueueBar> = {
   args: {
     queue: 'reply',
     counts,
-    viewer: MANAGER,
+    viewer: managerViewer,
     showsEveryAge: false,
+    filtered: false,
     onQueueChange,
   },
+  render: (args) => (
+    <>
+      <InboxQueueBar {...args} />
+      <InboxQueueShortcutRow {...args} />
+    </>
+  ),
   beforeEach: () => onQueueChange.mockClear(),
 }
 export default meta
 type Story = StoryObj<typeof InboxQueueBar>
 type Play = NonNullable<Story['play']>
-
-/**
- * A queue control by its label and count. The count follows the label with no
- * space where no Tailwind is compiled (the vitest runner), so the gap is ignored.
- */
-const withCount = (label: string, count: number) => (accessibleName: string) =>
-  accessibleName.replace(/\s/g, '') === `${label}${count}`.replace(/\s/g, '')
 
 /** The sheet is a Radix portal: it lives on `document.body`, not in the story root. */
 async function openSheet(canvasElement: HTMLElement, current = /^Needs reply/) {
@@ -71,17 +58,18 @@ async function openSheet(canvasElement: HTMLElement, current = /^Needs reply/) {
   )
 }
 
-/** A Reviews queue: the button names it, the chip offers To handle with its count. */
+/** A Reviews queue: the bar holds the button that names it, the row under it To handle. */
 const expectReviewsQueue: Play = async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  await expect(
-    canvas.getByRole('button', { name: withCount('Needs reply', 12) }),
-  ).toBeVisible()
-  await expect(
-    canvas.getByRole('button', { name: withCount('To handle', 5) }),
-  ).toBeVisible()
+  const bar = canvasElement.querySelector<HTMLElement>('[data-inbox-queue-bar]')!
+  const button = canvas.getByRole('button', { name: withCount('Needs reply', 12) })
+  const chip = canvas.getByRole('button', { name: withCount('To handle', 5) })
+  await expect(button).toBeVisible()
+  await expect(chip).toBeVisible()
+  expect(within(bar).getAllByRole('button')).toEqual([button])
+  expect(chip.parentElement!.getBoundingClientRect().height).toBe(52)
 
-  await userEvent.click(canvas.getByRole('button', { name: withCount('To handle', 5) }))
+  await userEvent.click(chip)
   await expect(onQueueChange).toHaveBeenCalledWith('feedback')
 }
 
@@ -90,6 +78,25 @@ export const Resting: Story = { play: expectReviewsQueue }
 export const RestingNarrow: Story = {
   parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
   play: expectReviewsQueue,
+}
+
+/** A filter is on: the queue's own number would read as the number of the filtered list. */
+export const Filtered: Story = {
+  args: { filtered: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('button', { name: 'Needs reply' })).toHaveTextContent(
+      /^Needs reply$/,
+    )
+    // The sheet and the way to the other kind name whole queues, so they keep theirs.
+    await expect(
+      canvas.getByRole('button', { name: withCount('To handle', 5) }),
+    ).toBeVisible()
+    const sheet = await openSheet(canvasElement)
+    await expect(
+      sheet.getByRole('button', { name: withCount('Needs reply', 12) }),
+    ).toBeVisible()
+  },
 }
 
 /** From a feedback queue the chip leads back to Needs reply. */
@@ -143,7 +150,7 @@ export const NoChipWhenTheOtherQueueIsEmpty: Story = {
 /** Reply stages are off: the one reply row reads Open, and so does the chip back to it. */
 export const WithoutReplyStages: Story = {
   args: {
-    viewer: { ...MANAGER, canManageReplies: false },
+    viewer: { ...managerViewer, canManageReplies: false },
     counts: { ...counts, reply: 24, approval: null, waiting: null, replyStages: false },
   },
   play: async ({ canvasElement }) => {
@@ -160,7 +167,7 @@ export const WithoutReplyStages: Story = {
 export const FeedbackQueueWithoutReplyStages: Story = {
   args: {
     queue: 'feedback',
-    viewer: { ...MANAGER, canManageReplies: false },
+    viewer: { ...managerViewer, canManageReplies: false },
     counts: { ...counts, reply: 24, approval: null, waiting: null, replyStages: false },
   },
   play: async ({ canvasElement }) => {
@@ -228,7 +235,7 @@ export const ChooseTheQueueInView: Story = {
 
 /** A section disappears with its permission, and All open with the second kind. */
 export const ReviewsOnlySheet: Story = {
-  args: { viewer: { ...MANAGER, canReadFeedback: false } },
+  args: { viewer: { ...managerViewer, canReadFeedback: false } },
   play: async ({ canvasElement }) => {
     const sheet = await openSheet(canvasElement)
 
@@ -251,7 +258,7 @@ export const SheetWithOlderReviews: Story = {
   },
 }
 
-/** Once the list is open, its number stands here: on a phone no title is drawn. */
+/** Once the list is open, its number stands here: no title is drawn beside it. */
 export const OlderQueue: Story = {
   args: { queue: 'older', counts: { ...counts, older: 240 } },
   play: async ({ canvasElement }) => {
@@ -274,5 +281,149 @@ export const OpenAtAnyAge: Story = {
     await expect(
       sheet.getByRole('button', { name: withCount('All open', 24) }),
     ).toBeVisible()
+  },
+}
+
+const scopeHotels = sortScopeProperties(hotels)
+
+const scopeCounts = (async () =>
+  hotelCounts) as unknown as InboxServerFns['getInboxPropertyCounts']
+
+function ScopedQueueBar({
+  properties = scopeHotels,
+  ...args
+}: ComponentProps<typeof InboxQueueBar> &
+  Readonly<{ properties?: ReadonlyArray<InboxScopeProperty> }>) {
+  const [activePropertyId, setActivePropertyId] = useState<string | null>(null)
+  const active = properties.find((hotel) => hotel.id === activePropertyId)
+  return (
+    <InboxQueueBar
+      {...args}
+      scopeControl={(onChosen) => (
+        <InboxPropertySelect
+          scope={{
+            properties,
+            activePropertyId,
+            includeAll: true,
+            onSelect: setActivePropertyId,
+          }}
+          scopeLabel={active?.name ?? 'All properties'}
+          queue={args.queue}
+          getInboxPropertyCounts={scopeCounts}
+          onChosen={onChosen}
+        />
+      )}
+    />
+  )
+}
+
+/** With several properties the sheet begins with the choice between them. */
+export const SheetPropertySelect: Story = {
+  render: (args) => <ScopedQueueBar {...args} />,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body)
+    const sheet = await openSheet(canvasElement)
+    const select = sheet.getByRole('combobox', { name: 'Property: All properties' })
+    const queues = sheet.getByRole('navigation', { name: 'Queues' })
+    expect(
+      select.compareDocumentPosition(queues) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+
+    // The list takes the focus from the sheet; Escape gives it back and leaves the sheet.
+    await userEvent.click(select)
+    let list = await page.findByRole('listbox')
+    await expect(page.getByText('Needs reply by property')).toBeVisible()
+    await expectHotelOptions(within(list))
+    await waitFor(() =>
+      expect(list.closest('[data-slot="popover-content"]')).toContainElement(
+        canvasElement.ownerDocument.activeElement as HTMLElement,
+      ),
+    )
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(page.queryByRole('listbox')).toBeNull())
+    await waitFor(() => expect(select).toHaveFocus())
+    await expect(page.getByRole('dialog', { name: 'Queues' })).toBeVisible()
+
+    // A choice closes the sheet, as a queue does, and shows the list it changed.
+    await userEvent.click(select)
+    list = await page.findByRole('listbox')
+    await userEvent.click(within(list).getByRole('option', { name: /hotel elmwood/i }))
+    await waitFor(() => expect(page.queryByRole('dialog')).toBeNull())
+    await waitFor(() =>
+      expect(
+        within(canvasElement).getByRole('button', { name: /^Needs reply/ }),
+      ).toHaveFocus(),
+    )
+
+    const again = await openSheet(canvasElement)
+    await expect(
+      again.getByRole('combobox', { name: 'Property: Hotel Elmwood' }),
+    ).toBeVisible()
+  },
+}
+
+export const SheetPropertySelectNarrow: Story = {
+  ...SheetPropertySelect,
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+}
+
+const manyHotels = Array.from({ length: 40 }, (_, index) => ({
+  id: `20000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+  name: `Hotel Elmwood ${index + 1}`,
+}))
+
+/**
+ * A turn of the wheel over `element`. The browser scrolls for a person's turn only, so
+ * this scrolls `list` itself, unless the page has refused the turn.
+ */
+function turnWheel(element: Element, list: Element, deltaY: number) {
+  const turn = new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true })
+  if (element.dispatchEvent(turn)) list.scrollTop += deltaY
+}
+
+/** More properties than the list can show: it scrolls over the sheet, and stays on the screen. */
+const expectScrollingList: Play = async ({ canvasElement }) => {
+  const page = within(canvasElement.ownerDocument.body)
+  const sheet = await openSheet(canvasElement)
+  await userEvent.click(sheet.getByRole('combobox', { name: 'Property: All properties' }))
+  const list = await page.findByRole('listbox')
+  const popover = list.closest('[data-slot="popover-content"]')!
+  await waitFor(() => {
+    const { top, bottom } = popover.getBoundingClientRect()
+    expect(top).toBeGreaterThanOrEqual(0)
+    expect(bottom).toBeLessThanOrEqual(window.innerHeight)
+  })
+
+  turnWheel(within(list).getByRole('option', { name: 'Hotel Elmwood 1' }), list, 200)
+  expect(list.scrollTop).toBe(200)
+}
+
+export const SheetManyProperties: Story = {
+  render: (args) => <ScopedQueueBar {...args} properties={manyHotels} />,
+  play: expectScrollingList,
+}
+
+export const SheetManyPropertiesSideways: Story = {
+  ...SheetManyProperties,
+  parameters: {
+    viewport: {
+      defaultViewport: 'sideways',
+      viewports: {
+        sideways: {
+          name: 'Phone held sideways',
+          styles: { width: '844px', height: '390px' },
+        },
+      },
+    },
+  },
+}
+
+/** With one property there is nothing to choose, so the sheet begins with the queues. */
+export const SheetWithOneProperty: Story = {
+  args: { scopeControl: () => null },
+  play: async ({ canvasElement }) => {
+    const sheet = await openSheet(canvasElement)
+    await expect(sheet.getByRole('navigation', { name: 'Queues' })).toBeVisible()
+    expect(sheet.queryByRole('combobox')).toBeNull()
   },
 }

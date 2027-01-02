@@ -41,8 +41,9 @@ export type StableReviewSourceIdentity = Readonly<{
  * tombstone: `source_content_state` `source_expired` or `provider_deleted`) has
  * no rating, provider ids or text, so it is not a `Review`; it is simply absent
  * — `findById` answers null, the lists leave it out, the lifecycle sweeps never
- * offer it — and a reader never receives an exception for it. Only
- * `findStableIdentityByProviderSubjects` returns a tombstone, as identity.
+ * offer it — and a reader never receives an exception for it. Two reads return
+ * a tombstone: `findStableIdentityByProviderSubjects`, as identity, and
+ * `findContentStatesByIds`, as the state of its content, never the content.
  * `readForAi` and `assertCurrentForAi` are the exception to the scope: they
  * test the clock alone and deny a tombstone through its NULL
  * `ai_source_byte_length` as `policy_unavailable`, the AI settlement outcome.
@@ -81,6 +82,23 @@ export type ReviewRepository = Readonly<{
     ids: ReadonlyArray<ReviewId>,
     organizationId: OrganizationId,
   ): Promise<ReadonlyArray<Review>>
+  /**
+   * What is stored about the content of these Reviews, erased ones included:
+   * its state and its expiry, null without a content row. Reads no content
+   * column, so a caller can say why content is missing without receiving it.
+   */
+  findContentStatesByIds(
+    ids: ReadonlyArray<ReviewId>,
+    organizationId: OrganizationId,
+  ): Promise<
+    ReadonlyArray<
+      Readonly<{
+        id: ReviewId
+        sourceContentState: StableReviewSourceIdentity['sourceContentState']
+        contentExpiresAt: Date | null
+      }>
+    >
+  >
   findByExternalId(
     platform: ReviewPlatform,
     externalId: string,

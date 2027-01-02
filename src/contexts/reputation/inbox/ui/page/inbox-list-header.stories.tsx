@@ -1,17 +1,13 @@
 import { useState, type ReactNode } from 'react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import type { Meta, StoryObj } from '@storybook/react'
+import type { InboxQueue } from '#/contexts/reputation/public-api'
 import { Button } from '#/components/ui/button'
 import { InboxListHeader } from './inbox-list-header'
 import { CLEARED_INBOX_LIST_FILTERS, type InboxListFilterValues } from './inbox-filters'
-import { InboxPropertySelect } from './inbox-property-select'
-import {
-  expectHotelOptions,
-  hotelCounts,
-  hotels,
-} from './inbox-property-select-stories-data'
-import { sortScopeProperties } from './inbox-property-scope'
-import type { InboxServerFns } from './types'
+import { InboxQueueBar } from './inbox-queue-bar'
+import { queueLabel } from './inbox-queues'
+import { managerViewer, queueCounts, withCount } from './inbox-queue-stories-data'
 
 const TWO_FILTERS: InboxListFilterValues = {
   ...CLEARED_INBOX_LIST_FILTERS,
@@ -19,49 +15,67 @@ const TWO_FILTERS: InboxListFilterValues = {
   sourceType: 'review',
 }
 
+const queueControl = (reply: number, filtered = false) => (
+  <InboxQueueBar
+    queue="reply"
+    counts={{ ...queueCounts, reply }}
+    viewer={managerViewer}
+    showsEveryAge={false}
+    filtered={filtered}
+    onQueueChange={() => undefined}
+  />
+)
+
 // Phone stories fill the window like the real panel does; the fixed 400px
-// frame is the tablet-and-up list column.
+// frame is the list column beside the queue rail.
 const PHONE_FRAME = 'w-full'
 const COLUMN_FRAME = 'w-[400px] max-w-full border-x'
 
 function HeaderStory({
+  queue = 'reply',
   filtered = false,
   initialSearch,
   phone = false,
   filters,
   selectionToolbar,
+  totalCount = 18,
   onFiltersChange = () => undefined,
+  onCompactRowsChange,
 }: {
+  queue?: InboxQueue
   filtered?: boolean
   initialSearch?: string
   phone?: boolean
   filters?: InboxListFilterValues
   selectionToolbar?: ReactNode
+  totalCount?: number
   onFiltersChange?: (patch: Partial<InboxListFilterValues>) => void
+  onCompactRowsChange?: (compact: boolean) => void
 }) {
   const [search, setSearch] = useState<string | undefined>(initialSearch)
+  const active =
+    filters ??
+    (filtered
+      ? { ...CLEARED_INBOX_LIST_FILTERS, attention: 'urgent' as const }
+      : CLEARED_INBOX_LIST_FILTERS)
   return (
     <div className={phone ? PHONE_FRAME : COLUMN_FRAME}>
       <InboxListHeader
-        queue="reply"
-        queueLabel="Needs reply"
-        scopeLabel="Hotel Elegance"
-        totalCount={18}
+        queue={queue}
+        queueLabel={queueLabel(queue)}
+        queueControl={queueControl(totalCount, active !== CLEARED_INBOX_LIST_FILTERS)}
+        totalCount={totalCount}
         queueTotal={42}
         searchQ={search}
-        filters={
-          filters ??
-          (filtered
-            ? { ...CLEARED_INBOX_LIST_FILTERS, attention: 'urgent' }
-            : CLEARED_INBOX_LIST_FILTERS)
-        }
+        filters={active}
         sort="newest"
         onSearchChange={setSearch}
         onFiltersChange={onFiltersChange}
         onSortChange={() => undefined}
         onClearFilters={() => undefined}
         onStartSelection={() => undefined}
-        isCompactLayout
+        isCompactLayout={phone}
+        onCompactRowsChange={onCompactRowsChange}
         selectionToolbar={selectionToolbar}
       />
     </div>
@@ -76,29 +90,53 @@ const meta: Meta<typeof InboxListHeader> = {
 export default meta
 type Story = StoryObj<typeof InboxListHeader>
 
-// At the default 1200px window the header takes its md+ branch: the popover
-// and the sort select, exactly as before the phone's sheet existed.
+/** What stands beside the list's title, which is its count or nothing. */
+function countBesideTitle(canvasElement: HTMLElement) {
+  const title = within(canvasElement).getByRole('heading', { level: 1 })
+  return title.nextElementSibling?.textContent
+}
+
+// Beside the queue rail the header draws the queue's name, the sort select and the
+// filter popover. The rail has the number of the whole queue, so the title has none.
 export const Resting: Story = {
   render: () => <HeaderStory />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
+    expect(countBesideTitle(canvasElement)).toBeUndefined()
     await expect(canvas.getByRole('combobox', { name: 'Sort reviews' })).toBeVisible()
     await expect(canvas.getByRole('button', { name: 'Filters' })).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Filters' }))
-    // The popover is the dialog "Filters"; the phone's sheet is "Sort and filter".
+    // The popover is the dialog "Filters"; the compact bar's sheet is "Sort and filter".
     const page = within(canvasElement.ownerDocument.body)
     await expect(await page.findByRole('dialog', { name: 'Filters' })).toBeVisible()
     await expect(page.queryByRole('dialog', { name: 'Sort and filter' })).toBeNull()
   },
 }
-export const Filtered: Story = { render: () => <HeaderStory filtered /> }
+
+const expectCount: NonNullable<Story['play']> = ({ canvasElement }) => {
+  expect(countBesideTitle(canvasElement)).toBe('18')
+}
+
+export const Filtered: Story = {
+  render: () => <HeaderStory filtered />,
+  play: expectCount,
+}
+/** The rail shows these two without a number. */
+export const Replied: Story = {
+  render: () => <HeaderStory queue="replied" />,
+  play: expectCount,
+}
+export const Older: Story = {
+  render: () => <HeaderStory queue="older" />,
+  play: expectCount,
+}
 export const Searching: Story = {
   render: () => <HeaderStory initialSearch="breakfast" />,
 }
-export const AllProperties: Story = {
+export const OldestFirst: Story = {
   args: {
+    queue: 'approval',
     queueLabel: 'Awaiting approval',
-    scopeLabel: 'All properties',
     totalCount: 4,
     queueTotal: 42,
     searchQ: undefined,
@@ -119,7 +157,6 @@ export const AllProperties: Story = {
 export const CompactSelectionControl: Story = {
   args: {
     queueLabel: 'Needs reply',
-    scopeLabel: 'Hotel Elegance',
     totalCount: 18,
     queueTotal: 42,
     searchQ: undefined,
@@ -134,7 +171,7 @@ export const CompactSelectionControl: Story = {
   },
   render: (args) => (
     <div className="w-[820px] max-w-full border-x">
-      <InboxListHeader {...args} />
+      <InboxListHeader {...args} queueControl={queueControl(18)} />
     </div>
   ),
   play: async ({ args, canvasElement }) => {
@@ -142,92 +179,34 @@ export const CompactSelectionControl: Story = {
       name: 'Select items',
     })
     await expect(select).toBeVisible()
+    // The same bar as on a phone; from md its controls keep their computer size.
+    expectBar(canvasElement, 36)
     await userEvent.click(select)
     await expect(args.onStartSelection).toHaveBeenCalledOnce()
   },
 }
 
-const scopeHotels = sortScopeProperties(hotels)
-
-const scopeCounts = (async () =>
-  hotelCounts) as unknown as InboxServerFns['getInboxPropertyCounts']
-
-function PropertySelectStory({ phone = false }: { phone?: boolean }) {
-  const [activePropertyId, setActivePropertyId] = useState<string | null>(null)
-  const scopeLabel =
-    scopeHotels.find((hotel) => hotel.id === activePropertyId)?.name ?? 'All properties'
-  return (
-    <div className={phone ? PHONE_FRAME : 'w-[390px] max-w-full border-x'}>
-      <InboxListHeader
-        queue="reply"
-        queueLabel="Needs reply"
-        scopeLabel={scopeLabel}
-        scopeControl={
-          <InboxPropertySelect
-            scope={{
-              properties: scopeHotels,
-              activePropertyId,
-              includeAll: true,
-              onSelect: setActivePropertyId,
-            }}
-            scopeLabel={scopeLabel}
-            queue="reply"
-            placement="header"
-            getInboxPropertyCounts={scopeCounts}
-          />
-        }
-        totalCount={23}
-        queueTotal={42}
-        searchQ={undefined}
-        filters={CLEARED_INBOX_LIST_FILTERS}
-        sort="newest"
-        onSearchChange={() => undefined}
-        onFiltersChange={() => undefined}
-        onSortChange={() => undefined}
-        onClearFilters={() => undefined}
-        onStartSelection={() => undefined}
-        isCompactLayout
-      />
-    </div>
-  )
-}
-
-// Below the desktop floor there is no rail: the scope line opens the same
-// property select, with counts for the queue on screen.
-export const CompactPropertySelect: Story = {
-  render: () => <PropertySelectStory />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await userEvent.click(
-      canvas.getByRole('combobox', { name: 'Property: All properties' }),
-    )
-
-    const page = within(canvasElement.ownerDocument.body)
-    const list = within(await page.findByRole('listbox'))
-    await expect(page.getByText('Needs reply by property')).toBeVisible()
-    await expectHotelOptions(list)
-
-    await userEvent.click(list.getByRole('option', { name: /hotel elegance/i }))
-    await expect(
-      await canvas.findByRole('combobox', { name: 'Property: Hotel Elegance' }),
-    ).toBeVisible()
-    await waitFor(() => expect(page.queryByRole('listbox')).toBeNull())
-  },
-}
-
 // ── Phone (below md) ───────────────────────────────────────────────────────
-// `viewport` really resizes the runner window, so `useIsMobile()` answers true
-// here and the header takes its phone branch (see inbox-mobile-390.stories.tsx).
-// No Tailwind is compiled in this runner, so these assert what is on the bar,
-// not where it sits; the 16px gutter and the 36px controls belong to the
-// Playwright metrics gate.
+// `viewport` really resizes the runner window, so these take the phone's sizes.
 const phoneParameters = (viewport: 'mobileStaff' | 'mobileNarrow') => ({
   layout: 'fullscreen' as const,
   viewport: { defaultViewport: viewport },
 })
 
+/** One bar of 52 px, and every control on it is `size` px tall. */
+function expectBar(canvasElement: HTMLElement, size: 36 | 44) {
+  const header = canvasElement.querySelector<HTMLElement>('[data-inbox-list-header]')!
+  expect(header.getBoundingClientRect().height).toBe(52)
+  const heights = within(header)
+    .getAllByRole('button')
+    .map((button) => button.getBoundingClientRect().height)
+  expect(new Set(heights)).toEqual(new Set([size]))
+}
+
 async function expectPhoneControls(canvasElement: HTMLElement) {
   const canvas = within(canvasElement)
+  expectBar(canvasElement, 44)
+  await expect(canvas.getByRole('button', { name: /^Needs reply/ })).toBeVisible()
   await expect(canvas.getByRole('button', { name: 'Search' })).toBeVisible()
   await expect(canvas.getByRole('button', { name: /^Filters/ })).toBeVisible()
   await expect(canvas.getByRole('button', { name: 'Select items' })).toBeVisible()
@@ -240,16 +219,30 @@ export const PhoneResting: Story = {
   parameters: phoneParameters('mobileStaff'),
   play: async ({ canvasElement }) => {
     await expectPhoneControls(canvasElement)
-    await expect(
-      within(canvasElement).getByRole('button', { name: 'Filters' }),
-    ).toBeVisible()
+    const canvas = within(canvasElement)
+    await expect(canvas.getByRole('button', { name: 'Filters' })).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Select items' })).toHaveTextContent(
+      'Select',
+    )
   },
 }
 
+// The narrowest phone and the longest count that a busy queue has: the queue keeps its
+// whole name, because Select is a glyph there and the queue's own glyph is gone.
 export const PhoneNarrow: Story = {
-  render: () => <HeaderStory phone />,
+  render: () => <HeaderStory phone totalCount={128} />,
   parameters: phoneParameters('mobileNarrow'),
-  play: async ({ canvasElement }) => expectPhoneControls(canvasElement),
+  play: async ({ canvasElement }) => {
+    await expectPhoneControls(canvasElement)
+    const canvas = within(canvasElement)
+    const queue = canvas.getByRole('button', { name: withCount('Needs reply', 128) })
+    await expect(queue).toBeVisible()
+    expect(getComputedStyle(queue).paddingLeft).toBe('10px')
+    expect(getComputedStyle(queue).paddingRight).toBe('10px')
+    const label = canvas.getByText('Needs reply', { selector: 'button *' })
+    expect(label.scrollWidth).toBeLessThanOrEqual(label.clientWidth)
+    expect(canvas.getByRole('button', { name: 'Select items' }).textContent).toBe('')
+  },
 }
 
 export const PhoneFiltered: Story = {
@@ -272,10 +265,41 @@ export const PhoneSearching: Story = {
       'breakfast',
     )
     await expect(canvas.getByRole('button', { name: 'Close search' })).toBeVisible()
+    expectBar(canvasElement, 44)
     // Search replaces the bar's controls; it does not sit beside them.
-    await expect(canvas.queryByRole('button', { name: /^Filters/ })).toBeNull()
-    await expect(canvas.queryByRole('button', { name: 'Select items' })).toBeNull()
+    for (const name of [/^Needs reply/, /^Filters/, 'Select items'])
+      expect(canvas.queryByRole('button', { name })).toBeNull()
   },
+}
+
+// The closed search takes its focused button with it. The button that opened it gets
+// the focus, so a keyboard goes on from here and not from the top of the page.
+const expectFocusOnSearch: NonNullable<Story['play']> = async ({ canvasElement }) => {
+  const canvas = within(canvasElement)
+  const isOnSearch = () =>
+    waitFor(() => expect(canvas.getByRole('button', { name: 'Search' })).toHaveFocus())
+  await userEvent.click(canvas.getByRole('button', { name: 'Close search' }))
+  await isOnSearch()
+
+  await userEvent.keyboard('{Enter}')
+  await expect(canvas.getByRole('searchbox', { name: 'Search reviews' })).toHaveFocus()
+  await userEvent.keyboard('{Escape}')
+  await isOnSearch()
+}
+
+export const PhoneSearchClosed: Story = {
+  ...PhoneSearching,
+  play: expectFocusOnSearch,
+}
+
+export const PhoneNarrowSearchClosed: Story = {
+  ...PhoneSearchClosed,
+  parameters: phoneParameters('mobileNarrow'),
+}
+
+export const TabletSearchClosed: Story = {
+  ...PhoneSearchClosed,
+  parameters: { layout: 'fullscreen', viewport: { defaultViewport: 'tablet' } },
 }
 
 export const PhoneSelection: Story = {
@@ -294,12 +318,11 @@ export const PhoneSelection: Story = {
   ),
   parameters: phoneParameters('mobileStaff'),
   play: async ({ canvasElement }) => {
-    const header = canvasElement.querySelector<HTMLElement>('[data-inbox-list-header]')
-    if (!header) throw new Error('the list header is not on screen')
+    expectBar(canvasElement, 44)
     // The selection toolbar REPLACES the bar's controls: with it up, Cancel is
-    // the only button, so nothing (Search, Filters, Select) rides beside it.
+    // the only button, so nothing (the queue, Search, Filters, Select) rides beside it.
     await expect(
-      within(header)
+      within(canvasElement)
         .getAllByRole('button')
         .map((button) => button.textContent),
     ).toEqual(['Cancel'])
@@ -311,7 +334,6 @@ export const PhoneFilterSheet: Story = {
     // A shared view, which offers the Source choice the play makes.
     queue: 'open',
     queueLabel: 'All open',
-    scopeLabel: 'Hotel Elegance',
     totalCount: 18,
     queueTotal: 42,
     searchQ: undefined,
@@ -378,26 +400,46 @@ export const PhoneFilterSheetWhileLoading: Story = {
   },
 }
 
-// The scope select is the header's leading control below the desktop floor:
-// it has to sit beside Search, Filters and Select without crowding them.
-export const PhoneAllProperties: Story = {
-  render: () => <PropertySelectStory phone />,
+async function openFilterSheet(canvasElement: HTMLElement) {
+  await userEvent.click(within(canvasElement).getByRole('button', { name: /^Filters/ }))
+  return within(
+    await within(canvasElement.ownerDocument.body).findByRole('dialog', {
+      name: 'Sort and filter',
+    }),
+  )
+}
+
+// A phone always draws roomy rows, so it is offered no choice between two.
+export const PhoneNoRowSpacing: Story = {
+  render: () => <HeaderStory phone onCompactRowsChange={() => undefined} />,
   parameters: phoneParameters('mobileStaff'),
   play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByRole('combobox', { name: 'Property: All properties' }),
-    ).toBeVisible()
-    await expectPhoneControls(canvasElement)
+    const sheet = await openFilterSheet(canvasElement)
+    await expect(sheet.queryByRole('radiogroup', { name: 'Row spacing' })).toBeNull()
+    await expect(sheet.queryByText('Row spacing')).toBeNull()
   },
 }
 
-export const PhoneAllPropertiesNarrow: Story = {
-  render: () => <PropertySelectStory phone />,
-  parameters: phoneParameters('mobileNarrow'),
+export const TabletRowSpacingInTheSheet: Story = {
+  render: () => <HeaderStory phone onCompactRowsChange={fn()} />,
+  parameters: { layout: 'fullscreen', viewport: { defaultViewport: 'tablet' } },
   play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByRole('combobox', { name: 'Property: All properties' }),
-    ).toBeVisible()
-    await expectPhoneControls(canvasElement)
+    const sheet = await openFilterSheet(canvasElement)
+    await expect(sheet.getByRole('heading', { name: 'Row spacing' })).toBeVisible()
+    const spacing = within(sheet.getByRole('radiogroup', { name: 'Row spacing' }))
+    await expect(spacing.getByRole('radio', { name: 'Roomy' })).toBeChecked()
+    await expect(spacing.getByRole('radio', { name: 'Compact' })).toHaveTextContent(
+      'Compact',
+    )
+  },
+}
+
+/** Beside the rail the two choices are glyphs, and a pointer reads their names. */
+export const DesktopRowSpacingTitles: Story = {
+  render: () => <HeaderStory onCompactRowsChange={() => undefined} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    for (const name of ['Roomy rows', 'Compact rows'])
+      await expect(canvas.getByRole('radio', { name })).toHaveAttribute('title', name)
   },
 }

@@ -53,8 +53,8 @@ export type InboxPriorityView = Readonly<{
   /** C-7: the reset item, offered only while a level is set. */
   resetLabel: string | null
   /**
-   * In a narrow toolbar — a phone, or the detail pane at its desktop floor —
-   * Urgent and High keep their word and the rest become glyph squares.
+   * In a narrow pane from `md`, Urgent and High keep their word and the rest
+   * become glyph squares. A phone prints the word at every level.
    */
   keepsWordWhenNarrow: boolean
 }>

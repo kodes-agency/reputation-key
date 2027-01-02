@@ -1,9 +1,8 @@
 // Which kind of work an item is, in the rail's own words (ADR 0057, amended
 // 2026-10-28). The shared views (Mine, Escalated, All open) mix Reviews and
-// private feedback, so the row and the open item have to say which one they are:
-// a glyph and a word, so colour never carries the kind alone.
+// private feedback, so the row and the open item have to say which one they are,
+// in words or a glyph with a word, so colour never carries the kind alone.
 import { Badge } from '#/components/ui/badge'
-import { cn } from '#/shared/class-names/utils'
 import type { InboxItem } from '#/contexts/reputation/public-api'
 import { KIND_GLYPH } from './inbox-queues'
 
@@ -29,10 +28,4 @@ export function PrivateBadge() {
       Private
     </Badge>
   )
-}
-
-/** The kind's glyph at the detail header's size. The words that name it are `kindMarkerWords`. */
-export function KindGlyph({ item }: Readonly<{ item: KindedItem }>) {
-  const { icon: Glyph, className } = KIND_GLYPH[item.sourceType]
-  return <Glyph aria-hidden="true" className={cn('size-4 shrink-0', className)} />
 }

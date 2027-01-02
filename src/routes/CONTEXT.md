@@ -80,6 +80,9 @@ keeps the list's tab, filters and sort for Back to app. "Back to app" is drawn
 from `md`; on a phone one leaves Settings by the bottom bar or the menu. With one accessible
 property, account pages keep its navigation links even on a direct load. An
 explicit All properties choice or a property named in the URL takes precedence.
+With exactly one property and none removed, `/inbox` is no such choice: the shell names
+that property there. A removed property's reviews stay in the Inbox, so beside one of
+those `/inbox` is about all properties.
 `/settings` lists the settings pages for a manager and redirects other roles to
 Profile. It names the remembered property, also an archived one; with several
 properties and nothing remembered it shows the two account groups only.

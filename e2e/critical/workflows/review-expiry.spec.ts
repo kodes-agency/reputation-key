@@ -4,8 +4,8 @@
 //
 // Transitions verified:
 //   expired source → typed unavailable outcome: the property review list
-//     shows only the fresh review; the expired item's inbox detail shows the
-//     "source cache expired" copy with NO review text; dashboard aggregates
+//     shows only the fresh review; the expired item's inbox detail says that
+//     our saved copy has expired, with NO review text; dashboard aggregates
 //     exclude the expired rating
 //   purge (real worker path, purge-expired-reviews job) → every page of the
 //     purge runs to its end and the expired review, its reply and the fresh
@@ -109,8 +109,11 @@ test.describe('Critical workflow: review expiry and the report-only purge', () =
 
     // Inbox detail on the expired item: typed unavailable outcome, no text.
     await page.goto(`/inbox?itemId=${expiredItemId}`)
+    // Its row in the list gives the same sentence, so the open item is asked.
     await expect(
-      page.getByText('Review content unavailable (source cache expired)').first(),
+      page
+        .getByRole('article', { name: 'Guest review' })
+        .getByText('Our saved copy of this review has expired'),
     ).toBeVisible({ timeout: 15_000 })
     await expectPhoneLayout(page)
     await expect(page.getByText('Expired review body — must never render.')).toHaveCount(

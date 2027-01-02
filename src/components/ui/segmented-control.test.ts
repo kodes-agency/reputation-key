@@ -86,6 +86,23 @@ describe('SegmentedControl', () => {
     expect(html).not.toContain('aria-label="Upright')
   })
 
+  it('gives a segment its title, the words a pointer reads over a picture', () => {
+    const html = renderToStaticMarkup(
+      createElement(SegmentedControl, {
+        'aria-label': 'Row spacing',
+        value: 'roomy',
+        onValueChange: () => undefined,
+        options: [
+          { value: 'roomy', label: '', title: 'Roomy rows' },
+          { value: 'compact', label: '' },
+        ],
+      }),
+    )
+
+    expect(html.match(/title="/g)).toHaveLength(1)
+    expect(html).toContain('title="Roomy rows"')
+  })
+
   it('adds no aria-label to an option with no separate accessible name', () => {
     const html = renderToStaticMarkup(
       createElement(SegmentedControl, {

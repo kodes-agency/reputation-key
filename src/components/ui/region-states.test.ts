@@ -23,6 +23,8 @@ const DASHED_ALLOWED: Readonly<Record<string, string>> = {
   'src/contexts/ai/guest-voice/ui/guest-voice-month-bars.tsx':
     'a month bar marking a gap or a partial month with no count, never an empty-state panel',
   'src/components/ui/empty-state.tsx': 'the primitive itself',
+  'src/components/ui/removable-chip.tsx':
+    'the chip that names the order of a list, set apart from its filter chips',
   'src/contexts/reputation/inbox/ui/note-message.tsx':
     'the dashed edge that marks a private note',
   'src/contexts/reputation/replies/ui/composer/composer-mode-row.tsx':

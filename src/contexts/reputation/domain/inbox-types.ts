@@ -157,6 +157,12 @@ export type InboxItem = Readonly<{
   reviewSourceRevision?: number | null
   /** Governed list-content state. Absent on unenriched command/detail reads. */
   contentAvailability?: 'text' | 'rating_only' | 'unavailable'
+  /**
+   * Why a Review's list content is missing, from its stored state and expiry
+   * alone. Null for every other row and when neither explains it. Absent on
+   * reads that are not enriched, for example the answer of a command.
+   */
+  unavailableReason?: 'gone_from_google' | 'copy_expired' | null
   assignedTo: UserId | null
   reviewerName: string | null
   propertyName: string | null

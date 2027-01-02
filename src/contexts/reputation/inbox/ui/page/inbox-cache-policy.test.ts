@@ -500,16 +500,19 @@ describe('inboxCachePolicy.onItemStatusChanged', () => {
       commandRevision: 2,
       propertyName: 'Acme Hotel',
       reviewerName: 'Dana',
+      unavailableReason: 'copy_expired',
     } as unknown as InboxItem
     const command = {
       id: ID,
       status: 'closed',
       commandRevision: 3,
+      unavailableReason: undefined,
     } as unknown as InboxItem
 
     expect(mergeInboxCommandItem(cached, command)).toMatchObject({
       propertyName: 'Acme Hotel',
       reviewerName: 'Dana',
+      unavailableReason: 'copy_expired',
       status: 'closed',
       commandRevision: 3,
     })

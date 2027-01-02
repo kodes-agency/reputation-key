@@ -1,4 +1,5 @@
 import { propertyIdFromLocation } from '#/components/hooks/use-property-id'
+import { isOnePropertyInbox } from '#/contexts/reputation/inbox/ui/page/inbox-property-scope'
 import { isOrganisationView } from './organisation-scope'
 import { useRenderedLocation, type RenderedLocation } from './rendered-location'
 import {
@@ -13,8 +14,14 @@ export function isSettingsList(pathname: string) {
   return /^\/settings\/?$/u.test(pathname)
 }
 
+const isInbox = (pathname?: string) => /^\/inbox\/?$/u.test(pathname ?? '')
+
 // The selection in the shell is display context only. A remembered property
 // cannot grant access, alter the account URL or change a server function's scope.
+// With one property the Inbox has one scope, so the shell names that property there
+// and on the pages opened from it. A removed property's reviews stay in the Inbox, and
+// with one of those it is about all properties, as '/properties' and '/portals' are
+// however many there are.
 export function workspaceProperty<T extends { id: string }>(
   properties: readonly T[],
   location: RenderedLocation,
@@ -32,10 +39,14 @@ export function workspaceProperty<T extends { id: string }>(
     if (current || !pathname.startsWith('/properties/')) return current
     return removed.find((p) => p.id === explicit)
   }
+  const isOneInbox = isOnePropertyInbox(properties, removed)
+  if (isOneInbox && isInbox(pathname)) return properties[0]
   if (!/^\/settings(?:\/|$)/u.test(pathname) && !isPersonalPage(pathname))
     return undefined
   const previous = propertyIdFromLocation(selection?.pathname, selection?.search)
-  if (selection && isOrganisationView(selection.pathname, previous)) return undefined
+  const fromOnlyInbox = isOneInbox && isInbox(selection?.pathname)
+  if (selection && !fromOnlyInbox && isOrganisationView(selection.pathname, previous))
+    return undefined
   // The list opened from an archived property's settings page keeps naming it.
   const archived = isSettingsList(pathname) && removed.find((p) => p.id === previous)
   if (archived) return archived

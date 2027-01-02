@@ -242,3 +242,24 @@ means an open item with a mark that is not resolved, so the number is always par
 the open items. A closed item that is still marked is the last row on Overview, never
 the first action, and the row opens the Escalated queue. The property list does not
 count it: a Property whose only marked item is closed needs no attention.
+
+## Amendment 2027-01-02 — one bar on narrow layouts
+
+The queue button and its chip had a bar of their own under the list's header, so
+two bars stood above the first Review, and the header named the Property a second
+time under the app's top bar. This amends decision 6 of the 2026-10-28 amendment for
+every layout without the rail: a phone, a phone held sideways and a tablet.
+
+1. **The queue button shares one bar with search, filters and select.** The bar is
+   the list header, 52 px tall at every width. Its controls are 44 px below 768 px and
+   36 px from there. An open search or a selection takes the whole bar. Below 360 px
+   the button drops its glyph and Select becomes an icon, so the queue's name and
+   count stay whole.
+2. **The chip to the other kind's queue is the first row of the list** and scrolls
+   away with it. When it shows, and where it leads, is as decided on 2026-10-28. The
+   first rows wait up to one second for the counts that decide it, so that the chip
+   does not push a row down; counts that fail keep no row away.
+3. **The Property picker is in the Queues sheet**, above the queues, because the
+   Property decides their counts. It stands there only when there is more than one
+   Property to choose from, and a choice closes the sheet. The bar names no Property:
+   the app's top bar does.

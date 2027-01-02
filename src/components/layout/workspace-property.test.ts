@@ -97,7 +97,7 @@ describe('workspace selection in Settings', () => {
       expect(
         workspaceProperty(properties, profile, appLocationStore.getSelection(owner)),
       ).toBe(first)
-      appLocationStore.remember({ pathname: '/inbox', search: {} }, owner)
+      appLocationStore.remember({ pathname: '/properties', search: {} }, owner)
       appLocationStore.remember(page, owner)
       expect(
         workspaceProperty([first], profile, appLocationStore.getSelection(owner)),
@@ -292,13 +292,44 @@ describe('workspace selection in Settings', () => {
     expect(workspaceProperty([], page, null)).toBeUndefined()
   })
 
-  it.each(['/properties', '/portals', '/inbox'])(
+  it.each(['/properties', '/portals'])(
     'keeps an explicit All properties choice on %s and when opening Profile from there',
     (pathname) => {
       const all = { pathname, search: {} }
       expect(workspaceProperty([first], all, inbox)).toBeUndefined()
       expect(workspaceProperty([first], profile, all)).toBeUndefined()
       expect(workspaceProperty([first], list, all)).toBeUndefined()
+    },
+  )
+
+  it.each(['/inbox', '/inbox/'])(
+    'names the only property on %s, and none of several',
+    (pathname) => {
+      const page = { pathname, search: { queue: 'new' } }
+      expect(workspaceProperty([first], page, null)).toBe(first)
+      expect(workspaceProperty(properties, page, inbox)).toBeUndefined()
+    },
+  )
+
+  it.each(['/inbox', '/inbox/'])(
+    'keeps naming the only property on Profile and Notifications opened from %s',
+    (pathname) => {
+      const from = { pathname, search: {} }
+      for (const page of [profile, notifications]) {
+        expect(workspaceProperty([first], page, from)).toBe(first)
+        expect(workspaceProperty(properties, page, from)).toBeUndefined()
+      }
+    },
+  )
+
+  it.each(['/inbox', '/inbox/'])(
+    'names no property on %s, or on a page opened from it, while a removed one has its reviews there',
+    (pathname) => {
+      const page = { pathname, search: { queue: 'new' } }
+      expect(workspaceProperty([first], page, null, [other])).toBeUndefined()
+      for (const next of [profile, notifications, list])
+        expect(workspaceProperty([first], next, page, [other])).toBeUndefined()
+      expect(workspaceProperty([first], profile, inbox, [other])).toBe(first)
     },
   )
 

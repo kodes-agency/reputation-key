@@ -8,26 +8,17 @@
 // dotted underline that opens a popover (reply due). `Open`, `Not measured`
 // and `Unassigned` must not read as the same kind of thing.
 //
-// What a play here CAN prove is the half of that idea that lives in the
-// accessibility tree and the DOM: which of the three is a `button`, what it is
-// named and described by, what it opens, which callback a press issues, which
-// glyph a mark draws, and which members carry `data-fact` — the hook the
-// group's edge rules find facts by (`inbox-case-member.tsx`). What it CANNOT
-// prove is the other half — outline vs no box, 32 vs 36 px, the dotted
-// underline, a control's label dropping to `sr-only` below `md`.
-// `vitest.config.ts`'s storybook project builds the preview with no Tailwind
-// plugin, so every utility class is inert under the gate (a probe classed
-// `flex overflow-x-auto px-5` computes to `display: block; overflow-x: visible;
-// padding-left: 0px`). No play below asserts a class or a pixel; the geometry
-// is `pnpm storybook` by eye and the Playwright harness by measurement.
+// The plays here hold the half of that idea that lives in the accessibility tree
+// and the DOM: which of the three is a `button`, what it is named and described by,
+// what it opens, which callback a press issues, which glyph a mark draws, and which
+// members carry `data-fact` — the hook the group's edge rules find facts by
+// (`inbox-case-member.tsx`). How the row fits a phone, and that its controls print
+// their words there, is measured in `inbox-case-toolbar-phone.stories.tsx`.
 //
-// Every required state has a 720 px story and a 390 px twin. The twin shares
-// the play, because with Tailwind inert the DOM is identical at both widths —
-// which is itself the claim worth making: nothing is REMOVED at 390 (a
-// control's label goes `sr-only`, never away, and a fact's words never go at
-// all), so the same roles and names must hold. Where the pane is only 720 px
-// (the desktop split) or 390 px (the phone sheet), `pnpm storybook` shows the
-// real layout.
+// Every required state has a 720 px story (the desktop split) and a 390 px twin
+// (the phone sheet). The twin shares the play, which is itself the claim worth
+// making: nothing is REMOVED at 390 (the owner's label is shorter there, and its
+// name is not), so the same roles and names must hold.
 //
 // Two permission splits use exact permissions through `withPermissions`.
 // The reader holds inbox.write, without inbox.manage or feedback.handle.
@@ -329,13 +320,14 @@ function toolbarOf(canvas: Canvas): HTMLElement {
 }
 
 /**
- * The `ButtonGroup`: status, owner, escalation. Everything that is a control
- * lives in here; the reply-due detail deliberately does not (it sits on the
- * trailing edge, outside the group).
+ * Status, owner, priority and escalation, in their one `ButtonGroup` (two on a
+ * phone, with the reply-due detail between them: it sits on the trailing edge,
+ * and never in a group).
  */
-function controlsOf(canvas: Canvas): Canvas {
-  return within(within(toolbarOf(canvas)).getByRole('group'))
+function controlsIn(canvas: Canvas): HTMLElement {
+  return toolbarOf(canvas).querySelector('[data-case-controls]') as HTMLElement
 }
+const controlsOf = (canvas: Canvas): Canvas => within(controlsIn(canvas))
 
 /**
  * The text of every FACT in the group, in order. A fact is marked
@@ -343,9 +335,9 @@ function controlsOf(canvas: Canvas): Canvas {
  * control's edge by — so a fact that lost it would still read here as missing.
  */
 function factTexts(canvas: Canvas): ReadonlyArray<string> {
-  const group = within(toolbarOf(canvas)).getByRole('group')
-  return Array.from(group.querySelectorAll(':scope > [data-fact]'), (fact) =>
-    (fact.textContent ?? '').trim(),
+  return Array.from(
+    controlsIn(canvas).querySelectorAll('[role="group"] > [data-fact]'),
+    (fact) => (fact.textContent ?? '').trim(),
   )
 }
 
@@ -406,7 +398,7 @@ export const OpenReview: Story = {
     const detail = canvas.getByRole('button', { name: DETAIL_NAME })
     await expect(detail).toHaveAccessibleName('Reply due in 31 h. Show timing details')
     await expect(canvas.getByText('Reply due in 31 h')).toBeVisible()
-    await expect(controls.queryByRole('button', { name: DETAIL_NAME })).toBeNull()
+    await expect(detail.closest('[role="group"]')).toBeNull()
   },
 }
 export const OpenReview390: Story = { ...OpenReview, parameters: PHONE }
@@ -531,9 +523,9 @@ export const FeedbackHandlingWithheld: Story = {
  * CONTROL whose word says what a press does — `Resolve`, the name two e2e
  * journeys click with `exact: true` — and a FACT, `Escalated`, that says what
  * IS, after it. Folding the state into the control (a negative fill
- * and a `title`) would leave a red square with no word on a phone, where the
- * control is a glyph square, and a visible `Escalated` on the control fails
- * WCAG 2.5.3 because its name does not contain it. So the word is a fact, the fact is the control's
+ * and a `title`) would say nothing on a phone, which has no hover, and a visible
+ * `Escalated` on the control fails WCAG 2.5.3 because its name does not contain
+ * it. So the word is a fact, the fact is the control's
  * description, and the fact is not inside the button.
  *
  * Played in both themes, so axe `color-contrast` sees the negative `Escalated`
@@ -622,9 +614,7 @@ export const Overdue: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const detail = canvas.getByRole('button', { name: /^Overdue by 2 d\./ })
-    await expect(
-      controlsOf(canvas).queryByRole('button', { name: DETAIL_NAME }),
-    ).toBeNull()
+    await expect(detail.closest('[role="group"]')).toBeNull()
     await userEvent.click(detail)
 
     const body = within(document.body)
@@ -751,14 +741,13 @@ export const AssignedToSomeone: Story = {
     await closeMenu()
   },
 }
-export const AssignedToSomeone390: Story = { ...AssignedToSomeone, parameters: PHONE }
 
 /**
  * Held by someone the directory cannot name — a member whose role
- * `toInboxAssignmentOptions` filters out. The label falls back to `Assigned`,
- * and below `md` the trigger shows nothing but its mark, so the mark has to say
- * "somebody" on its own: an unassigned item draws `UserRound`, and the held
- * item draws `UserRoundCheck` so the two triggers differ at 390.
+ * `toInboxAssignmentOptions` filters out. The label falls back to `Assigned`, at
+ * 390 too, where a free item says `Assign`: two letters apart, so the mark has to
+ * say "somebody" as well. An unassigned item draws `UserRound`, and a held one
+ * `UserRoundCheck`.
  */
 export const AssignedUnresolved: Story = {
   args: { item: assignedTo(reviewItem, 'user-not-in-directory'), target: activeTarget },
@@ -816,7 +805,9 @@ export const ReaderView: Story = {
     const canvas = within(canvasElement)
     const controls = controlsOf(canvas)
 
-    await expect(controls.queryAllByRole('button')).toHaveLength(0)
+    await expect(canvas.getAllByRole('button')).toEqual([
+      canvas.getByRole('button', { name: DETAIL_NAME }),
+    ])
     await expect(controls.getByText('Closed')).toBeVisible()
     await expect(controls.getByText('GH')).toBeInTheDocument()
     await expect(controls.getByText('Grace Hopper')).toBeVisible()
@@ -907,8 +898,7 @@ export const ReaderSeesFeedbackOwnerAsText: Story = {
  * It is a fact for this restricted reader (taking it is a manager move), and the fact
  * keeps its word at every width. Beside `ReaderClaimsUnassigned` this is the
  * pair a phone must tell apart — "taken by a colleague" against "free to
- * claim" — which must differ by more than a fill, since both hide their word
- * below `md`.
+ * claim" — by word and by glyph, not by a fill alone.
  */
 export const ReaderSeesColleagueWithoutDirectory: Story = {
   decorators: [
@@ -1057,9 +1047,8 @@ export const PriorityFeedbackNotSet390: Story = {
 }
 
 /**
- * The widest phone row: open, escalated feedback a
- * manager set to Urgent. The status member is the one built to truncate; the
- * owner, Urgent and the flag keep their size.
+ * Everything at once on feedback: open, escalated, and set to Urgent by a
+ * manager. Every member keeps its word, on a phone in two groups.
  */
 export const PriorityFeedbackEscalatedUrgent: Story = {
   args: {

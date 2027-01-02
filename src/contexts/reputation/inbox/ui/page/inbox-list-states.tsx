@@ -14,19 +14,14 @@ export function InboxListSkeleton() {
   return (
     <div>
       {Array.from({ length: 8 }).map((_, index) => (
-        // Phone rows start on the 16px gutter and have no selection gutter at
-        // rest, so the skeleton drops its leading square there too: rows would
-        // otherwise jump from x=40 to x=16 when the data arrives.
-        <div
-          key={index}
-          className="flex h-[78px] items-center gap-3 border-b px-3 py-3 max-md:px-4"
-        >
-          <Skeleton className="size-4 rounded max-md:hidden" />
-          <div className="flex flex-1 flex-col gap-1.5">
-            <Skeleton className="h-4 w-3/4" />
-            <Skeleton className="h-3 w-1/2" />
+        // A row with one line of text, line for line, so the list does not move
+        // when the data arrives.
+        <div key={index} className="flex flex-col gap-1 border-b px-4 py-3">
+          <div className="flex items-center justify-between">
+            <Skeleton className="h-[18px] w-1/2" />
+            <Skeleton className="h-3 w-12" />
           </div>
-          <Skeleton className="h-3 w-16" />
+          <Skeleton className="h-[18px] w-3/4" />
         </div>
       ))}
     </div>

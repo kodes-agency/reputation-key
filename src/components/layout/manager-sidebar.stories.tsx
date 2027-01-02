@@ -17,218 +17,35 @@
 // double-cast every inbox story uses. No value import from #/contexts/*/server/**.
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
-import {
-  createMemoryHistory,
-  createRootRouteWithContext,
-  createRoute,
-  createRouter,
-  Link,
-  Outlet,
-  RouterProvider,
-  useRouterState,
-} from '@tanstack/react-router'
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
-import type { Role } from '#/shared/domain/roles'
-import { Button } from '#/components/ui/button'
+import { useEffect } from 'react'
 import { useSidebar } from '#/components/ui/sidebar'
 import { withRole } from '../../../.storybook/AuthedRouterDecorator'
-import { SidebarStoryProvider } from '../../../.storybook/SidebarStoryProvider'
 import type { getLastVisitCountFn } from '#/contexts/reputation/server/inbox'
-import { BetaFeedbackLauncher } from '#/contexts/identity/feedback/ui/beta-feedback-launcher'
-import { AccountMenu } from './app-top-bar'
-import { ManagerPhoneNav, ManagerSidebar } from './manager-sidebar'
-import { appLocationStore, useRememberAppLocation } from './shell-continuity'
+import { ManagerSidebar } from './manager-sidebar'
+import {
+  acmeHotelId,
+  chooseFromTile,
+  inSidebar,
+  lastVisitCountZero,
+  oneProperty,
+  oneRemovedProperty,
+  organizationName,
+  properties,
+  withRoleAt,
+} from '../../../.storybook/manager-sidebar-story-kit'
 
-const organizationName = 'Avela Hospitality'
-const manager = {
-  id: 'manager',
-  name: 'Ada Lovelace',
-  email: 'ada@example.com',
-  image: null,
-}
-
-const acmeHotelId = '10000000-0000-4000-8000-000000000001'
-
-const globexId = '10000000-0000-4000-8000-000000000002'
-const properties = [
-  {
-    id: acmeHotelId,
-    name: 'Acme Hotel',
-    slug: 'acme-hotel',
-  },
-  {
-    id: globexId,
-    name: 'Globex HQ',
-    slug: 'globex-hq',
-  },
-  {
-    id: '10000000-0000-4000-8000-000000000003',
-    name: 'Initech Offices',
-    slug: 'initech-offices',
-  },
-]
-
-// InboxNewBadge calls useActionMutation(useServerFn(getNewCount)); a plain callable cast
-// to the server-fn brand resolves identically to the inbox page story.
+// A count of its own, cast as the one in the kit is.
 const lastVisitCountWithBadge = (async () => 5) as unknown as typeof getLastVisitCountFn
-const lastVisitCountZero = (async () => 0) as unknown as typeof getLastVisitCountFn
 
 const meta: Meta<typeof ManagerSidebar> = {
   title: 'Layout/ManagerSidebar',
   component: ManagerSidebar,
   tags: ['autodocs'],
   parameters: { layout: 'fullscreen' },
-  decorators: [
-    (Story, context) => (
-      <SidebarStoryProvider
-        initiallyOpen={context.parameters.sidebarDefaultOpen !== false}
-        style={{ minHeight: '100vh' }}
-      >
-        <Story />
-      </SidebarStoryProvider>
-    ),
-  ],
+  decorators: [inSidebar],
 }
 export default meta
 type Story = StoryObj<typeof ManagerSidebar>
-
-// withRole, but the memory router boots on a custom URL — lets usePropertyId()
-// resolve a property via the ?propertyId= search param while the index route
-// still mounts the story. Identical structure to withRole (only initialEntries
-// differs), so it composes with the global RouterDecorator the same way.
-function withRoleAt(role: Role, initialUrl: string) {
-  return function AuthedRouterAt(Story: () => ReactNode) {
-    const storyRef = useRef(Story)
-    storyRef.current = Story
-    const [router] = useState(() => {
-      const root = createRootRouteWithContext<{
-        role: Role
-        user: typeof manager
-        activeOrganization: { id: string }
-      }>()({
-        component: Outlet,
-      })
-      const authed = createRoute({
-        getParentRoute: () => root,
-        id: '/_authenticated',
-        component: Outlet,
-      })
-      function StorySurface() {
-        const location = useRouterState({
-          select: (state) => `${state.location.pathname}${state.location.searchStr}`,
-        })
-        return (
-          <>
-            <output data-testid="story-location" className="sr-only">
-              {location}
-            </output>
-            {storyRef.current()}
-          </>
-        )
-      }
-      const index = createRoute({
-        getParentRoute: () => authed,
-        path: '/',
-        component: StorySurface,
-      })
-      const inbox = createRoute({
-        getParentRoute: () => authed,
-        path: '/inbox',
-        component: StorySurface,
-      })
-      const overview = createRoute({
-        getParentRoute: () => authed,
-        path: '/properties/$propertyId',
-        component: StorySurface,
-      })
-      const reviews = createRoute({
-        getParentRoute: () => authed,
-        path: '/properties/$propertyId/reviews',
-        component: StorySurface,
-      })
-      const portals = createRoute({
-        getParentRoute: () => authed,
-        path: '/portals',
-        component: StorySurface,
-      })
-      const propertyList = createRoute({
-        getParentRoute: () => authed,
-        path: '/properties',
-        component: StorySurface,
-      })
-      const propertyPortals = createRoute({
-        getParentRoute: () => authed,
-        path: '/properties/$propertyId/portals',
-        component: StorySurface,
-      })
-      const propertyPortal = createRoute({
-        getParentRoute: () => authed,
-        path: '/properties/$propertyId/portals/$portalId',
-        component: StorySurface,
-      })
-      const propertyLook = createRoute({
-        getParentRoute: () => authed,
-        path: '/properties/$propertyId/portals/look',
-        component: StorySurface,
-      })
-      const propertyPeople = createRoute({
-        getParentRoute: () => authed,
-        path: '/properties/$propertyId/people',
-        component: StorySurface,
-      })
-      const propertySettings = createRoute({
-        getParentRoute: () => authed,
-        path: '/properties/$propertyId/settings/danger',
-        component: StorySurface,
-      })
-      const notifications = createRoute({
-        getParentRoute: () => authed,
-        path: '/notifications',
-        component: StorySurface,
-      })
-      const settingsList = createRoute({
-        getParentRoute: () => authed,
-        path: '/settings',
-        component: StorySurface,
-      })
-      const profile = createRoute({
-        getParentRoute: () => authed,
-        path: '/settings/profile',
-        component: StorySurface,
-      })
-      const notificationSettings = createRoute({
-        getParentRoute: () => authed,
-        path: '/settings/notifications',
-        component: StorySurface,
-      })
-      const tree = root.addChildren([
-        authed.addChildren([
-          index,
-          inbox,
-          overview,
-          reviews,
-          portals,
-          propertyList,
-          propertyPortals,
-          propertyPortal,
-          propertyLook,
-          propertyPeople,
-          propertySettings,
-          notifications,
-          settingsList,
-          profile,
-          notificationSettings,
-        ]),
-      ])
-      return createRouter({
-        routeTree: tree,
-        history: createMemoryHistory({ initialEntries: [initialUrl] }),
-        context: { role, user: manager, activeOrganization: { id: 'avela' } },
-      })
-    })
-    return <RouterProvider router={router} />
-  }
-}
 
 // A property is selected (?propertyId=) → switcher shows it, nav enabled, and
 // the new-count badge (mocked to 5) mounts on the Reviews entry.
@@ -268,11 +85,7 @@ export const AsAccountAdmin: Story = {
 }
 
 export const PersonalPageWithOneProperty: Story = {
-  args: {
-    properties: properties.slice(0, 1),
-    organizationName,
-    getLastVisitCount: lastVisitCountZero,
-  },
+  args: oneProperty,
   decorators: [withRoleAt('PropertyManager', '/notifications')],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -303,12 +116,7 @@ export const AllPropertiesFromNotifications: Story = {
 }
 
 export const RemovedPropertySettings: Story = {
-  args: {
-    properties: properties.slice(1),
-    removed: properties.slice(0, 1),
-    organizationName,
-    getLastVisitCount: lastVisitCountZero,
-  },
+  args: oneRemovedProperty,
   decorators: [withRoleAt('AccountAdmin', `/properties/${acmeHotelId}/settings/danger`)],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
@@ -531,19 +339,6 @@ export const FindProperty: Story = {
   },
 }
 
-/** Opens the app tile (named by the property in view) and chooses a property. */
-async function chooseFromTile(
-  canvasElement: HTMLElement,
-  tile: RegExp,
-  property: RegExp,
-) {
-  const canvas = within(canvasElement)
-  await userEvent.click(await canvas.findByRole('button', { name: tile }))
-  const page = within(canvasElement.ownerDocument.body)
-  await userEvent.click(await page.findByRole('menuitem', { name: property }))
-  return { canvas, page }
-}
-
 // Changing scope inside the inbox stays in the same work surface. It keeps the
 // queue/filter state, but an item opened under the old scope cannot survive.
 export const InboxPropertySwitch: Story = {
@@ -655,101 +450,6 @@ export const MobileDrawerClosesOnNavigation: Story = {
   },
 }
 
-function PhoneShell({
-  children,
-  ...props
-}: ComponentProps<typeof ManagerSidebar> & { children?: ReactNode }) {
-  const feedbackTrigger = useRef<HTMLButtonElement>(null)
-  return (
-    <>
-      <ManagerSidebar
-        {...props}
-        account={
-          <AccountMenu
-            rail
-            user={manager}
-            workspace={{
-              propertyCount: props.properties.length,
-              propertyName: undefined,
-              title: 'Reviews Inbox',
-              mayReport: true,
-              feedbackTrigger,
-            }}
-            getProductUpdatesClient={undefined}
-          />
-        }
-      />
-      <main>
-        {children}
-        <BetaFeedbackLauncher
-          triggerRef={feedbackTrigger}
-          submitFeedback={async () => ({ reference: 'test' })}
-        />
-        <ManagerPhoneNav properties={props.properties} removed={props.removed} />
-      </main>
-    </>
-  )
-}
-
-async function expectPhoneLinks(canvasElement: HTMLElement, propertyId = acmeHotelId) {
-  const bar = await within(canvasElement).findByRole('navigation', {
-    name: 'Quick navigation',
-  })
-  expect(bar).toBeVisible()
-  const nav = within(bar)
-  for (const [name, path] of [
-    ['Overview', ''],
-    ['Voice', '/guests'],
-    ['Inbox', '/reviews'],
-  ] as const) {
-    const link = nav.getByRole('link', { name })
-    expect(link).toBeVisible()
-    expect(link).toHaveAttribute('href', `/properties/${propertyId}${path}`)
-  }
-  expect(nav.getByRole('button', { name: 'More' })).toBeVisible()
-}
-
-export const MobileSinglePropertyNotifications: Story = {
-  args: PersonalPageWithOneProperty.args,
-  decorators: [withRoleAt('PropertyManager', '/notifications')],
-  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
-  render: (args) => <PhoneShell {...args} />,
-  play: ({ canvasElement }) => expectPhoneLinks(canvasElement),
-}
-
-/** Portals has no place of its own in the bar: More leads there, and says so. */
-export const MobilePortalsList: Story = {
-  args: PersonalPageWithOneProperty.args,
-  decorators: [withRoleAt('PropertyManager', `/properties/${acmeHotelId}/portals`)],
-  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
-  render: (args) => <PhoneShell {...args} />,
-  play: async ({ canvasElement }) => {
-    await expectPhoneLinks(canvasElement)
-    expect(within(canvasElement).getByRole('button', { name: 'More' })).toHaveAttribute(
-      'data-selected',
-      'true',
-    )
-  },
-}
-
-const withoutPhoneBar = (path: string): Story => ({
-  ...MobilePortalsList,
-  decorators: [withRoleAt('PropertyManager', `/properties/${acmeHotelId}${path}`)],
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    expect(await canvas.findByTestId('story-location')).toHaveTextContent(path)
-    // The phone layout is in force once the sidebar has gone into its sheet.
-    await waitFor(() =>
-      expect(canvas.queryByRole('navigation', { name: 'Primary navigation' })).toBeNull(),
-    )
-    expect(canvas.queryByRole('navigation', { name: 'Quick navigation' })).toBeNull()
-  },
-})
-export const MobilePortalWorkspace = withoutPhoneBar(
-  '/portals/30000000-0000-4000-8000-000000000001',
-)
-export const MobilePropertyLook = withoutPhoneBar('/portals/look')
-
 export const MobileSettingsOpensTheList: Story = {
   ...phoneDrawer,
   play: async ({ canvasElement }) => {
@@ -758,163 +458,6 @@ export const MobileSettingsOpensTheList: Story = {
     expect(within(drawer).getByRole('link', { name: 'Settings' })).toHaveAttribute(
       'href',
       '/settings',
-    )
-  },
-}
-
-function OpenNotifications({ property }: { property: string | undefined }) {
-  useRememberAppLocation()
-  return (
-    <Button asChild>
-      <Link to="/notifications" search={property ? { property } : {}}>
-        Open notifications
-      </Link>
-    </Button>
-  )
-}
-
-const phoneFromInbox = {
-  args: { properties, organizationName, getLastVisitCount: lastVisitCountZero },
-  decorators: [withRoleAt('PropertyManager', `/properties/${acmeHotelId}/reviews`)],
-  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
-  beforeEach: () => () => appLocationStore.remember({ pathname: '/', search: {} }),
-} satisfies Story
-
-function notificationsFromInbox(property?: string): Story {
-  return {
-    ...phoneFromInbox,
-    render: (args) => (
-      <PhoneShell {...args}>
-        <OpenNotifications property={property} />
-      </PhoneShell>
-    ),
-    play: async ({ canvasElement }) => {
-      const canvas = within(canvasElement)
-      await userEvent.click(
-        await canvas.findByRole('link', { name: 'Open notifications' }),
-      )
-      const path = property ? `/notifications?property=${property}` : '/notifications'
-      await waitFor(() =>
-        expect(canvas.getByTestId('story-location').textContent).toBe(path),
-      )
-      await expectPhoneLinks(canvasElement)
-    },
-  }
-}
-
-export const MobileNotificationsFromInbox = notificationsFromInbox()
-export const MobilePropertyNotifications = notificationsFromInbox(globexId)
-
-function NotificationScope() {
-  useRememberAppLocation()
-  const inSettings = useRouterState({
-    select: (state) => state.location.pathname === '/settings/notifications',
-  })
-  if (!inSettings)
-    return (
-      <Button asChild>
-        <Link to="/settings/notifications" search={{}}>
-          My notifications
-        </Link>
-      </Button>
-    )
-  return (
-    <>
-      <Button asChild>
-        <Link to="/settings/notifications" search={{ propertyId: globexId }} replace>
-          Globex HQ
-        </Link>
-      </Button>
-      <Button asChild>
-        <Link to="/settings/notifications" search={{}} replace>
-          My default
-        </Link>
-      </Button>
-      <Button asChild>
-        <Link to="/settings/profile">Open Profile</Link>
-      </Button>
-    </>
-  )
-}
-
-// Resetting the picker and returning from Profile have the same address.
-// The phone links must follow the property shown at each step.
-export const MobileMyDefaultRestoresTheProperty: Story = {
-  ...phoneFromInbox,
-  render: (args) => (
-    <PhoneShell {...args}>
-      <NotificationScope />
-    </PhoneShell>
-  ),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const scoped = `/settings/notifications?propertyId=${globexId}`
-    for (const [name, path, propertyId] of [
-      ['My notifications', '/settings/notifications', acmeHotelId],
-      ['Globex HQ', scoped, globexId],
-      ['My default', '/settings/notifications', acmeHotelId],
-      ['Globex HQ', scoped, globexId],
-      ['Open Profile', '/settings/profile', globexId],
-      ['My notifications', '/settings/notifications', globexId],
-    ] as const) {
-      await userEvent.click(await canvas.findByRole('link', { name }))
-      await waitFor(() =>
-        expect(canvas.getByTestId('story-location').textContent).toBe(path),
-      )
-      await expectPhoneLinks(canvasElement, propertyId)
-    }
-  },
-}
-
-export const MobileRemovedPropertyOverview: Story = {
-  args: RemovedPropertySettings.args,
-  decorators: [withRoleAt('AccountAdmin', `/properties/${acmeHotelId}`)],
-  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
-  render: (args) => <PhoneShell {...args} />,
-  play: ({ canvasElement }) => expectPhoneLinks(canvasElement),
-}
-
-export const MobileDrawerMenuChoices: Story = {
-  args: { properties, organizationName, getLastVisitCount: lastVisitCountZero },
-  decorators: [withRoleAt('AccountAdmin', `/properties/${acmeHotelId}/reviews`)],
-  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
-  render: (args) => <PhoneShell {...args} />,
-  play: async ({ canvasElement }) => {
-    const body = canvasElement.ownerDocument.body
-    const page = within(body)
-    async function openDrawer() {
-      await userEvent.click(await page.findByRole('button', { name: 'More' }))
-      return page.findByRole('dialog', { name: 'Sidebar' })
-    }
-
-    const switcher = await openDrawer()
-    await chooseFromTile(body, /acme hotel/i, /globex hq/i)
-    await waitFor(() => expect(switcher).not.toBeInTheDocument())
-    await waitFor(() =>
-      expect(page.getByTestId('story-location')).toHaveTextContent(
-        `/properties/${properties[1].id}/reviews`,
-      ),
-    )
-
-    const feedback = await openDrawer()
-    await userEvent.click(within(feedback).getByRole('button', { name: 'Account menu' }))
-    await userEvent.click(await page.findByRole('menuitem', { name: 'Send feedback' }))
-    await waitFor(() => expect(feedback).not.toBeInTheDocument())
-    const dialog = await page.findByRole('dialog', { name: 'Help shape RepKey' })
-    await within(dialog).findByRole(
-      'radiogroup',
-      { name: /what would you like to tell us/i },
-      { timeout: 10_000 },
-    )
-    await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(dialog).not.toBeInTheDocument())
-
-    const account = await openDrawer()
-    await userEvent.click(within(account).getByRole('button', { name: 'Account menu' }))
-    await userEvent.click(await page.findByRole('menuitem', { name: 'Profile' }))
-    await waitFor(() => expect(account).not.toBeInTheDocument())
-    await waitFor(() =>
-      expect(page.getByTestId('story-location')).toHaveTextContent('/settings/profile'),
     )
   },
 }

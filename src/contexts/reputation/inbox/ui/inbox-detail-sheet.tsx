@@ -22,9 +22,16 @@ type Props = Readonly<{
   onOpenChange: (open: boolean) => void
   item: InboxItem | null
   detailState: InboxDetailState
+  showPropertyName: boolean
 }>
 
-export function InboxDetailSheet({ open, onOpenChange, item, detailState }: Props) {
+export function InboxDetailSheet({
+  open,
+  onOpenChange,
+  item,
+  detailState,
+  showPropertyName,
+}: Props) {
   // The sheet is dismissed by dropping `itemId` from the search, so `item` goes
   // null in the SAME commit that turns `open` false. Returning null on `item`
   // alone would tear the Radix dialog out of the tree while it is still open: the
@@ -98,6 +105,7 @@ export function InboxDetailSheet({ open, onOpenChange, item, detailState }: Prop
             glyphs and text start at. Nothing here is ever named exactly `Close`. */}
         <InboxDetailHeader
           item={currentItem}
+          showPropertyName={showPropertyName}
           detail={detailState.detail}
           googleCheck={detailState.googleCheck}
           dismiss="back"

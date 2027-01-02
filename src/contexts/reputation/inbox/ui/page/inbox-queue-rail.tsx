@@ -33,7 +33,7 @@ export function InboxQueueRail({
     >
       <h2 className="shrink-0 px-5 pt-4 text-lg font-semibold tracking-tight">Queues</h2>
       {scopeControl && <div className="shrink-0 px-3 pt-4">{scopeControl}</div>}
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-3 py-4">
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-4">
         <InboxQueueList
           sections={drawnSections(viewer, counts, queue)}
           queue={queue}
@@ -41,12 +41,6 @@ export function InboxQueueRail({
           density="rail"
           onSelect={onQueueChange}
         />
-        {counts &&
-        viewer.canReadReviews &&
-        viewer.canReadFeedback &&
-        counts.open >= counts.feedback ? (
-          <OpenItems total={counts.open} feedback={counts.feedback} />
-        ) : null}
       </div>
       <div className="border-t p-3">
         <Button
@@ -61,34 +55,5 @@ export function InboxQueueRail({
         </Button>
       </div>
     </aside>
-  )
-}
-
-/** The shared queues overlap, so use the total open count and its one private subset. */
-function OpenItems({ total, feedback }: Readonly<{ total: number; feedback: number }>) {
-  return (
-    <div className="mt-auto px-2 pt-5 text-xs tabular-nums">
-      <p className="flex justify-between font-semibold">
-        Open items <span>{total}</span>
-      </p>
-      {total > 0 ? (
-        <div className="mt-2 flex h-1.5 overflow-hidden rounded-full" aria-hidden>
-          <span className="bg-primary" style={{ flex: total - feedback }} />
-          <span className="bg-warn" style={{ flex: feedback }} />
-        </div>
-      ) : null}
-      <dl className="mt-2 grid grid-cols-[1fr_auto] gap-y-2 text-muted-foreground">
-        <dt className="flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full bg-primary" />
-          Google reviews
-        </dt>
-        <dd>{total - feedback}</dd>
-        <dt className="flex items-center gap-1.5">
-          <span className="size-1.5 rounded-full bg-warn" />
-          Private feedback
-        </dt>
-        <dd>{feedback}</dd>
-      </dl>
-    </div>
   )
 }

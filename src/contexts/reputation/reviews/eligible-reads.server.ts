@@ -49,6 +49,9 @@ export type EligibleReviewSnippetResult =
   | Readonly<{ status: 'expired' }>
   | Readonly<{ status: 'not_found' }>
 
+/** Why a list row has no content to show. */
+type UnavailableReason = 'gone_from_google' | 'copy_expired'
+
 /** Review-owned content filters for list surfaces (rating range, text search). */
 export type EligibleReviewContentFilter = Readonly<{
   ratingMin?: number
@@ -82,6 +85,15 @@ export type EligibleReviewReads = Readonly<{
     ids: ReadonlyArray<ReviewId>,
     orgId: OrganizationId,
   ): Promise<ReadonlyMap<string, EligibleReviewSnippet>>
+  /**
+   * Why these Reviews have no content to serve, from the stored state and the
+   * expiry alone. No entry for a Review whose content is still served, or that
+   * neither explains.
+   */
+  findUnavailableReasons(
+    ids: ReadonlyArray<ReviewId>,
+    orgId: OrganizationId,
+  ): Promise<ReadonlyMap<string, UnavailableReason>>
   /** Eligible id query for list filters (eligibility predicate in SQL). */
   findEligibleReviewIds(
     orgId: OrganizationId,
@@ -115,6 +127,24 @@ export type EligibleGoogleReplyReads = Readonly<{
 }>
 
 export type EligibleReads = EligibleReviewReads & EligibleGoogleReplyReads
+
+type ReviewContentState = Awaited<
+  ReturnType<ReviewRepository['findContentStatesByIds']>
+>[number]
+
+function unavailableReasonOf(
+  state: ReviewContentState,
+  now: Date,
+): UnavailableReason | null {
+  if (state.sourceContentState === 'provider_deleted') return 'gone_from_google'
+  if (state.sourceContentState === 'source_expired') return 'copy_expired'
+  // The sweep has not erased it yet, but its content is already withheld. A
+  // Review that was never fetched has no expiry, so nothing of it expired.
+  const { contentExpiresAt } = state
+  const hasExpired =
+    contentExpiresAt !== null && !isContentEligibleForRead(contentExpiresAt, now)
+  return hasExpired ? 'copy_expired' : null
+}
 
 export const createEligibleReads = (deps: {
   reviewRepo: ReviewRepository
@@ -160,6 +190,17 @@ export const createEligibleReads = (deps: {
       })
     }
     return map
+  },
+
+  findUnavailableReasons: async (ids, orgId) => {
+    const now = deps.clock()
+    const states = await deps.reviewRepo.findContentStatesByIds(ids, orgId)
+    return new Map(
+      states.flatMap((state) => {
+        const reason = unavailableReasonOf(state, now)
+        return reason ? [[state.id as string, reason] as const] : []
+      }),
+    )
   },
 
   findEligibleReviewIds: async (orgId, filter) => {

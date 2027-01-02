@@ -49,6 +49,7 @@ const DATE_SHAPES = {
   monthDay: { month: 'short', day: 'numeric' },
   monthName: { month: 'long' },
   monthYear: { month: 'long', year: 'numeric' },
+  shortMonthYear: { month: 'short', year: 'numeric' },
   longDate: { dateStyle: 'long' },
   time: { hour: 'numeric', minute: '2-digit' },
   zonedTime: { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' },
@@ -142,6 +143,14 @@ export function formatMonthYear(
   zone: DisplayZone = DEFAULT_ZONE,
 ): string | null {
   return formatShape('monthYear', value, zone)
+}
+
+/** "Sep 2026" */
+export function formatShortMonthYear(
+  value: InstantInput | null | undefined,
+  zone: DisplayZone = DEFAULT_ZONE,
+): string | null {
+  return formatShape('shortMonthYear', value, zone)
 }
 
 /**

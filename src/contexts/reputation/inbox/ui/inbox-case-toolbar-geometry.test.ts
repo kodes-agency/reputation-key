@@ -143,7 +143,7 @@ describe('the Priority control by the toolbar’s width', () => {
     expect(spanWith(trigger, 'Suggested')).toContain('@max-lg:sr-only')
   })
 
-  it('answers to the toolbar alone, never to the window', () => {
+  it('answers to the toolbar alone from md', () => {
     const triggers = [
       priorityTrigger(render()),
       priorityTrigger(render({ item: withLevel('urgent'), suggestion: 'low' })),
@@ -176,7 +176,5 @@ describe('the owner is the member that gives when the group is too wide', () => 
 
     expect(owner).toContain('md:flex-1')
     expect(owner).toContain('md:min-w-18')
-    // Below `md` it is still the fixed touch-height square.
-    expect(owner).toContain('max-md:w-(--control-touch)')
   })
 })

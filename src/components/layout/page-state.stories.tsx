@@ -180,6 +180,13 @@ export const LoadingWorkspacePhone: Story = {
   },
 }
 
+/** The drawn left and right edges of the loading list's column. */
+function listColumnEdges(canvasElement: HTMLElement) {
+  const list = canvasElement.querySelector('[data-inbox-row-placeholder]')!.parentElement!
+  const { borderLeftWidth, borderRightWidth } = getComputedStyle(list.parentElement!)
+  return [borderLeftWidth, borderRightWidth]
+}
+
 /** The Inbox loads as its queue rail, list and detail pane, the rail from `@min-[1022px]`. */
 export const LoadingInbox: Story = {
   args: { kind: 'loading', title: 'Inbox', fullBleed: true, shape: 'inbox' },
@@ -190,21 +197,45 @@ export const LoadingInbox: Story = {
   ),
   play: async ({ canvasElement }) => {
     expect(shapeOf(canvasElement)).toBe('inbox')
-    expect(
-      within(canvasElement).getByRole('heading', { level: 1, name: 'Inbox' }),
-    ).toBeVisible()
-    const rows = [
-      ...canvasElement.querySelectorAll('[data-loading-shape="inbox"] div'),
-    ].filter(
-      (element) =>
-        // A row holds its two text lines in the middle; the queue-chip strip is three skeletons.
-        element.children.length === 3 &&
-        element.firstElementChild?.getAttribute('data-slot') === 'skeleton' &&
-        element.children[1]?.getAttribute('data-slot') !== 'skeleton' &&
-        element.lastElementChild?.getAttribute('data-slot') === 'skeleton',
-    )
+    const title = within(canvasElement).getByRole('heading', { level: 1, name: 'Inbox' })
+    expect(title).toBeVisible()
+    // One line, as the loaded heading is.
+    expect(title.parentElement!.children).toHaveLength(1)
+    const rows = canvasElement.querySelectorAll('[data-inbox-row-placeholder]')
     expect(rows).toHaveLength(8)
-    for (const row of rows) expect(row.getBoundingClientRect().height).toBe(78)
+    for (const row of rows) expect(row.getBoundingClientRect().height).toBe(65)
+    // Beside the rail the loading column needs no edges of its own.
+    expect(listColumnEdges(canvasElement)).toEqual(['0px', '0px'])
+  },
+}
+
+/** On a phone one bar stands above the rows, where the loaded list has its one bar. */
+export const LoadingInboxOnAPhone: Story = {
+  ...LoadingInbox,
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  play: async ({ canvasElement }) => {
+    const inbox = canvasElement.querySelector('[data-loading-shape="inbox"]')!
+    const row = inbox.querySelector('[data-inbox-row-placeholder]')!
+    const list = row.parentElement!
+    expect([...list.parentElement!.children].indexOf(list)).toBe(1)
+    expect(row.getBoundingClientRect().top - inbox.getBoundingClientRect().top).toBe(52)
+    expect(listColumnEdges(canvasElement)).toEqual(['0px', '0px'])
+  },
+}
+
+/** On a tablet the loading list stands where the loaded one does: narrow and centered. */
+export const LoadingInboxOnATablet: Story = {
+  ...LoadingInbox,
+  parameters: { viewport: { defaultViewport: 'tablet' } },
+  play: async ({ canvasElement }) => {
+    const inbox = canvasElement.querySelector('[data-loading-shape="inbox"]')!
+    const row = inbox.querySelector('[data-inbox-row-placeholder]')!
+    const outer = inbox.getBoundingClientRect()
+    const box = row.getBoundingClientRect()
+    expect(box.width).toBeLessThanOrEqual(680)
+    expect(box.left - outer.left).toBeCloseTo(outer.right - box.right, 0)
+    // The loaded column is drawn between two lines; without them its text would shift.
+    expect(listColumnEdges(canvasElement)).toEqual(['1px', '1px'])
   },
 }
 

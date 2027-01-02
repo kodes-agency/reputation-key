@@ -4,10 +4,7 @@ import type { InboxDetailState } from './use-inbox-detail'
 import { InboxDetailCopyMenu } from './inbox-detail-copy-menu'
 import { BackIconButton } from '#/components/ui/back-icon-button'
 import { IconButton } from '#/components/ui/icon-button'
-import {
-  KindGlyph,
-  kindMarkerWords,
-} from '#/contexts/reputation/inbox/ui/page/inbox-kind-marker'
+import { kindMarkerWords } from '#/contexts/reputation/inbox/ui/page/inbox-kind-marker'
 
 /**
  * How this pane is left, and therefore where the control sits and what it says.
@@ -29,6 +26,8 @@ export type InboxDetailDismiss = 'close' | 'back'
 
 type Props = Readonly<{
   item: InboxItem
+  /** True while the list beside or behind this item spans more than one property. */
+  showPropertyName: boolean
   detail: InboxDetailState['detail']
   /** "Check on Google" and the return from Google; absent where neither is offered. */
   googleCheck?: InboxDetailState['googleCheck']
@@ -44,9 +43,10 @@ type Props = Readonly<{
  * first. Case state (status, owner, escalation, reply due) lives in the
  * toolbar, not here.
  *
- * The header holds exactly kind · property · copy menu · close/back; the
- * escalation controls live in the toolbar's `ButtonGroup`, so it reads neither
- * `usePermissions` nor the detail state's commands.
+ * The header holds exactly kind · property (where it must be told apart) · copy
+ * menu · close/back; the escalation controls live in the toolbar's
+ * `ButtonGroup`, so it reads neither `usePermissions` nor the detail state's
+ * commands.
  *
  * The row cannot wrap and both containers clip (`overflow-hidden` on the panel
  * root and on `SheetContent`), so the left block carries `min-w-0` and clips:
@@ -54,26 +54,25 @@ type Props = Readonly<{
  * sheet, and the dismissal is the only way out of it. The name truncates
  * instead.
  *
- * Both icon controls are 36 px (every control >= 36 px, no overflow). The phone
- * grid is a 44 px bar with a 16 px gutter (`max-md:h-11 max-md:px-4`) and no
- * `border-l` on the sheet below `sm`, so the name block gets 280 px at 390 and
- * 210 at 320: the viewport less 32 padding, 36 back + 36 copy menu, 16 for the
- * two `gap-2`s, plus the 10 px the back button's `-ml-2.5` hands back. 44 px is
- * also the height of the app top bar this sheet covers on inbox phones, so the
- * top edge does not jump when a review opens.
+ * Both icon controls are 32 px, 44 px on a phone. The phone grid is a 48 px bar
+ * over its 1 px line with a 16 px gutter (`max-md:h-[49px] max-md:px-4`) and no
+ * `border-l` on the sheet below `sm`. The bar is taller than the 44 px app top bar
+ * it covers, because its 44 px buttons must not touch its edges: 2 px stay free
+ * above and below them.
  */
 export function InboxDetailHeader({
   item,
+  showPropertyName,
   detail,
   googleCheck,
   onClose,
   dismiss = 'close',
 }: Props) {
   return (
-    <header className="flex h-14 min-w-0 shrink-0 items-center gap-2 border-b px-5 max-md:h-11 max-md:px-4 lg:px-6">
+    <header className="flex h-14 min-w-0 shrink-0 items-center gap-2 border-b px-5 max-md:h-[49px] max-md:px-4 lg:px-6">
       {dismiss === 'back' && (
         // The one back control, the arrow alone (this row has no room for words) and
-        // `flush`: its glyph, not its 36 px box, sits on the 16 px phone gutter, the
+        // `flush`: its glyph, not its box, sits on the 16 px phone gutter, the
         // same x as the list's glyphs and the case toolbar's first control. The sheet
         // is this variant's only caller, and it is the compact layout, which renders
         // up to 1077 px, so tablets keep the 32 px button inside the 20 px gutter;
@@ -81,28 +80,19 @@ export function InboxDetailHeader({
         <BackIconButton flush label="Back to list" onClick={onClose} />
       )}
 
-      {/* Which kind of work this is, in the rail's own words (ADR 0057): the
-          kind's glyph, then the property, then `· Google review` / `· Review` /
-          `· Private feedback`.
-
-          The glyph shows at every width. The words share the line with the
-          property only when both fit: the block wraps, is one line high and clips,
-          so a name that needs the room keeps it and the words fall onto the
-          clipped second line (still there for a screen reader, as `sr-only` would
-          leave them). Below `md` that is the usual case at 320 px; from `md` the
-          words are nearly always whole. The name block is `flex-1`, so nothing
-          here pushes the copy menu or the dismissal off a phone's right edge,
-          which they must never leave. */}
-      <div className="mr-auto flex h-5 min-w-0 flex-1 flex-wrap items-center gap-x-2 overflow-hidden">
-        <span className="flex min-w-0 items-center gap-2">
-          <KindGlyph item={item} />
-          <span className="truncate text-sm font-semibold">
-            {item.propertyName ?? 'Property'}
+      {/* Which kind of work this is, in the rail's own words (ADR 0057), then the
+          property where the list spans several. The kind is always whole; the name
+          truncates. The block is `flex-1`, so nothing here pushes the copy menu or
+          the dismissal off a phone's right edge, which they must never leave. */}
+      <div className="mr-auto flex min-w-0 flex-1 items-center gap-2">
+        <span className="shrink-0 truncate text-sm font-semibold">
+          {kindMarkerWords(item)}
+        </span>
+        {showPropertyName && item.propertyName !== null && (
+          <span className="min-w-0 truncate text-xs text-muted-foreground">
+            · {item.propertyName}
           </span>
-        </span>
-        <span className="shrink-0 text-xs text-muted-foreground">
-          · {kindMarkerWords(item)}
-        </span>
+        )}
       </div>
 
       <InboxDetailCopyMenu detail={detail} googleCheck={googleCheck} />

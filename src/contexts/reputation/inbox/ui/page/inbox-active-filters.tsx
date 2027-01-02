@@ -2,14 +2,20 @@ import { useEffect, useRef, type RefObject } from 'react'
 import type { InboxSort } from '#/contexts/reputation/public-api'
 import { ClearFiltersButton } from '#/components/ui/clear-filters-button'
 import { RemovableChip } from '#/components/ui/removable-chip'
+import { ResultCount } from '#/components/ui/result-count'
 import { stripFadeStyle } from '#/components/ui/strip-scroll'
 import { useStripOverflow } from '#/components/ui/use-strip-overflow'
 import { activeInboxFilterChips, type InboxFilterChip } from './inbox-filter-options'
 import type { InboxListFilterValues } from './inbox-filters'
 
+/** What the filters left, and what the queue holds (null when it is not counted). */
+type FilteredCount = Readonly<{ shown: number; total: number | null }>
+
 type Props = Readonly<{
   filters: InboxListFilterValues
   sort: InboxSort
+  /** Null while the list is not there to be counted. */
+  count: FilteredCount | null
   onFiltersChange: (patch: Partial<InboxListFilterValues>) => void
   onSortChange: (sort: InboxSort) => void
   /** A search is in force: Clear takes it away too, and says so. */
@@ -38,6 +44,7 @@ function scopeOf(control: HTMLElement): ParentNode {
 type RowProps = Readonly<{
   rowRef: RefObject<HTMLDivElement | null>
   chips: ReadonlyArray<InboxFilterChip>
+  count: FilteredCount | null
   searching: boolean
   onRemove: (chip: InboxFilterChip, index: number, control: HTMLElement) => void
   onClearFilters: (control: HTMLElement) => void
@@ -49,30 +56,42 @@ const isFilterChip = (chip: InboxFilterChip): boolean => chip.clear.filters !== 
 function ActiveFiltersRow({
   rowRef,
   chips,
+  count,
   searching,
   onRemove,
   onClearFilters,
 }: RowProps) {
   const edges = useStripOverflow(rowRef)
+  const filterCount = chips.filter(isFilterChip).length
   return (
     <div
       ref={rowRef}
       role="group"
       aria-label="Active filters"
       style={stripFadeStyle(edges)}
-      className="flex h-11 shrink-0 items-center gap-2 overflow-x-auto border-b px-4 scroll-px-6 [scrollbar-width:none]"
+      className="flex h-13 shrink-0 items-center gap-2 overflow-x-auto border-b px-4 scroll-px-6 [scrollbar-width:none]"
     >
+      {filterCount > 0 && (
+        <ResultCount
+          // Empty, it gives back the gap after it: the first chip stays on the gutter.
+          className="shrink-0 text-xs empty:-mr-2"
+          shown={count?.shown ?? 0}
+          total={count?.total ?? null}
+          active={count !== null}
+        />
+      )}
       {chips.map((chip, index) => (
         <RemovableChip
           key={chip.key}
           data-active-filter-chip
+          variant={isFilterChip(chip) ? 'filter' : 'order'}
           label={chip.label}
           removeLabel={`Remove filter: ${chip.label}`}
           onRemove={(event) => onRemove(chip, index, event.currentTarget)}
         />
       ))}
       {/* One filter is its own remedy; the search counts as one more thing it takes away. */}
-      {chips.filter(isFilterChip).length + (searching ? 1 : 0) >= 2 && (
+      {filterCount + (searching ? 1 : 0) >= 2 && (
         <ClearFiltersButton
           size="sm"
           searching={searching}
@@ -87,13 +106,14 @@ function ActiveFiltersRow({
 }
 
 /**
- * What is narrowing the list, one removable chip each. The filter sheet hides
- * its choices behind a tap; this row is what keeps a phone user from wondering
- * why the list looks short.
+ * What is narrowing the list, one removable chip each. The filters hide their
+ * choices behind a press; this row is what keeps a reader from wondering why the
+ * list looks short.
  */
 export function InboxActiveFilters({
   filters,
   sort,
+  count,
   onFiltersChange,
   onSortChange,
   searching,
@@ -113,11 +133,13 @@ export function InboxActiveFilters({
     const left =
       rowRef.current?.querySelectorAll<HTMLElement>('[data-active-filter-chip]') ?? []
     const next = left[Math.min(pending.index, left.length - 1)]
-    // The Filters trigger, or the search field while one is open: the header shows one of them.
+    // The Filters trigger first. Beside the queue rail the search field stands before
+    // it, and in the compact bar an open search takes its place: then the field.
     const target =
       next ??
+      pending.scope.querySelector<HTMLElement>('[data-inbox-filter-trigger]') ??
       pending.scope.querySelector<HTMLElement>(
-        '[data-inbox-filter-trigger], [data-inbox-list-header] input[type=search]',
+        '[data-inbox-list-header] input[type=search]',
       )
     target?.focus()
   })
@@ -143,6 +165,7 @@ export function InboxActiveFilters({
     <ActiveFiltersRow
       rowRef={rowRef}
       chips={chips}
+      count={count}
       searching={searching}
       onRemove={remove}
       onClearFilters={clearFilters}
