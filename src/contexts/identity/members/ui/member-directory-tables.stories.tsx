@@ -3,8 +3,13 @@ import type { Meta, StoryObj } from '@storybook/react'
 import { expect, userEvent, within } from 'storybook/test'
 import type { Action } from '#/components/hooks/use-action'
 import { withRole } from '../../../../../.storybook/AuthedRouterDecorator'
+import { PageGutterDecorator } from '../../../../../.storybook/PageGutterDecorator'
 import { mockAction } from '../../../../../.storybook/mocks/mock-action'
-import { unhandledRejectionsDuring } from '../../../../../.storybook/play-helpers'
+import {
+  expectRoleUnderEmail,
+  unhandledRejectionsDuring,
+} from '../../../../../.storybook/play-helpers'
+import { textLines } from '../../../../../.storybook/text-box'
 import { InvitationTable } from './invitation-table'
 import { StaffDirectory } from '../../staff/ui/people/team-directory'
 import { MemberTable } from './member-table'
@@ -205,12 +210,113 @@ export const MembersWithPropertiesLight: Story = {
   parameters: { theme: 'light' },
 }
 
+/** In a phone's width a row reads down: who, the role, then the properties. */
+export const MembersOnAPhone: Story = {
+  decorators: [withRole('AccountAdmin')],
+  render: () => (
+    <div style={{ width: 390, maxWidth: '100%' }}>
+      <MemberRows />
+    </div>
+  ),
+  play: ({ canvasElement }) => {
+    const maria = within(canvasElement).getByText('Maria Petrova').closest('tr')!
+    const badge = expectRoleUnderEmail(maria, MANAGER.email, 'Property Manager')
+    const properties = within(maria).getByText(/^Meridian Sofia, Varna Beach/u)
+    expect(properties.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      badge.getBoundingClientRect().bottom,
+    )
+  },
+}
+
+const WORK_EMAILS = ['ivana.georgieva', 'maria.petrova', 'nikolay.dimitrov'].map(
+  (name) => `${name}@example.com`,
+)
+
+const LONG_PROPERTIES = [
+  { id: 'p1', name: 'Hotel Elmwood Riverside' },
+  { id: 'p2', name: 'Harborline Suites Old Town' },
+  { id: 'p3', name: 'Studio Poplar' },
+]
+
+/** The address of each person stands on one line, whatever else the row has to say. */
+function expectAddressesOnOneLine(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  expect(canvas.getAllByRole('columnheader')[0]).toBeVisible()
+  for (const email of WORK_EMAILS) expect(textLines(canvas.getByText(email))).toBe(1)
+}
+
+/** The settings column on a computer: the narrowest the members are still a table. */
+export const MembersInTheSettingsColumn: Story = {
+  decorators: [withRole('AccountAdmin')],
+  render: () => (
+    <div style={{ width: 768, maxWidth: '100%' }}>
+      <MemberRows
+        members={[ADMIN, MANAGER, STRANDED_MANAGER].map((member, index) => ({
+          ...member,
+          email: WORK_EMAILS[index]!,
+          properties: LONG_PROPERTIES,
+          reviewAlerts: LONG_PROPERTIES.map((property) => property.name),
+        }))}
+      />
+    </div>
+  ),
+  play: ({ canvasElement }) => expectAddressesOnOneLine(canvasElement),
+}
+
 export const MixedInvitationStatuses: Story = {
   render: () => <InvitationRows />,
   play: ({ canvasElement }) => {
     expectRectangularTable(canvasElement)
     const canvas = within(canvasElement)
-    expect(canvas.getByText('Expired')).toBeInTheDocument()
+    expect(canvas.getByText(/^Expired · /u)).toBeInTheDocument()
+  },
+}
+
+/** The narrowest the invitations are a table. */
+export const InvitationsAsATable: Story = {
+  decorators: [withRole('AccountAdmin')],
+  render: () => (
+    <div style={{ width: 896, maxWidth: '100%' }}>
+      <InvitationRows
+        invitations={INVITATIONS.map((invitation, index) => ({
+          ...invitation,
+          email: WORK_EMAILS[index]!,
+          properties: LONG_PROPERTIES,
+        }))}
+      />
+    </div>
+  ),
+  play: ({ canvasElement }) => expectAddressesOnOneLine(canvasElement),
+}
+
+/** On a phone each invitation is a short stack: nothing is a sideways swipe away. */
+export const InvitationsOnAPhone: Story = {
+  decorators: [withRole('AccountAdmin'), PageGutterDecorator],
+  parameters: {
+    layout: 'fullscreen',
+    viewport: { defaultViewport: 'mobileStaff' },
+  },
+  render: () => <InvitationRows />,
+  play: ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole('table')
+    const scroller = table.parentElement!
+    expect(scroller.scrollWidth).toBe(scroller.clientWidth)
+
+    const [first] = within(table).getAllByRole('row')
+    const row = within(first!)
+    for (const fact of ['stefan@example.com', 'Property Manager', /^Expired · /u])
+      expect(row.getByText(fact)).toBeVisible()
+    const menu = row.getByRole('button', { name: 'More actions for stefan@example.com' })
+    expect(menu).toBeVisible()
+    expect(menu.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth)
+  },
+}
+
+export const InvitationsOnANarrowPhone: Story = {
+  ...InvitationsOnAPhone,
+  parameters: {
+    ...InvitationsOnAPhone.parameters,
+    viewport: { defaultViewport: 'mobileNarrow' },
   },
 }
 

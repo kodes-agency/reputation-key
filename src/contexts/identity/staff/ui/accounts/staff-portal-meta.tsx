@@ -1,5 +1,5 @@
 import { staffProblem } from './staff-batch'
-import { staffNoScansLately } from './staff-no-scans-lately'
+import { staffQuietWords } from './staff-no-scans-lately'
 import { useStaffResults } from './use-staff-results'
 import { Popover, PopoverContent } from '#/components/ui/popover'
 import { ExplainTrigger } from '#/components/ui/explain-trigger'
@@ -21,23 +21,22 @@ export function StaffPortalMeta({
     (person) => person.portalId === portalId || person.participationId === portalId,
   )
   if (!member) return null
+  const quiet =
+    zone && figure?.kpis.scans.evidence.state === 'ready'
+      ? staffQuietWords({
+          ...member,
+          lastScanAt: figure.lastScanAt,
+          now: figure.kpis.scans.evidence.computedAt,
+          timeZone: zone,
+        })
+      : null
   return (
     <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
       <span>{staffAccessLine(member.access)}</span>
       <StaffRetry member={member} />
       <StaffInvitationRepair member={member} />
       {member.code ? <span>{staffProblem(member.code)}</span> : null}
-      {figure &&
-      figure.kpis.scans.evidence.state === 'ready' &&
-      zone &&
-      staffNoScansLately({
-        ...member,
-        lastScanAt: figure.lastScanAt,
-        now: figure.kpis.scans.evidence.computedAt,
-        timeZone: zone,
-      }) ? (
-        <span>No scans lately</span>
-      ) : null}
+      {quiet ? <span>{quiet}</span> : null}
       {skipsRating ? <span>Skips rating</span> : null}
       {hint ? <StaffRatingHint /> : null}
     </div>

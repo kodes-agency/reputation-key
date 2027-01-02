@@ -17,6 +17,10 @@ import { StaffRemoveDialog, StaffRetry } from './staff-member-actions'
 import { StaffPortalMeta } from './staff-portal-meta'
 import { newStaffRow } from './staff-batch'
 import { Dialog } from '#/components/ui/dialog'
+import {
+  StaffManagerStory,
+  STAFF_STORY_MEMBERS,
+} from '../../../../../../.storybook/staff-manager-fixtures'
 const state = vi.hoisted(() => ({ enabled: false, list: vi.fn() }))
 vi.mock('#/shared/hooks/useCapabilities', () => ({
   useCapabilities: () => ({
@@ -120,8 +124,27 @@ it('an enabled context offers Add staff and renders the access state and colleag
     ),
   )
   expect(html).toContain('Add staff')
-  expect(html).toContain('Signed in')
+  // The row's own words, not the filter's "Signed in (1)", which one person does not get.
+  expect(html).toContain('>Signed in<')
+  expect(html).not.toContain('aria-label="Show staff"')
   expect(html).toContain('Show staff at this property each other’s scan counts')
+})
+it.each([
+  ['one who has joined', 1, 0, false],
+  ['one who has not joined', 1, 1, true],
+  ['seven who have all joined', 7, 0, false],
+  ['eight who have all joined', 8, 0, true],
+])('offers the joining filter where it helps: %s', (_name, count, pending, offered) => {
+  const html = render(
+    createElement(StaffManagerStory, {
+      members: STAFF_STORY_MEMBERS.slice(0, count).map((member, index) => ({
+        ...member,
+        access: index < pending ? ('invited' as const) : ('active' as const),
+      })),
+      children: createElement(StaffAccountsList),
+    }),
+  )
+  expect(html.includes('aria-label="Show staff"')).toBe(offered)
 })
 it('starts the Add form on one editable person with the source before the optional group', () => {
   const html = render(

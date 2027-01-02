@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { managerGroups } from './manager-nav-items'
+import { currentRow, managerGroups } from './manager-nav-items'
 import {
   appLocationStore,
   propertySettingsOrigin,
   type AppLocation,
 } from './shell-continuity'
-import { workspaceProperty } from './workspace-property'
+import { barPropertyName, workspaceProperty } from './workspace-property'
 
 const first = { id: '10000000-0000-4000-8000-000000000001' }
 const other = { id: '10000000-0000-4000-8000-000000000002' }
@@ -363,11 +363,25 @@ describe('workspace selection in Settings', () => {
   })
 })
 
+describe('the property the top bar names', () => {
+  const hotel = { name: 'Hotel Elmwood' }
+
+  it('is none on the import, whose properties are not here yet', () => {
+    expect(barPropertyName('/properties/import-google', hotel)).toBeNull()
+    expect(barPropertyName('/properties/import-google/review', undefined)).toBeNull()
+  })
+
+  it('is the one in view on any other page, and undefined over all of them', () => {
+    expect(barPropertyName('/inbox', hotel)).toBe('Hotel Elmwood')
+    expect(barPropertyName('/properties', undefined)).toBeUndefined()
+  })
+})
+
 describe('destinations shared by the sidebar and page finder', () => {
   const gates = { has: () => false, refusal: () => null }
   it('opens the settings list from a phone menu, and a settings page otherwise', () => {
     const settings = (phone?: boolean) =>
-      managerGroups(first.id, 2, '', () => true, gates, phone)
+      managerGroups(first.id, properties, '', () => true, gates, phone)
         .flatMap((g) => g.items)
         .find((r) => r.key === 'settings')?.link
     expect(settings(true)).toEqual({ to: '/settings' })
@@ -379,7 +393,7 @@ describe('destinations shared by the sidebar and page finder', () => {
 
   it('preserves Inbox search only when reselecting the displayed Inbox', () => {
     const inboxLink = (section: string) =>
-      managerGroups(first.id, 2, section, () => true, gates)
+      managerGroups(first.id, properties, section, () => true, gates)
         .flatMap((g) => g.items)
         .find((r) => r.key === 'reviews')?.link
     expect(inboxLink('inbox')).toEqual({ to: '/inbox', search: true })
@@ -394,7 +408,7 @@ describe('destinations shared by the sidebar and page finder', () => {
   it('keeps the manager directory available without staff accounts and excludes gated destinations', () => {
     const rows = managerGroups(
       first.id,
-      2,
+      properties,
       'dashboard',
       (p) => p === 'member.list',
       gates,
@@ -407,7 +421,7 @@ describe('destinations shared by the sidebar and page finder', () => {
   })
   it('requires both staff access and the feature for a staff-only directory', () => {
     const team = (enabled: boolean) =>
-      managerGroups(first.id, 2, 'people', (p) => p === 'staff.read', {
+      managerGroups(first.id, properties, 'people', (p) => p === 'staff.read', {
         ...gates,
         has: () => enabled,
       })
@@ -420,15 +434,123 @@ describe('destinations shared by the sidebar and page finder', () => {
     const team = (count: number, admin: boolean) =>
       managerGroups(
         undefined,
-        count,
+        properties.slice(0, count),
         '',
         (p) => p === 'member.list' || (admin && p === 'organization.update'),
         gates,
       )
         .flatMap((g) => g.items)
-        .find((r) => r.key === 'people')?.link
-    expect(team(1, true)).toBeNull()
-    expect(team(2, false)).toBeNull()
-    expect(team(2, true)).toEqual({ to: '/settings/members' })
+        .find((r) => r.key === 'people')
+    const path = '/properties/$propertyId/people'
+    expect(team(1, true)?.link).toEqual({ to: path, params: { propertyId: first.id } })
+    expect(team(2, false)).toMatchObject({ link: null, propertyPath: path })
+    expect(team(2, true)?.link).toEqual({ to: '/settings/members' })
+    expect(team(2, true)?.propertyPath).toBeUndefined()
+  })
+
+  const allowed = { has: () => true, refusal: () => null }
+  const PROPERTY_PATHS = [
+    ['dashboard', '/properties/$propertyId'],
+    ['guests', '/properties/$propertyId/guests'],
+    ['ratings', '/properties/$propertyId/ratings'],
+    ['google', '/properties/$propertyId/google'],
+    ['goals', '/properties/$propertyId/goals'],
+    ['people', '/properties/$propertyId/people'],
+  ] as const
+  function rowsWithoutProperty(
+    count: number,
+    can: Parameters<typeof managerGroups>[3] = (p) => p !== 'organization.update',
+    capabilities: Parameters<typeof managerGroups>[4] = allowed,
+  ) {
+    const rows = managerGroups(
+      undefined,
+      properties.slice(0, count),
+      '',
+      can,
+      capabilities,
+    ).flatMap((g) => g.items)
+    return (key: string) => rows.find((r) => r.key === key)
+  }
+
+  it.each(PROPERTY_PATHS)('opens %s of the only property directly', (key, path) => {
+    const row = rowsWithoutProperty(1)(key)
+    expect(row?.link).toEqual({ to: path, params: { propertyId: first.id } })
+    expect(row?.propertyPath).toBeUndefined()
+  })
+
+  it.each(PROPERTY_PATHS)('asks which of several properties %s is for', (key, path) => {
+    expect(rowsWithoutProperty(2)(key)).toMatchObject({ link: null, propertyPath: path })
+  })
+
+  it.each(PROPERTY_PATHS)(
+    'leaves %s disabled without a property, and asks for an import only of a person who may',
+    (key) => {
+      const row = rowsWithoutProperty(0)(key)
+      expect(row?.link).toBeNull()
+      expect(row?.propertyPath).toBeUndefined()
+      expect(row?.reason).toBe('Import a property first')
+      const mayNot = rowsWithoutProperty(0, (p) => p !== 'property.import_gbp_v2')(key)
+      expect(mayNot?.link).toBeNull()
+      expect(mayNot?.reason).toBeUndefined()
+    },
+  )
+
+  it.each([0, 1, 2])(
+    'leaves Inbox, Portals and Settings open on all of %i properties',
+    (count) => {
+      const row = rowsWithoutProperty(count)
+      expect(row('reviews')?.link).toEqual({ to: '/inbox' })
+      expect(row('portals')?.link).toEqual({ to: '/portals' })
+      expect(row('settings')?.link).toEqual({ to: '/settings/profile' })
+    },
+  )
+
+  it.each([1, 2])(
+    'keeps a refused destination disabled with its reason, with %i properties',
+    (count) => {
+      const goals = rowsWithoutProperty(count, undefined, gates)('goals')
+      expect(goals?.link).toBeNull()
+      expect(goals?.propertyPath).toBeUndefined()
+      expect(goals?.reason).toBe('Not available in this beta')
+    },
+  )
+
+  it.each([0, 1, 2])(
+    'keeps Team disabled, and says who can open it, with %i properties',
+    (count) => {
+      const team = rowsWithoutProperty(count, () => false)('people')
+      expect(team?.link).toBeNull()
+      expect(team?.propertyPath).toBeUndefined()
+      expect(team?.reason).toBe('An Account Admin can open this page')
+    },
+  )
+
+  it.each(PROPERTY_PATHS)(
+    'marks %s as the page on screen only while its property is in view',
+    (section) => {
+      const rows = (propertyId?: string) =>
+        managerGroups(propertyId, [first], section, () => true, allowed)
+      expect(currentRow(rows(first.id), section, first.id)).toBe(section)
+      // The only property's page is another page than the one on screen.
+      expect(currentRow(rows(), section, null)).toBeNull()
+    },
+  )
+
+  it('marks a page that needs no property, and none for a page without a row', () => {
+    const current = (section: string) =>
+      currentRow(
+        managerGroups(undefined, [first], section, () => true, allowed),
+        section,
+        null,
+      )
+    expect(current('inbox')).toBe('reviews')
+    expect(current('portals')).toBe('portals')
+    expect(current('settings')).toBe('settings')
+    expect(current('')).toBeNull()
+  })
+
+  it('marks Team over all properties, which its row opens', () => {
+    const groups = managerGroups(undefined, properties, 'people', () => true, allowed)
+    expect(currentRow(groups, 'people', null)).toBe('people')
   })
 })

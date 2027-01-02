@@ -32,6 +32,7 @@ import { NotificationListBody } from './notification-list-body'
 import { byUrgency, type NotificationGroup } from './notification-filters'
 import { useNotifications } from './notification-queries'
 import type { NotificationFormat } from './notification-utils'
+import { ReplyBacklogLine } from './reply-backlog-line'
 import type { NotificationRowActions, NotificationServerFns } from './types'
 import type { NotificationView } from '#/contexts/feed/public-api'
 import { IconButton } from '#/components/ui/icon-button'
@@ -114,6 +115,17 @@ export function NotificationPopoverContent(props: Props) {
     () => section('updates', 'Updates', updates.notifications),
     [updates.notifications],
   )
+  // With nothing to show in either list, one failure is said once, in the first
+  // list: that is where focus already is, and its retry brings both back.
+  const bothFailed =
+    props.needsYou.error !== null &&
+    updates.error !== null &&
+    needsYouGroups.length === 0 &&
+    updateGroups.length === 0
+  const retryBoth = () => {
+    props.needsYou.onRetry()
+    updates.refetch()
+  }
   // Offered only while something is unread, and gone once it is marked; focus
   // then moves to the list it changed, not to <body> outside the non-modal
   // popover.
@@ -171,32 +183,42 @@ export function NotificationPopoverContent(props: Props) {
           error={props.needsYou.error}
           loadMoreError={props.needsYou.loadMoreError}
           hasMore={props.needsYou.hasMore}
-          onRetry={props.needsYou.onRetry}
+          onRetry={bothFailed ? retryBoth : props.needsYou.onRetry}
           onLoadMore={props.needsYou.onLoadMore}
           actions={props.actions}
           format={props.format}
-          emptyTitle="Nothing needs you right now"
+          emptyTitle="No new notices need you"
+          emptyAction={
+            <ReplyBacklogLine
+              getInboxPropertyCounts={props.notificationFns.getInboxPropertyCounts}
+              onFollow={props.onViewAll}
+            />
+          }
           compactEmpty
           stack
           listLabel="Needs you"
           listRef={listRef}
         />
-        <Separator className="my-1" />
-        <NotificationListBody
-          groups={updateGroups}
-          isLoading={updates.isLoading}
-          isLoadingMore={false}
-          error={updates.error}
-          hasMore={false}
-          onRetry={updates.refetch}
-          onLoadMore={updates.loadMore}
-          actions={props.actions}
-          format={props.format}
-          emptyTitle="No updates yet"
-          compactEmpty
-          stack
-          listLabel="Updates"
-        />
+        {!bothFailed && (
+          <>
+            <Separator className="my-1" />
+            <NotificationListBody
+              groups={updateGroups}
+              isLoading={updates.isLoading}
+              isLoadingMore={false}
+              error={updates.error}
+              hasMore={false}
+              onRetry={updates.refetch}
+              onLoadMore={updates.loadMore}
+              actions={props.actions}
+              format={props.format}
+              emptyTitle="No updates yet"
+              compactEmpty
+              stack
+              listLabel="Updates"
+            />
+          </>
+        )}
       </div>
       <Separator />
       <div className="shrink-0 px-2 py-2">

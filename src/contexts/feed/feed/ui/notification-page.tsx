@@ -30,14 +30,16 @@ import {
   offersPropertyFilter,
 } from './notification-property-filter'
 import { byUrgency, groupByDay, type NotificationFilter } from './notification-filters'
+import { ReplyBacklogLine } from './reply-backlog-line'
 import type { NotificationRowActions, NotificationServerFns } from './types'
 
 const PAGE_SIZE = 50
 
 const EMPTY_TITLES: Partial<Record<NotificationFilter, string>> = {
-  needs_you: 'Nothing needs you right now',
+  // Unread updates can be a tab away, so this list speaks for itself only.
+  needs_you: 'No new notices need you',
   updates: 'No updates yet',
-  all: "You're all caught up",
+  all: 'No new notices',
 }
 
 type Props = Readonly<{
@@ -51,6 +53,61 @@ type Props = Readonly<{
   propertyId: string | null
   onPropertyChange: (propertyId: string | null) => void
 }>
+
+/** Every notification, or the filtered Property's, asked about first. */
+function DismissAll({
+  property,
+  hidden,
+  disabled,
+  onConfirm,
+  onConfirmedClose,
+}: Readonly<{
+  property: Readonly<{ name: string }> | null
+  hidden: boolean
+  disabled: boolean
+  onConfirm: () => void
+  /** Where focus goes once it is confirmed: the emptied list, which it changed. */
+  onConfirmedClose: () => void
+}>) {
+  const confirmed = useRef(false)
+  return (
+    <ConfirmationDialog
+      trigger={
+        // Hidden, not unmounted: confirming empties the list at once, and the
+        // dialog must still be there to hand focus to it.
+        <Button variant="ghost" size="sm" hidden={hidden} disabled={disabled}>
+          <Trash2 aria-hidden="true" />
+          Dismiss all
+        </Button>
+      }
+      onCloseAutoFocus={(event) => {
+        if (!confirmed.current) return
+        confirmed.current = false
+        // Never back to the button, which is gone, and never to <body>.
+        event.preventDefault()
+        onConfirmedClose()
+      }}
+      title={
+        property
+          ? `Dismiss all notifications about ${property.name}?`
+          : 'Dismiss all notifications?'
+      }
+      description={`${
+        property
+          ? `This hides every notification about ${property.name} currently addressed to you. Other properties' notifications stay.`
+          : 'This hides every notification currently addressed to you.'
+      } It does not change the underlying reviews, feedback, or other work.`}
+      cancelLabel="Keep notifications"
+      confirmLabel="Dismiss all"
+      // Optimistic: the list empties at once and a failure is the mutation's
+      // toast, so the dialog closes as it is pressed.
+      onConfirm={() => {
+        confirmed.current = true
+        onConfirm()
+      }}
+    />
+  )
+}
 
 export function NotificationPage({
   notificationFns,
@@ -69,7 +126,6 @@ export function NotificationPage({
   const tenantScope = useTenantScope()
   const { announcement, announce } = useNotificationAnnouncer()
   const listRef = useRef<HTMLDivElement>(null)
-  const dismissAllConfirmed = useRef(false)
   const list = useNotifications(
     tenantScope,
     notificationFns.getFeedHead,
@@ -118,6 +174,12 @@ export function NotificationPage({
     listRef.current?.focus()
   }
 
+  // "Dismiss all" acts on every notification (or the filtered Property's), not
+  // on a tab's, so only All, which lists what it takes, offers it. A failed read
+  // says nothing about what is there, so it keeps the button.
+  const nothingToDismiss =
+    !list.isLoading && list.error === null && list.notifications.length === 0
+
   // Following a row's CTA marks it read, exactly as it does in the popover —
   // there is just no surface to close here.
   const actions: NotificationRowActions = {
@@ -135,22 +197,21 @@ export function NotificationPage({
           <Button asChild variant="ghost">
             <Link to="/settings/notifications" search={{ propertyId: scope }}>
               <Settings2 aria-hidden="true" />
-              My notifications
+              My notification settings
             </Link>
           </Button>
         }
       />
       <NotificationAnnouncer announcement={announcement} />
-      <div className="flex flex-wrap items-center gap-3">
-        <NotificationPropertyFilter
-          properties={properties}
-          propertyId={scope ?? null}
-          onChange={onPropertyChange}
-        />
-        <p className="text-sm text-muted-foreground">
-          Reading a notification leaves the task open.
-        </p>
-      </div>
+      {offersPropertyFilter(properties) && (
+        <div className="flex">
+          <NotificationPropertyFilter
+            properties={properties}
+            propertyId={scope ?? null}
+            onChange={onPropertyChange}
+          />
+        </div>
+      )}
       <NotificationFilterTabs
         value={filter}
         actions={
@@ -161,47 +222,15 @@ export function NotificationPage({
                 Mark all read
               </Button>
             )}
-            <ConfirmationDialog
-              trigger={
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  // It dismisses every notification (or the filtered
-                  // Property's), not this tab's, so an empty tab (Needs you,
-                  // most mornings) does not disable it.
-                  disabled={mutations.isDismissingAll}
-                >
-                  <Trash2 aria-hidden="true" />
-                  Dismiss all
-                </Button>
-              }
-              onCloseAutoFocus={(event) => {
-                if (!dismissAllConfirmed.current) return
-                dismissAllConfirmed.current = false
-                // Focus goes to the emptied list — what the action changed —
-                // rather than back to the button, and never to <body>.
-                event.preventDefault()
-                listRef.current?.focus()
-              }}
-              title={
-                property
-                  ? `Dismiss all notifications about ${property.name}?`
-                  : 'Dismiss all notifications?'
-              }
-              description={`${
-                property
-                  ? `This hides every notification about ${property.name} currently addressed to you. Other properties' notifications stay.`
-                  : 'This hides every notification currently addressed to you.'
-              } It does not change the underlying reviews, feedback, or other work.`}
-              cancelLabel="Keep notifications"
-              confirmLabel="Dismiss all"
-              // Optimistic: the list empties at once and a failure is the
-              // mutation's toast, so the dialog closes as it is pressed.
-              onConfirm={() => {
-                dismissAllConfirmed.current = true
-                mutations.dismissAll(scope)
-              }}
-            />
+            {filter === 'all' && (
+              <DismissAll
+                property={property}
+                hidden={nothingToDismiss}
+                disabled={mutations.isDismissingAll}
+                onConfirm={() => mutations.dismissAll(scope)}
+                onConfirmedClose={() => listRef.current?.focus()}
+              />
+            )}
           </>
         }
       >
@@ -219,7 +248,15 @@ export function NotificationPage({
           headingLevel={2}
           stack
           listRef={listRef}
-          emptyTitle={EMPTY_TITLES[filter] ?? 'Nothing here right now'}
+          emptyTitle={EMPTY_TITLES[filter]}
+          emptyAction={
+            filter === 'needs_you' && (
+              <ReplyBacklogLine
+                getInboxPropertyCounts={notificationFns.getInboxPropertyCounts}
+                propertyId={scope}
+              />
+            )
+          }
         />
       </NotificationFilterTabs>
       <p className="text-sm text-muted-foreground">

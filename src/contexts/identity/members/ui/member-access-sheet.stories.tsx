@@ -7,6 +7,7 @@ import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { AuthedRouterDecorator } from '../../../../../.storybook/AuthedRouterDecorator'
 import { mockAction } from '../../../../../.storybook/mocks/mock-action'
 import { expectHeldOpen } from '../../../../../.storybook/play-helpers'
+import { textBox } from '../../../../../.storybook/text-box'
 import { useActionMutation } from '#/components/hooks/use-action-mutation'
 import { Button } from '#/components/ui/button'
 import { ServerFunctionError } from '#/shared/auth/server-function-error'
@@ -97,9 +98,16 @@ export const Default: Story = {
     expect(body.getByText('Properties · 2 of 6')).toBeInTheDocument()
     expect(body.getByRole('checkbox', { name: 'Meridian Sofia' })).toBeChecked()
     expect(body.getByRole('checkbox', { name: 'Harbour Cafe Burgas' })).not.toBeChecked()
+    expect(body.getByText('Review alerts')).toBeVisible()
     expect(
       body.getByRole('switch', { name: 'Review alerts for Meridian Sofia' }),
     ).toBeChecked()
+    // A property she cannot work has its switch too, off until the property is ticked.
+    const waiting = body.getByRole('switch', {
+      name: 'Review alerts for Harbour Cafe Burgas',
+    })
+    expect(waiting).toBeDisabled()
+    expect(waiting).not.toBeChecked()
     expect(body.getByText('No changes yet.')).toBeInTheDocument()
     expect(body.getByRole('button', { name: 'Save access' })).toBeDisabled()
   },
@@ -108,6 +116,99 @@ export const Default: Story = {
 export const DefaultLight: Story = {
   ...Default,
   parameters: { theme: 'light' },
+}
+
+const PHONE_ROW_PX = 48
+
+/**
+ * On a phone the sheet opens from the bottom over the whole width, a row keeps its
+ * height when its property is ticked or cleared, and the last section scrolls clear
+ * of the footer.
+ */
+export const PhoneRowsKeepTheirHeight: Story = {
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  play: async () => {
+    const dialog = await sheet()
+    const body = within(dialog)
+    await waitFor(() =>
+      expect(Math.round(dialog.getBoundingClientRect().bottom)).toBe(window.innerHeight),
+    )
+    expect(window.innerWidth).toBe(390)
+    expect(dialog.getBoundingClientRect().left).toBe(0)
+    expect(dialog.getBoundingClientRect().width).toBe(390)
+    expect(dialog.getBoundingClientRect().top).toBeGreaterThan(0)
+
+    const rowHeights = () =>
+      body
+        .getAllByRole('listitem')
+        .map((row) => Math.round(row.getBoundingClientRect().height))
+    const steady = PROPERTIES.map(() => PHONE_ROW_PX)
+    expect(rowHeights()).toEqual(steady)
+    await userEvent.click(body.getByRole('checkbox', { name: 'Harbour Cafe Burgas' }))
+    expect(
+      body.getByRole('switch', { name: 'Review alerts for Harbour Cafe Burgas' }),
+    ).toBeEnabled()
+    expect(rowHeights()).toEqual(steady)
+
+    await userEvent.click(body.getByRole('checkbox', { name: 'Meridian Sofia' }))
+    const cleared = body.getByRole('switch', { name: 'Review alerts for Meridian Sofia' })
+    expect(cleared).toBeDisabled()
+    expect(cleared).not.toBeChecked()
+    expect(rowHeights()).toEqual(steady)
+
+    // The section is the last one, so this scrolls the body to its end.
+    const heading = body.getByRole('heading', { name: 'Remove Maria' })
+    heading.scrollIntoView({ block: 'start' })
+    const footer = body
+      .getByRole('button', { name: 'Save access' })
+      .closest('[data-slot=sheet-footer]')
+    expect(heading).toBeVisible()
+    expect(
+      body.getByRole('button', { name: 'Remove' }).getBoundingClientRect().bottom,
+    ).toBeLessThan(footer!.getBoundingClientRect().top)
+  },
+}
+
+/**
+ * The search field is the sheet's first control, and a phone answers the focus of a field
+ * with its keyboard, over the sheet. So the title has the first focus, and one Tab leads
+ * to the search.
+ */
+export const PhoneOpensWithoutTheKeyboard: Story = {
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  play: async () => {
+    const body = within(await sheet())
+    const title = body.getByRole('heading', { name: /^Edit access for/ })
+    await waitFor(() => expect(title).toHaveFocus())
+
+    await userEvent.tab()
+    const search = body.getByRole('searchbox', { name: 'Search properties' })
+    expect(search).toHaveFocus()
+    await userEvent.keyboard('rila')
+    expect(search).toHaveValue('rila')
+    expect(body.getByRole('checkbox', { name: 'Rila Lodge' })).toBeVisible()
+    expect(body.queryByRole('checkbox', { name: 'Varna Beach' })).toBeNull()
+  },
+}
+
+/** On the narrowest phone a long name and a long address stay clear of the close button. */
+export const LongNameOnANarrowPhone: Story = {
+  args: {
+    member: {
+      ...MARIA,
+      name: 'Alexandria Montgomery',
+      email: 'alexandria.long.address.for.the.property@example.com',
+    },
+  },
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  play: async () => {
+    const body = within(await sheet())
+    const close = body.getByRole('button', { name: 'Close' }).getBoundingClientRect()
+    const title = body.getByRole('heading', { name: /^Edit access for/ })
+    const email = body.getByText('alexandria.long.address.for.the.property@example.com')
+    expect(textBox(title).right).toBeLessThanOrEqual(close.left)
+    expect(textBox(email).right).toBeLessThanOrEqual(close.left)
+  },
 }
 
 const saveSpy = fn()

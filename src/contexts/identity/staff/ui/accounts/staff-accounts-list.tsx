@@ -53,6 +53,9 @@ export function StaffAccountsList({
   const groups = useStaffGroups()
   const results = useStaffResults(accounts?.propertyId ?? '')
   if (!accounts) return null
+  const byJoining = filtersByJoining(accounts.members)
+  // The choice ends with its control, or it would hide people when the control returns.
+  if (!byJoining && joined !== 'all') setJoined('all')
   const shown = filterStaff(accounts.members, joined, group)
   const groupOptions = groups.data?.groups ?? []
   const selectable =
@@ -76,6 +79,7 @@ export function StaffAccountsList({
       </div>
       <StaffListToolbar
         members={accounts.members}
+        byJoining={byJoining}
         joined={joined}
         group={group}
         onJoined={setJoined}
@@ -114,7 +118,14 @@ export function StaffAccountsList({
   )
 }
 
-// Include each personal portal once. Property totals also contain place portals.
+/** A list this long is worth filtering even when everyone has joined. */
+const JOINING_FILTER_FROM = 8
+
+const filtersByJoining = (members: readonly StaffMember[]) =>
+  members.length >= JOINING_FILTER_FROM || members.some(notJoined)
+
+// One person's total is their own row. Include each personal portal once: Property
+// totals also contain place portals.
 function StaffTotals({
   members,
   results,
@@ -122,7 +133,7 @@ function StaffTotals({
   members: readonly StaffMember[]
   results: ReturnType<typeof useStaffResults>['data']
 }>) {
-  if (!results || !members.length) return null
+  if (!results || members.length < 2) return null
   const personal = new Set(
     members.flatMap((member) => (member.portalId ? [member.portalId] : [])),
   )
@@ -177,13 +188,15 @@ function StaffFilterEmpty({
 
 function StaffListToolbar({
   members,
+  byJoining,
   joined,
   group,
   onJoined,
   onGroup,
   groups,
 }: Readonly<{
-  members: import('./staff-account-view').StaffMember[] | readonly StaffMember[]
+  members: readonly StaffMember[]
+  byJoining: boolean
   joined: string
   group: string
   onJoined: (value: string) => void
@@ -191,9 +204,11 @@ function StaffListToolbar({
   groups: readonly Readonly<{ id: string; name: string }>[]
 }>) {
   const pending = members.filter(notJoined).length
+  const byGroup = new Set(members.map((member) => member.group?.id ?? 'none')).size > 1
+  if (!byJoining && !byGroup) return null
   return (
     <div className="flex flex-wrap items-end gap-3">
-      {members.length > 0 ? (
+      {byJoining ? (
         <ControlSize value="touch">
           <SegmentedControl
             aria-label="Show staff"
@@ -207,7 +222,7 @@ function StaffListToolbar({
           />
         </ControlSize>
       ) : null}
-      {new Set(members.map((member) => member.group?.id ?? 'none')).size > 1 ? (
+      {byGroup ? (
         <FormSelectField
           id="staff-group-filter"
           label="Group"

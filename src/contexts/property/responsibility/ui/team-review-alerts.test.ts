@@ -13,7 +13,11 @@ import type { Action } from '#/components/hooks/use-action'
 import { unhandledRejectionsDuring } from '#/shared/testing/unhandled-rejections'
 import { TeamReviewAlerts } from './team-review-alerts'
 
-type Recorded = Readonly<{ children?: ReactNode; onClick?: () => unknown }>
+type Recorded = Readonly<{
+  children?: ReactNode
+  onClick?: () => unknown
+  'aria-label'?: string
+}>
 type UpdateInput = {
   data: { propertyId: string; managerUserIds: string[]; expectedRevision: number }
 }
@@ -43,6 +47,41 @@ vi.mock('#/components/ui/dialog', () => {
 
 beforeEach(() => {
   recorded.length = 0
+})
+
+describe('TeamReviewAlerts with every recipient named on the manager cards', () => {
+  const alerts = (disabled: boolean) =>
+    renderToStaticMarkup(
+      createElement(TeamReviewAlerts, {
+        propertyId: 'property-1',
+        state: {
+          assignments: [{ userId: 'user-1' }],
+          eligibleManagers: [{ userId: 'user-1' }, { userId: 'user-2' }],
+          revision: 3,
+          responsibilityNeeded: false,
+        },
+        members: [{ userId: 'user-1', name: 'Ada', email: 'ada@example.com' }],
+        disabled,
+        update: Object.assign(async () => {}, {
+          isPending: false,
+          error: null,
+          isSuccess: false,
+          data: null,
+        }),
+      }),
+    )
+
+  it('offers the change without repeating who gets the alerts', () => {
+    expect(alerts(false)).not.toContain('Review alerts go to')
+    const change = recorded.find(
+      (props) => props['aria-label'] === 'Change review alerts',
+    )
+    expect(change?.children).toBe('Change review alerts')
+  })
+
+  it('draws nothing for a viewer who cannot change them', () => {
+    expect(alerts(true)).toBe('')
+  })
 })
 
 describe('TeamReviewAlerts save', () => {

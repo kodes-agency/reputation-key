@@ -2,17 +2,16 @@
  * InvitationTable — the Organization's open invitations: who was invited as
  * what, for which properties, when it was sent and when it lapses. Resend
  * renews the same invitation's expiry and emails it again; an expired one is
- * renewed the same way, so there is one row per person.
+ * renewed the same way, so there is one row per person. Expired ones come first:
+ * they are the ones waiting for a new link.
  *
- * Seven columns are wide by nature, so the table scrolls sideways in a narrow
- * column rather than stacking (`DataTable layout="scroll"`).
+ * The settings column is narrower than the table's width, so the rows are stacked
+ * there on a computer as on a phone.
  */
 
-import { Shield } from 'lucide-react'
 import { SectionTitle } from '#/components/ui/section-title'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { RoleBadge } from '#/contexts/identity/members/ui/role-badge'
-import { StatusBadge } from '#/components/ui/status-badge'
 import { TONE_ICON } from '#/components/ui/tone'
 import {
   DataTable,
@@ -23,9 +22,8 @@ import {
   DataTableRow,
 } from '#/components/ui/data-table'
 import type { Action } from '#/components/hooks/use-action'
-import { formatDayMonthYear } from '#/shared/format/format'
+import { formatDate } from '#/shared/format/format'
 import type { OrganizationInvitation } from '#/contexts/identity/members/invitation.contracts'
-import { INVITATION_STATUS } from './invitation-status'
 import { InvitationRowActions } from './invitation-row-actions'
 import { PropertyNames } from './property-names'
 
@@ -57,18 +55,23 @@ function InvitedProperties({ invitation }: Readonly<{ invitation: InvitationRow 
   return <PropertyNames properties={invitation.properties} />
 }
 
-function ExpiryCell({ invitation }: Readonly<{ invitation: InvitationRow }>) {
-  if (invitation.status === 'expired') {
-    return (
-      <div className="flex flex-col items-start gap-1">
-        <StatusBadge status={invitation.status} map={INVITATION_STATUS} />
-        <span className="text-xs text-muted-foreground">
-          {formatDayMonthYear(invitation.expiresAt)}
-        </span>
-      </div>
-    )
-  }
-  return <span>{formatDayMonthYear(invitation.expiresAt)}</span>
+function Expiry({ invitation }: Readonly<{ invitation: InvitationRow }>) {
+  const day = formatDate(invitation.expiresAt)
+  return invitation.status === 'expired' ? (
+    <span className="text-warn">Expired · {day}</span>
+  ) : (
+    <span>Expires {day}</span>
+  )
+}
+
+/** Expired ones first; each part keeps the order it came in. */
+function expiredFirst(
+  invitations: ReadonlyArray<InvitationRow>,
+): ReadonlyArray<InvitationRow> {
+  return [
+    ...invitations.filter((invitation) => invitation.status === 'expired'),
+    ...invitations.filter((invitation) => invitation.status !== 'expired'),
+  ]
 }
 
 export function InvitationTable({
@@ -84,41 +87,38 @@ export function InvitationTable({
 
   return (
     <div className="flex flex-col gap-4">
-      <SectionTitle className="flex items-center gap-2">
-        <Shield aria-hidden="true" />
-        Invitations
-      </SectionTitle>
-      <DataTable label="Invitations" layout="scroll">
+      <SectionTitle>Invitations</SectionTitle>
+      <DataTable label="Invitations" from="4xl">
         <DataTableHeader>
           <DataTableHead>Email</DataTableHead>
           <DataTableHead>Role</DataTableHead>
           <DataTableHead>Properties</DataTableHead>
-          <DataTableHead>Invited by</DataTableHead>
-          <DataTableHead>Sent</DataTableHead>
           <DataTableHead>Expires</DataTableHead>
+          <DataTableHead>Sent</DataTableHead>
           {canManage ? <DataTableHead actions /> : null}
         </DataTableHeader>
         <DataTableBody>
-          {invitations.map((inv) => (
+          {expiredFirst(invitations).map((inv) => (
             <DataTableRow key={inv.id}>
-              <DataTableCell className="font-medium">{inv.email}</DataTableCell>
-              <DataTableCell>
+              <DataTableCell className="col-start-1 row-start-1 min-w-0 font-semibold wrap-break-word whitespace-normal">
+                {inv.email}
+              </DataTableCell>
+              <DataTableCell className="col-start-1 row-start-2">
                 <RoleBadge role={inv.role} rawRole={inv.rawRole} />
               </DataTableCell>
-              <DataTableCell>
+              <DataTableCell className="col-span-2 min-w-0 whitespace-normal">
                 <InvitedProperties invitation={inv} />
               </DataTableCell>
-              <DataTableCell
-                className={inv.inviterName ? undefined : 'text-muted-foreground'}
-              >
-                {inv.inviterName ?? 'Unknown'}
+              <DataTableCell className="col-span-2">
+                <Expiry invitation={inv} />
               </DataTableCell>
-              <DataTableCell>{formatDayMonthYear(inv.createdAt)}</DataTableCell>
-              <DataTableCell>
-                <ExpiryCell invitation={inv} />
+              <DataTableCell className="col-span-2 min-w-0 text-muted-foreground wrap-break-word whitespace-normal">
+                {/* The name is an element of its own, so it can be found by its exact text. */}
+                Sent {formatDate(inv.createdAt)} by{' '}
+                <span>{inv.inviterName ?? 'Unknown'}</span>
               </DataTableCell>
               {canManage ? (
-                <DataTableCell actions>
+                <DataTableCell actions className="col-start-2 row-start-1">
                   <InvitationRowActions
                     invitationId={inv.id}
                     email={inv.email}

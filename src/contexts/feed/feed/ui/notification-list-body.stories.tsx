@@ -166,7 +166,7 @@ export const Loading: Story = {
 export const Empty: Story = {
   args: { groups: [] },
   play: async ({ canvasElement }) => {
-    expect(within(canvasElement).getByText(/you're all caught up/i)).toBeInTheDocument()
+    expect(within(canvasElement).getByText('No new notices')).toBeInTheDocument()
   },
 }
 
@@ -300,6 +300,16 @@ export const StackKeepsADifferentCategoryApart: Story = {
     expect(within(lowRating!).getByRole('link')).toHaveAccessibleName(
       /^New guest feedback at Harbour View Suites, rated 2 of 5, /,
     )
+  },
+}
+
+/** Both kinds of row give their icon the same room, so the titles line up. */
+export const StackAndRowTitlesStartTogether: Story = {
+  args: StackKeepsADifferentCategoryApart.args,
+  play: async ({ canvasElement }) => {
+    const titleStart = (title: string) =>
+      within(canvasElement).getByText(title).getBoundingClientRect().left
+    expect(titleStart('2 new feedback items')).toBe(titleStart('New guest feedback'))
   },
 }
 

@@ -3,6 +3,7 @@ import { Field, FieldDescription, FieldLabel } from '#/components/ui/field'
 import { PropertyPicker } from '#/components/forms/property-picker'
 import { sortPropertiesByName } from '#/components/ui/property-search'
 import { RemovableChip } from '#/components/ui/removable-chip'
+import { roleLabel } from './role-utils'
 
 type PropertyOption = Readonly<{
   id: string
@@ -127,7 +128,7 @@ export function PropertyAssignmentSelector({
 
       {properties.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          No properties yet. Import one before adding a property manager.
+          No properties yet. Import one before adding a {roleLabel('PropertyManager')}.
         </p>
       )}
 

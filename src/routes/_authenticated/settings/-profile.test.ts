@@ -267,7 +267,7 @@ describe('saving the profile', () => {
   // loads both and keeps them for 30 seconds; neither is on screen on Profile.
   it.each([
     ['the member list', identityKeys.members()],
-    ['the "Invited by" of the invitations', identityKeys.organizationInvitations()],
+    ['who sent the invitations', identityKeys.organizationInvitations()],
   ])(
     'has the next page that shows %s read the saved name, not the one it loaded',
     async (_cache, queryKey) => {

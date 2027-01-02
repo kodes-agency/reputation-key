@@ -162,11 +162,13 @@ describe.sequential('getInboxPropertyCounts', () => {
       queue: 'reply',
       total: 3,
       byProperty: { [ELEGANCE]: 2, [RILA]: 1 },
+      replyStages: true,
     })
     await expect(useCase({ queue: 'approval' }, accountAdmin)).resolves.toEqual({
       queue: 'approval',
       total: 1,
       byProperty: { [ELEGANCE]: 1 },
+      replyStages: true,
     })
   })
 
@@ -184,6 +186,7 @@ describe.sequential('getInboxPropertyCounts', () => {
     ])
 
     expect(byProperty.total).toBe(queues.open)
+    expect(byProperty.replyStages).toBe(queues.replyStages)
   })
 
   it('reads the reply stages only for a reply-stage queue', async () => {
@@ -219,6 +222,7 @@ describe.sequential('getInboxPropertyCounts', () => {
       queue: 'open',
       total: 2,
       byProperty: { [RILA]: 1, [BLACK_SEA]: 1 },
+      replyStages: false,
     })
   })
 
@@ -234,6 +238,7 @@ describe.sequential('getInboxPropertyCounts', () => {
       queue: 'open',
       total: 0,
       byProperty: {},
+      replyStages: false,
     })
   })
 
@@ -272,6 +277,7 @@ describe.sequential('getInboxPropertyCounts', () => {
       queue: 'reply',
       total: 4,
       byProperty: { [ELEGANCE]: 3, [RILA]: 1 },
+      replyStages: false,
     }
     await expect(useCase({ queue: 'reply' }, member)).resolves.toEqual(expected)
     await expect(
@@ -303,10 +309,13 @@ describe.sequential('getInboxPropertyCounts', () => {
       byProperty: { [ELEGANCE]: 1, [RILA]: 1 },
     }
     expect(expected.total).toBe(2)
-    await expect(useCase({ queue: 'older' }, accountAdmin)).resolves.toEqual(expected)
+    await expect(useCase({ queue: 'older' }, accountAdmin)).resolves.toEqual({
+      ...expected,
+      replyStages: true,
+    })
     await expect(
       useCase({ queue: 'older', replyQueuesEnabled: false }, accountAdmin),
-    ).resolves.toEqual(expected)
+    ).resolves.toEqual({ ...expected, replyStages: false })
   })
 
   it('refuses the approval queue when the boundary says the stages are off', async () => {
@@ -342,11 +351,13 @@ describe.sequential('getInboxPropertyCounts', () => {
       queue: 'replied',
       total: 1,
       byProperty: { [RILA]: 1 },
+      replyStages: true,
     })
     await expect(useCase({ queue: 'handled' }, accountAdmin)).resolves.toEqual({
       queue: 'handled',
       total: 1,
       byProperty: { [BLACK_SEA]: 1 },
+      replyStages: true,
     })
   })
 

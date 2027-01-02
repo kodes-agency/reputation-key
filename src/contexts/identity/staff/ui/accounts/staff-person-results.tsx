@@ -9,7 +9,7 @@ import { highRatingFromFewGuests } from './staff-rating-hint'
 import {
   staffDaysSince,
   staffLastScanWords,
-  staffNoScansLately,
+  staffQuietWords,
 } from './staff-no-scans-lately'
 import { StaffRatingHint } from './staff-portal-meta'
 import { StaffPersonMetrics } from './staff-person-metrics'
@@ -66,10 +66,9 @@ export function StaffPersonResults({
         })),
     ).has(member.portalId)
   const quiet =
-    zone &&
-    row &&
-    row.kpis.scans.evidence.state === 'ready' &&
-    staffNoScansLately({ ...member, lastScanAt: row.lastScanAt, now, timeZone: zone })
+    zone && row?.kpis.scans.evidence.state === 'ready'
+      ? staffQuietWords({ ...member, lastScanAt: row.lastScanAt, now, timeZone: zone })
+      : null
   return (
     <section className="space-y-3" aria-label="Results">
       <div className="flex flex-wrap items-center justify-between gap-x-3">
@@ -98,7 +97,7 @@ export function StaffPersonResults({
         lastScan={staffLastScanWords(lastScanDays)}
       />
       {hint ? <StaffRatingHint /> : null}
-      {quiet ? <p className="text-sm text-muted-foreground">No scans lately</p> : null}
+      {quiet ? <p className="text-sm text-muted-foreground">{quiet}</p> : null}
     </section>
   )
 }

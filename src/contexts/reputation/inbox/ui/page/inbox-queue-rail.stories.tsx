@@ -258,6 +258,7 @@ const portfolioCounts: InboxPropertyCounts = {
   byProperty: Object.fromEntries(
     portfolio.map((property, index) => [property.id, index % 3 === 0 ? 0 : index]),
   ),
+  replyStages: true,
 }
 
 function ScopedRailStory({
@@ -420,6 +421,7 @@ export const MemberProperties: Story = {
         queue: 'open',
         total: 15,
         byProperty: { [hotels[0].id]: 9, [hotels[1].id]: 6 },
+        replyStages: false,
       })}
       includeAll={false}
       initialPropertyId={hotels[0].id}
@@ -448,6 +450,7 @@ export const EmptyPropertyCounts: Story = {
         queue: 'reply',
         total: 4,
         byProperty: { [hotels[0].id]: 4 },
+        replyStages: true,
       })}
     />
   ),

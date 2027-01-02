@@ -420,7 +420,7 @@ export const QuietMonth: Story = {
     expect(scorecardOf(canvasElement)).not.toHaveTextContent(/all time/u)
     // A rate needs something to reply to, so that tile keeps its sentence.
     const replies = canvas.getByRole('link', { name: 'Reply rate — open Ratings' })
-    expect(replies).toHaveTextContent('No reviews needed a reply in the last 28 days.')
+    expect(replies).toHaveTextContent('No new reviews in the last 28 days.')
     expect(replies).not.toHaveTextContent('%')
   },
 }

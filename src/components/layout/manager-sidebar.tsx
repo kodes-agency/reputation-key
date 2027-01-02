@@ -20,7 +20,15 @@ import { Button } from '#/components/ui/button'
 import { NavLink } from '#/components/ui/nav-link'
 import { useInboxScopeNavigation } from '#/contexts/reputation/inbox/ui/page/use-inbox-scope-navigation'
 import { useRenderedPathname } from './rendered-location'
-import { ManagerNavItems, managerGroups } from './manager-nav-items'
+import {
+  currentRow,
+  ManagerNavItems,
+  managerGroups,
+  rowOfSection,
+  type ManagerDestination,
+} from './manager-nav-items'
+import { PropertyDestination, useAnsweredFocus } from './nav-items-shared'
+import { isTeamForAll } from './phone-bar'
 import { ManagerPropertySwitcher } from './manager-property-switcher'
 import { isOrganisationView, organisationViewFor } from './organisation-scope'
 import type { getLastVisitCountFn } from '#/contexts/reputation/server/inbox'
@@ -76,19 +84,33 @@ function useManagerNavigation({ properties, removed }: NavigationProps) {
   const selected = useWorkspaceProperty(properties, removed)
   const propertyId = selected?.id ?? null
   const pathname = useRenderedPathname()
-  const activeSection =
-    pathname === '/settings/members' && !propertyId
-      ? 'people'
-      : sectionForPathname(pathname)
+  // As the top bar has it: Members is the Team page only of several properties.
+  const activeSection = isTeamForAll(
+    pathname,
+    properties.length,
+    can('organization.update'),
+  )
+    ? 'people'
+    : sectionForPathname(pathname)
   const groups = managerGroups(
     propertyId ?? undefined,
-    properties.length,
+    properties,
     activeSection,
     can,
     capabilities,
     isMobile,
   )
-  return { capabilities, can, selected, propertyId, pathname, activeSection, groups }
+  const current = currentRow(groups, activeSection, propertyId)
+  return {
+    capabilities,
+    can,
+    selected,
+    propertyId,
+    pathname,
+    activeSection,
+    groups,
+    current,
+  }
 }
 
 // Reuse the rail’s destinations and permission checks. The Portal workspace
@@ -99,11 +121,57 @@ export function ManagerPhoneNav(props: NavigationProps) {
   return isMobile ? <PhoneDestinations {...props} /> : null
 }
 
+/** The bar's own words, where the rail's are too long for a quarter of a phone. */
+const PHONE_LABEL: Readonly<Record<string, string>> = {
+  guests: 'Voice',
+  reviews: 'Inbox',
+}
+
+/** One place in the bar: a link, or a button that asks which property first. */
+function PhoneDestination({
+  item: { key, icon: Icon, label, link, propertyPath },
+  properties,
+  current,
+}: Readonly<{
+  item: ManagerDestination
+  properties: Props['properties']
+  current: boolean
+}>) {
+  const { linkRef, onAnswer } = useAnsweredFocus(link !== null, current)
+  const face = (
+    <>
+      <Icon aria-hidden="true" className="size-5" />
+      {PHONE_LABEL[key] ?? label}
+    </>
+  )
+  if (link)
+    return (
+      <Button asChild variant="ghost" size="navigation">
+        <NavLink {...link} ref={linkRef} current={current}>
+          {face}
+        </NavLink>
+      </Button>
+    )
+  if (!propertyPath) return null
+  return (
+    <PropertyDestination
+      properties={properties}
+      propertyPath={propertyPath}
+      onAnswer={onAnswer}
+    >
+      <Button variant="ghost" size="navigation">
+        {face}
+      </Button>
+    </PropertyDestination>
+  )
+}
+
 function PhoneDestinations(props: NavigationProps) {
-  const { groups, propertyId, activeSection, pathname } = useManagerNavigation(props)
+  const { groups, propertyId, activeSection, pathname, current } =
+    useManagerNavigation(props)
   const { toggleSidebar, openMobile } = useSidebar()
   if (
-    !propertyId ||
+    (!propertyId && props.properties.length === 0) ||
     UNDER_PORTALS_LIST.test(pathname) ||
     pathname === '/my-code' ||
     pathname === '/my' ||
@@ -111,24 +179,20 @@ function PhoneDestinations(props: NavigationProps) {
   )
     return null
   const primary = groups[0]?.items ?? []
-  const active = activeSection === 'inbox' ? 'reviews' : activeSection
-  const other = !primary.some((item) => item.key === active)
+  const other = !primary.some((item) => item.key === rowOfSection(activeSection))
   return (
     <nav
       aria-label="Quick navigation"
       className="sticky bottom-0 z-20 grid shrink-0 grid-cols-4 border-t bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
     >
-      {primary.map(
-        ({ key, link, icon: Icon, label }) =>
-          link && (
-            <Button key={key} asChild variant="ghost" size="navigation">
-              <NavLink {...link} current={key === active}>
-                <Icon aria-hidden="true" className="size-5" />
-                {key === 'guests' ? 'Voice' : key === 'reviews' ? 'Inbox' : label}
-              </NavLink>
-            </Button>
-          ),
-      )}
+      {primary.map((item) => (
+        <PhoneDestination
+          key={item.key}
+          item={item}
+          properties={props.properties}
+          current={item.key === current}
+        />
+      ))}
       <Button
         variant="ghost"
         size="navigation"
@@ -152,8 +216,16 @@ export function ManagerSidebar({
   hasPersonalPortal = false,
   getLastVisitCount,
 }: Props) {
-  const { capabilities, can, selected, propertyId, pathname, activeSection, groups } =
-    useManagerNavigation({ properties, removed })
+  const {
+    capabilities,
+    can,
+    selected,
+    propertyId,
+    pathname,
+    activeSection,
+    groups,
+    current,
+  } = useManagerNavigation({ properties, removed })
   const setup = can('property.read')
     ? {
         key: 'setup',
@@ -232,7 +304,8 @@ export function ManagerSidebar({
         <SidebarContent>
           <ManagerNavItems
             groups={groups}
-            activeSection={activeSection}
+            properties={properties}
+            current={current}
             getLastVisitCount={getLastVisitCount}
           />
         </SidebarContent>

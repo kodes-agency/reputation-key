@@ -214,7 +214,7 @@ save awaits it, so the saved value is the form's baseline when the save resolves
 image setting's saves do not, because the setting draws its own outcome, and after
 a removal hands the focus on when the save resolves: a page that had already handed
 back "no picture" by then has taken the Remove button away first. The same name is
-also in two Query caches, the member list and the invitations' "Invited by", so the
+also in two Query caches, the member list and the invitations ("Sent … by …"), so the
 name save lists `identityKeys.members()` and
 `identityKeys.organizationInvitations()` in its `invalidateKeys` too. The
 Organization name in the context needs no such read: the page that saves it draws

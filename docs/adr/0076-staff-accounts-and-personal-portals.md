@@ -196,3 +196,6 @@ R6 adds a manager-only No scans lately marker after 14 Property-local days for a
 person who joined at least 14 days ago and has no recent qualified scan. It has
 no automatic consequence. Privacy Notice 3.4 and Participation Agreement 2.5,
 effective 2026-11-03, disclose this; Access Disclosure 2.4 is unchanged.
+(Amended 2027-01-02: The marker reads "No scans for N days", or "No scans yet" with no
+recorded scan, in the Staff list, the Portals list and the person sheet. When it shows
+and who sees it do not change.)

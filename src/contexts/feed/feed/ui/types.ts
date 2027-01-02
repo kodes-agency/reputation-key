@@ -16,6 +16,7 @@ import type {
   undoNotificationCategoryMuteFn,
 } from '#/contexts/feed/server/notifications'
 import type { NotificationView } from '#/contexts/feed/public-api'
+import type { InboxPropertyCounts } from '#/contexts/reputation/public-api'
 
 export type NotificationServerFns = Readonly<{
   /** Atomic feed-head authority used by the bell and full feed. */
@@ -33,6 +34,10 @@ export type NotificationServerFns = Readonly<{
   undoMuteCategory: typeof undoNotificationCategoryMuteFn
   /** Supplies the persisted `locale` + `timezone` used to format timestamps. */
   getUserSettings: typeof getNotificationUserSettingsFn
+  /** The Inbox's Needs reply queue, counted by Property: an empty list names it. */
+  getInboxPropertyCounts: (
+    input: Readonly<{ data: Readonly<{ queue: 'reply' }> }>,
+  ) => Promise<InboxPropertyCounts>
 }>
 
 /**

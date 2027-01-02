@@ -62,7 +62,8 @@ type Props = Readonly<{
     | {
         mayReport: boolean
         propertyCount: number
-        propertyName: string | undefined
+        /** Without one the line reads "All properties"; `null` draws no line. */
+        propertyName: string | null | undefined
         title: string
         feedbackTrigger: React.RefObject<HTMLButtonElement | null>
         /** What the bar says below md, where it is the page's heading. */
@@ -97,7 +98,6 @@ export function AppTopBar({
   const { isMobile } = useSidebar()
   const phone = workspace?.phone
   const back = isMobile ? phone?.back : null
-  const scope = workspace?.propertyName ?? 'All properties'
   // Mounted as long as the shell is, so it keeps the document in step with the
   // stored theme (and the device in System mode); the menu's control mounts only while open.
   useThemeMode()
@@ -126,10 +126,10 @@ export function AppTopBar({
           text={workspace?.title ?? ''}
           phoneText={phone?.title}
         />
-        {workspace && (
+        {workspace && workspace.propertyName !== null && (
           <BarLine
             className="truncate text-xs text-muted-foreground lg:max-w-[40%] lg:border-r lg:pr-4 lg:text-sm"
-            text={scope}
+            text={workspace.propertyName ?? 'All properties'}
             phoneText={phone?.group}
           />
         )}

@@ -1,7 +1,8 @@
 // The Manage access checklist: every property in the Organization with a
 // checkbox for access and, where it maps to the property's Responsible
-// managers, a switch for the member's responsibility. Search and Select all
-// work on the properties currently listed.
+// managers, a switch for the member's responsibility, which waits until the
+// property is ticked. Search and Select all work on the properties currently
+// listed.
 
 import { useId, useState } from 'react'
 import { Checkbox } from '#/components/ui/checkbox'
@@ -69,6 +70,9 @@ export function MemberAccessPropertyList({
         <Label htmlFor={`${searchId}-all`} className="font-normal">
           {query.trim() ? 'Select all matching' : 'Select all'}
         </Label>
+        {showResponsibility ? (
+          <span className="ml-auto text-sm text-muted-foreground">Review alerts</span>
+        ) : null}
       </div>
 
       {visible.length === 0 ? (
@@ -81,7 +85,7 @@ export function MemberAccessPropertyList({
             const isSelected = selectedIds.includes(property.id)
             const checkboxId = `${searchId}-${property.id}`
             return (
-              <li key={property.id} className="flex items-center gap-3 py-2">
+              <li key={property.id} className="flex min-h-12 items-center gap-3">
                 <Checkbox
                   id={checkboxId}
                   checked={isSelected}
@@ -93,16 +97,16 @@ export function MemberAccessPropertyList({
                 <Label htmlFor={checkboxId} className="flex-1 font-normal">
                   {property.name}
                 </Label>
-                {showResponsibility && isSelected ? (
-                  // One field of the sheet's group, kept by its Save.
+                {showResponsibility ? (
+                  // One field of the sheet's group, kept by its Save. Always drawn, so
+                  // that ticking a property never moves the rows under it.
                   <SettingSwitchRow
                     id={`${checkboxId}-responsible`}
                     layout="cell"
                     commit="deferred"
                     label={`Review alerts for ${property.name}`}
-                    stateWords={['Review alerts on', 'Review alerts off']}
-                    checked={responsibleIds.includes(property.id)}
-                    disabled={disabled}
+                    checked={isSelected && responsibleIds.includes(property.id)}
+                    disabled={disabled || !isSelected}
                     onCheckedChange={() =>
                       onResponsibleChange(toggleId(responsibleIds, property.id))
                     }

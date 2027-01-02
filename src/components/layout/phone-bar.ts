@@ -6,6 +6,15 @@ import {
 import { NAV_LABEL } from './nav-labels'
 import { ACCOUNT_SETTINGS_PAGE, phoneBack, type PageIdentity } from './page-identity'
 
+/** The Members page's own condition for calling itself the team of all properties. */
+export function isTeamForAll(
+  pathname: string,
+  propertyCount: number,
+  canUpdateOrganization: boolean,
+): boolean {
+  return pathname === '/settings/members' && propertyCount > 1 && canUpdateOrganization
+}
+
 /**
  * What the bar says about the page on screen. Nothing here depends on the screen
  * width or on loaded page data, so the server draws the same words as the browser;
@@ -24,9 +33,7 @@ export function phoneBar({
   propertyCount: number
   canUpdateOrganization: boolean
 }>) {
-  // The page's own condition for calling itself the team of all properties.
-  const isTeamForAll =
-    pathname === '/settings/members' && propertyCount > 1 && canUpdateOrganization
+  const isTeam = isTeamForAll(pathname, propertyCount, canUpdateOrganization)
   const sectionKey = activePropertySettingsSection(pathname)
   const section = PROPERTY_SETTINGS_SECTIONS.find(({ key }) => key === sectionKey)
   const account = accounts.find(({ key }) => key === pathname)
@@ -34,9 +41,9 @@ export function phoneBar({
   const unlisted = ACCOUNT_SETTINGS_PAGE.test(pathname) ? 'All properties' : undefined
   return {
     /** The computer bar's name for a settings page. */
-    settingsTitle: isTeamForAll ? NAV_LABEL.staff : NAV_LABEL.settings,
+    settingsTitle: isTeam ? NAV_LABEL.staff : NAV_LABEL.settings,
     phone: {
-      title: isTeamForAll
+      title: isTeam
         ? NAV_LABEL.staff
         : (section?.label ?? page?.title ?? 'Page not found'),
       group: account?.group ?? unlisted,

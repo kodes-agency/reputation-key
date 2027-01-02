@@ -3,6 +3,7 @@ import { ServerFunctionError } from '#/shared/auth/server-function-error'
 import { StaffPersonGroup, StaffPersonTarget } from './staff-person-group'
 import { StaffAccountRow } from './staff-account-row'
 import { StaffColleagueSetting } from './staff-colleague-setting'
+import { StaffPortalMeta } from './staff-portal-meta'
 import { createElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -17,6 +18,7 @@ import { guestPageSummary, runStaffBatch } from './staff-bulk-actions'
 import { StaffAccountsContext } from './staff-accounts-context'
 import {
   StaffManagerStory,
+  staffStoryResults,
   STAFF_STORY_MEMBERS,
 } from '../../../../../../.storybook/staff-manager-fixtures'
 import { avelaResults } from '#/components/features/portal/portal-overview/portal-overview-results-fixtures'
@@ -206,20 +208,73 @@ it('shows the current group without offering a fake target or a forbidden settin
   expect(render(createElement(StaffPersonTarget, { member }))).toBe('')
   expect(render(createElement(StaffColleagueSetting))).toBe('')
 })
-it('makes a single row keyboard reachable without a bulk checkbox', () => {
-  const html = render(
+const NOW = new Date('2026-11-09T10:00:00Z')
+/** The person's figures as they are counted at `NOW`. */
+function figuresAfter(lastScanAt: string | null) {
+  const [row] = staffStoryResults().portals
+  const { scans } = row!.kpis
+  return {
+    ...row!,
+    lastScanAt: lastScanAt ? new Date(lastScanAt) : null,
+    kpis: {
+      ...row!.kpis,
+      scans: { ...scans, evidence: { ...scans.evidence, computedAt: NOW } },
+    },
+  }
+}
+function renderRow(lastScanAt: string | null) {
+  return render(
     createElement(StaffAccountRow, {
       member,
-      now: new Date(),
+      figures: figuresAfter(lastScanAt),
+      zone: 'Europe/Sofia',
+      now: NOW,
       selectable: false,
       selected: false,
       onSelect: vi.fn(),
       onOpen: vi.fn(),
     }),
   )
+}
+it('makes a single row keyboard reachable without a bulk checkbox', () => {
+  const html = renderRow(null)
   expect(html).toContain('Ana Jones')
   expect(html).toContain('row-name')
   expect(html).not.toContain('role="checkbox"')
+})
+
+const QUIET = [
+  ['no scan for 58 days', '2026-09-12T10:00:00Z', 'No scans for 58 days'],
+  ['never a scan', null, 'No scans yet'],
+] as const
+it.each(QUIET)(
+  'says once that a person has gone quiet: %s',
+  (_name, lastScanAt, words) => {
+    const html = renderRow(lastScanAt)
+    expect(html).toContain(words)
+    expect(html).not.toContain('Last scan')
+  },
+)
+it.each(QUIET)(
+  'says it in the same words in the Portals list and the person sheet: %s',
+  (_name, lastScanAt, words) => {
+    const seed = (client: QueryClient) =>
+      client.setQueryData(portalKeys.resultsOverview('prop-1', 'month', false), {
+        ...staffStoryResults(),
+        portals: [figuresAfter(lastScanAt)],
+      })
+    for (const place of [
+      createElement(StaffPortalMeta, { portalId: member.portalId! }),
+      createElement(StaffPersonResults, { member, propertyId: 'prop-1' }),
+    ])
+      expect(render(place, seed)).toContain(words)
+  },
+)
+it('says when a person who is not quiet was last scanned', () => {
+  const html = renderRow('2026-11-08T10:00:00Z')
+  expect(html).toContain('Last scan')
+  expect(html).toContain('Yesterday')
+  expect(html).not.toContain('No scans')
 })
 
 it('keeps access repairs out of a signed-in person’s sheet', () => {

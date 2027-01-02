@@ -209,7 +209,7 @@ function replyTileContext(
   replyPerformance: DashboardData['replyPerformance'],
 ): ReactNode {
   const missing = replyTimeMissing(replyPerformance)
-  if (missing === 'no_reviews') return `No reviews needed a reply ${PULSE_CAPTION}.`
+  if (missing === 'no_reviews') return `No new reviews ${PULSE_CAPTION}.`
   if (missing === 'no_replies')
     return <TileCaption caption={PULSE_CAPTION} detail="nothing replied to yet" />
   const { medianReplyHours } = replyPerformance

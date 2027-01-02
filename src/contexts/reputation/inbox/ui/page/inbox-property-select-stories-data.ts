@@ -15,6 +15,7 @@ export const hotelCounts: InboxPropertyCounts = {
   queue: 'reply',
   total: 23,
   byProperty: { [hotels[0].id]: 12, [hotels[1].id]: 8, [hotels[2].id]: 3 },
+  replyStages: true,
 }
 
 /** Waits for the open list to read All properties then each hotel by name, counted. */

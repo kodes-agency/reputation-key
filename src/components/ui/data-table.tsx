@@ -5,7 +5,6 @@
 //
 // - `layout="rows"` (default): the frame is always drawn, stacked rows divided inside.
 // - `layout="cards"`: below the width each row is its own card; the frame appears with the table.
-// - `layout="scroll"`: always a framed table, scrolling sideways when wider than its column.
 //
 // `from` is the container width the table starts at; each class is written out in
 // full so Tailwind sees it. `tracks` sets the stacked grid's columns and a cell
@@ -31,7 +30,7 @@ import { cn } from '#/shared/class-names/utils'
 /** The container widths a list of rows becomes a table at, and a list of cards does. */
 export type DataTableRowsFrom = '3xl' | '4xl'
 export type DataTableCardsFrom = '2xl' | '4xl'
-export type DataTableLayout = 'rows' | 'cards' | 'scroll'
+type DataTableLayout = 'rows' | 'cards'
 
 // Only the combinations that are used are written out: every class here is a rule
 // in the stylesheet every page loads, so a width no table uses is not spelled.
@@ -81,26 +80,17 @@ const CARDS = {
     frame: '@2xl:overflow-hidden @2xl:rounded-lg @2xl:border @2xl:bg-card',
     body: 'block space-y-3 pb-3 @2xl:table-row-group @2xl:space-y-0 @2xl:pb-0 [&_tr[data-slot=data-table-card]:last-child]:border @2xl:[&_tr[data-slot=data-table-card]:last-child]:border-0',
     row: '@2xl:table-row @2xl:rounded-none @2xl:border-0 @2xl:border-b @2xl:bg-transparent @2xl:p-0',
-    cell: '',
+    cell: 'p-0 @2xl:p-2',
     actions: '-my-2 -mr-3 self-center justify-self-end md:-mr-2 @2xl:text-right',
   },
   '4xl': {
     frame: '@4xl:overflow-hidden @4xl:rounded-lg @4xl:border @4xl:bg-card',
     body: 'block space-y-3 pb-3 @4xl:table-row-group @4xl:space-y-0 @4xl:pb-0 [&_tr[data-slot=data-table-card]:last-child]:border @4xl:[&_tr[data-slot=data-table-card]:last-child]:border-0',
     row: '@4xl:table-row @4xl:rounded-none @4xl:border-0 @4xl:border-b @4xl:bg-transparent @4xl:p-0',
-    cell: '',
+    cell: 'p-0 @4xl:p-2',
     actions: '-my-2 -mr-3 self-center justify-self-end md:-mr-2 @4xl:text-right',
   },
 } as const satisfies Record<DataTableCardsFrom, Recipe>
-
-/** A table that scrolls is always a table: nothing stacks, so nothing is conditional. */
-const SCROLL = {
-  frame: '',
-  body: '',
-  row: '',
-  cell: 'px-4 py-3',
-  actions: 'px-2 text-right',
-} as const satisfies Recipe
 
 /**
  * A menu beside several rows stands on the first one. On a phone its box starts where
@@ -132,7 +122,6 @@ const ShellContext = createContext<Shell>({
 })
 
 function resolveShell(layout: DataTableLayout, from: keyof typeof SHELL): Shell {
-  if (layout === 'scroll') return { layout, table: '', header: '', recipe: SCROLL }
   // The props allow only the widths each layout has a recipe for.
   const recipe =
     layout === 'cards'
@@ -153,7 +142,6 @@ type DataTableProps = CommonProps &
   (
     | Readonly<{ layout?: 'rows'; from?: DataTableRowsFrom }>
     | Readonly<{ layout: 'cards'; from?: DataTableCardsFrom }>
-    | Readonly<{ layout: 'scroll'; from?: undefined }>
   )
 
 export function DataTable({
@@ -176,7 +164,7 @@ export function DataTable({
             : 'overflow-hidden rounded-lg border bg-card'
         }
       >
-        <Table aria-label={label} className={shell.table || undefined}>
+        <Table aria-label={label} className={shell.table}>
           <ShellContext value={shell}>{children}</ShellContext>
         </Table>
       </div>
@@ -188,7 +176,7 @@ export function DataTable({
 export function DataTableHeader({ children }: Readonly<{ children?: ReactNode }>) {
   const { header } = use(ShellContext)
   return (
-    <TableHeader className={header || undefined}>
+    <TableHeader className={header}>
       <TableRow className="hover:bg-transparent">{children}</TableRow>
     </TableHeader>
   )
@@ -278,7 +266,7 @@ export function DataTableBody({ className, ...props }: ComponentProps<typeof Tab
 
 type RowProps = ComponentProps<typeof TableRow> &
   Readonly<{
-    /** How many columns the stacked grid has. Not used by a table that scrolls. */
+    /** How many columns the stacked grid has. */
     tracks?: keyof typeof TRACKS
   }>
 
@@ -286,15 +274,13 @@ type RowProps = ComponentProps<typeof TableRow> &
 export function DataTableRow({ tracks = 2, className, ...props }: RowProps) {
   const { layout, recipe } = use(ShellContext)
   const stacked =
-    layout === 'scroll'
-      ? undefined
-      : layout === 'cards'
-        ? cn('grid gap-x-2 gap-y-3 rounded-lg border bg-card p-4', TRACKS[2], recipe.row)
-        : cn(
-            'grid gap-x-3 gap-y-1.5 px-4 py-3.5 hover:bg-muted/40',
-            TRACKS[tracks],
-            recipe.row,
-          )
+    layout === 'cards'
+      ? cn('grid gap-x-2 gap-y-3 rounded-lg border bg-card p-4', TRACKS[2], recipe.row)
+      : cn(
+          'grid gap-x-3 gap-y-1.5 px-4 py-3.5 hover:bg-muted/40',
+          TRACKS[tracks],
+          recipe.row,
+        )
   return (
     <TableRow
       // The body's last-card rule finds a card by this, so a head row never matches it.
@@ -315,9 +301,8 @@ type CellProps = ComponentProps<typeof TableCell> &
   }>
 
 /**
- * A cell: bare while stacked (the row's grid places it), padded as a table cell from
- * the width. In a list of cards the cells are the caller's, which sets each one's
- * padding for its density.
+ * A cell: bare while stacked, padded as a table cell from the width. In a list of cards
+ * the caller places each cell and may set its own padding from the width.
  */
 export function DataTableCell({ actions = false, className, ...props }: CellProps) {
   const { recipe } = use(ShellContext)

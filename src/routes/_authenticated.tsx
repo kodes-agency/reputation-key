@@ -50,7 +50,10 @@ import {
   SettingsSidebar,
   useWorkspaceAccounts,
 } from '#/components/layout/settings-sidebar'
-import { useWorkspaceProperty } from '#/components/layout/workspace-property'
+import {
+  barPropertyName,
+  useWorkspaceProperty,
+} from '#/components/layout/workspace-property'
 import { AccountMenu, AppTopBar } from '#/components/layout/app-top-bar'
 import { hasRole } from '#/shared/domain/roles'
 import { usePermissions } from '#/shared/hooks/usePermissions'
@@ -336,7 +339,7 @@ function useManagerWorkspace({
   if (!isManager) return undefined
   return {
     propertyCount: properties.length,
-    propertyName: selected?.name,
+    propertyName: barPropertyName(pathname, selected),
     title: pathname.startsWith('/settings') ? settingsTitle : (page?.title ?? ''),
     phone,
     feedbackTrigger,

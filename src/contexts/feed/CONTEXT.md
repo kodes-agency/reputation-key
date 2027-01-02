@@ -380,6 +380,19 @@ opt-out stay untouched and come back unread if access returns. On the All tab
 a settled row is marked read too, since the server matches `status =
 'unread'`; the Unread tab leaves it, as the server does.
 
+An empty notification list says "No new notices" and never that nothing is
+waiting: a notice that was read or dismissed leaves its review unanswered. The
+Needs you list, on the page and in the bell, says "No new notices need you",
+because Updates can still hold unread rows, and the bell's live region says the
+same while it does. Under those words that list says how many reviews need a
+reply and links to them. That number is the Inbox's own count of its
+Needs reply queue (`getInboxPropertyCountsFn`, under the Inbox's cache key), of
+the one Property when the page is filtered, and it is read only while the list
+is empty. At zero, or when the read is refused or fails, there is no line; nor is
+there one while publishing replies is switched off, when that queue holds every
+open review (`replyStages` is false). The badge still counts notices only
+(ADR 0046).
+
 Every Property-scoped notice names its Property, read when it is fanned out,
 so a reader with several Properties can tell rows and urgent emails apart. The
 Google connection's notices are the exception: the connection belongs to the

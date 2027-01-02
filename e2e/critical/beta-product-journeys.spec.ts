@@ -1531,7 +1531,7 @@ test.describe('Critical: beta-local-1 product journeys', () => {
       // that window is reset to the loaded name and the restore then saves the
       // CHANGED name back (or a pre-hydration click submits natively). Either way
       // the name stays "… Persisted" for every later spec that reads it — the
-      // member invitation's "Invited by" cell among them.
+      // member invitation's "Sent … by …" line among them.
       await waitForHydration(page)
       await nameInput.fill(seed.managerName)
       await expect(nameInput).toHaveValue(seed.managerName)
