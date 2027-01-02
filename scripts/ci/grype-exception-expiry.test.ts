@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { runContainerImagePolicyCli } from './check-container-image-policy'
 import {
+  grypeExpiryWarnings,
   parseGrypeExceptions,
   validateGrypeExceptionExpiry,
 } from './grype-exception-expiry'
@@ -61,6 +62,17 @@ describe('grype exception expiry', () => {
       '.grype.yaml:14 exception(s) for CVE-2026-0004 (14.2.0-19), stdlib go1.20.7 EXPIRED on 2026-10-17 — remove them with the fix, or renew them with a fresh reason and date',
     ])
     expect(validateGrypeExceptionExpiry(SAMPLE, '2026-12-08')).toHaveLength(3)
+  })
+
+  it('warns once for each date fewer than ten days away, and never for a passed one', () => {
+    expect(grypeExpiryWarnings(SAMPLE, '2026-10-07')).toEqual([])
+    expect(grypeExpiryWarnings(SAMPLE, '2026-10-08')).toEqual([
+      '::warning file=.grype.yaml,title=Scan exceptions expire soon::CVE-2026-0004 (14.2.0-19), stdlib go1.20.7 expire on 2026-10-17 (days left: 9). This check fails from the next day: remove them with the fix, or renew them with a fresh reason and date.',
+    ])
+    expect(grypeExpiryWarnings(SAMPLE, '2026-10-17')).toEqual([
+      expect.stringContaining('(days left: 0)'),
+    ])
+    expect(grypeExpiryWarnings(SAMPLE, '2026-10-18')).toEqual([])
   })
 
   it('fails a rule whose comment block names no date', () => {
@@ -212,6 +224,9 @@ describe('grype exception expiry', () => {
     expect(runContainerImagePolicyCli([ROOT], String(earliest))).toBe(0)
     expect(String(stdout.mock.calls[0]?.[0])).toContain(
       `no scan exception past its expiry on ${earliest}`,
+    )
+    expect(String(stdout.mock.calls[1]?.[0])).toContain(
+      `expire on ${earliest} (days left: 0)`,
     )
     expect(runContainerImagePolicyCli([ROOT], dayAfter)).toBe(1)
     expect(String(stderr.mock.calls[0]?.[0])).toContain(`EXPIRED on ${earliest}`)
