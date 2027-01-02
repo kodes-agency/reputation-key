@@ -512,8 +512,12 @@ const FLUSH_STEP_MS = 20
  * test moves time.
  */
 export async function holdPageClock(page: Page): Promise<HeldClock> {
-  const origin = (await page.evaluate(() => Date.now())) + FLUSH_STEP_MS
-  await page.clock.pauseAt(origin)
+  // A busy machine can let the clock run past the chosen instant before it stops. By then
+  // it stands still, so the next try cannot miss.
+  await expect(async () => {
+    const now = await page.evaluate(() => Date.now())
+    await page.clock.pauseAt(now + FLUSH_STEP_MS)
+  }).toPass({ timeout: 15_000 })
   return {
     advanceBy: (seconds) => page.clock.runFor(seconds * 1000),
     eventually: async (assertion) => {
