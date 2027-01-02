@@ -5,6 +5,7 @@ import { dashboardError } from '../domain/dashboard-errors'
 import {
   derivePropertySetup,
   nextPropertySetupStep,
+  nextRequiredPropertySetupStep,
   propertySetupCompletedCount,
   type PropertySetupStep,
 } from '../domain/property-setup'
@@ -19,6 +20,8 @@ export type PropertySetupSummary = Readonly<{
   stepCount: number
   /** Where to point this viewer next; `null` once every step is done. */
   nextStep: PropertySetupStep | null
+  /** The same among the required steps; `null` once only optional ones are left. */
+  nextRequiredStep: PropertySetupStep | null
 }>
 
 export type ListPropertySetupSummariesInput = Readonly<{
@@ -65,6 +68,7 @@ export const listPropertySetupSummaries =
         completedCount: propertySetupCompletedCount(setup.steps),
         stepCount: setup.steps.length,
         nextStep: nextPropertySetupStep(setup.steps),
+        nextRequiredStep: nextRequiredPropertySetupStep(setup.steps),
       }
     })
   }

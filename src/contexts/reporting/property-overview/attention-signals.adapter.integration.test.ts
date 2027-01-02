@@ -102,12 +102,20 @@ beforeAll(async () => {
       status: 'closed',
       escalated: false,
     },
+    {
+      id: randomUUID(),
+      sourceType: 'feedback',
+      sourceId: randomUUID(),
+      status: 'closed',
+      escalated: true,
+      resolvedAt: NOW,
+    },
   ] as const) {
     await client.query(
       `INSERT INTO inbox_items (
          id, organization_id, property_id, source_type, source_id,
-         status, is_escalated, escalated_at, source_date
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, '2026-08-20T00:00:00Z')`,
+         status, is_escalated, escalated_at, escalation_resolved_at, source_date
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, '2026-08-20T00:00:00Z')`,
       [
         item.id,
         ORGANIZATION,
@@ -117,6 +125,7 @@ beforeAll(async () => {
         item.status,
         item.escalated,
         item.escalated ? NOW : null,
+        'resolvedAt' in item ? item.resolvedAt : null,
       ],
     )
   }
@@ -187,21 +196,22 @@ const THIRD_DAY = new Date('2026-08-03T12:00:00.000Z')
 const TENTH_DAY = new Date('2026-08-10T12:00:00.000Z')
 const TWENTIETH_DAY = new Date('2026-08-20T12:00:00.000Z')
 
-describe('attention signal work-set union', () => {
-  it('counts Dashboard-owned work anchors while leaving overdue targets to Inbox', async () => {
+describe('attention counts', () => {
+  it('tells open escalated items from closed ones, and leaves overdue targets to Inbox', async () => {
     const adapter = createAttentionSignalsAdapter(db, () => NOW)
 
     await expect(adapter.getAttentionCounts(ORGANIZATION, PROPERTY)).resolves.toEqual({
       overdue: 0,
       itemsToTriage: 2,
       privateFeedback: 1,
-      escalated: 3,
+      // A resolved mark is in neither of the two.
+      escalated: 2,
+      closedEscalated: 1,
       goalsBehindPace: 1,
-      attentionWork: 4,
     })
   })
 
-  it('Older rule: leaves an older review out of the work and its total, and keeps an escalated one', async () => {
+  it('Older rule: leaves an older review out of the work, and keeps an escalated one', async () => {
     const property = propertyId(randomUUID())
     await client.query(
       `INSERT INTO properties (id, organization_id, name, slug, timezone)
@@ -219,7 +229,7 @@ describe('attention signal work-set union', () => {
       property,
     )
 
-    expect(counts).toMatchObject({ itemsToTriage: 1, escalated: 1, attentionWork: 1 })
+    expect(counts).toMatchObject({ itemsToTriage: 1, escalated: 1, closedEscalated: 0 })
   })
 })
 
@@ -328,6 +338,5 @@ describe('goals behind pace, counted from the live month', () => {
 
     // Both portals have counted nothing: one goal, two subjects behind.
     expect(counts.goalsBehindPace).toBe(1)
-    expect(counts.attentionWork).toBe(1)
   })
 })

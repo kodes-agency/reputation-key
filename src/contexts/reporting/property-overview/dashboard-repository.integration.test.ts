@@ -119,93 +119,6 @@ async function seedReply(
 const realRepo = () => createDashboardRepository(createReviewStats(getDb()))
 
 describe('dashboardRepository (integration)', () => {
-  describe('getRecentReviews', () => {
-    it('returns last N reviews ordered by reviewedAt desc', async () => {
-      const pool = getPool()
-      await seedProperty(pool, PROP_A, ORG_A)
-
-      await seedReview(pool, {
-        id: crypto.randomUUID(),
-        rating: 5,
-        text: 'Excellent!',
-        daysAgo: 1,
-      })
-      await seedReview(pool, {
-        id: crypto.randomUUID(),
-        rating: 3,
-        text: 'Okay',
-        daysAgo: 3,
-      })
-      await seedReview(pool, {
-        id: crypto.randomUUID(),
-        rating: 1,
-        text: 'Terrible',
-        daysAgo: 7,
-      })
-
-      const repo = realRepo()
-      const result = await repo.getRecentReviews({
-        organizationId: ORG_A,
-        propertyId: PROP_A,
-        limit: 5,
-      })
-
-      expect(result).toHaveLength(3)
-      expect(result[0].rating).toBe(5) // most recent first
-      expect(result[0].snippet).toBe('Excellent!')
-      expect(result[0].replyStatus).toBe('none')
-      expect(result[2].rating).toBe(1)
-    })
-
-    it('limits results to the specified limit', async () => {
-      const pool = getPool()
-      await seedProperty(pool, PROP_A, ORG_A)
-
-      for (let i = 0; i < 5; i++) {
-        await seedReview(pool, { daysAgo: i })
-      }
-
-      const repo = realRepo()
-      const result = await repo.getRecentReviews({
-        organizationId: ORG_A,
-        propertyId: PROP_A,
-        limit: 2,
-      })
-
-      expect(result).toHaveLength(2)
-    })
-
-    it.each([
-      [
-        'shows replyStatus as published when review has a published reply',
-        { rating: 5, text: 'Great!' },
-        { status: 'published', publishedAt: new Date() },
-        'published',
-      ],
-      [
-        'shows replyStatus as none when reply is rejected',
-        { rating: 3, text: 'Meh' },
-        { status: 'rejected', publishedAt: null },
-        'none',
-      ],
-    ] as const)('%s', async (_title, review, reply, expected) => {
-      const pool = getPool()
-      await seedProperty(pool, PROP_A, ORG_A)
-
-      const reviewId = await seedReview(pool, review)
-      await seedReply(pool, reviewId, reply)
-
-      const result = await realRepo().getRecentReviews({
-        organizationId: ORG_A,
-        propertyId: PROP_A,
-        limit: 5,
-      })
-
-      expect(result).toHaveLength(1)
-      expect(result[0].replyStatus).toBe(expected)
-    })
-  })
-
   describe('getRatingDistribution', () => {
     it('returns star buckets from reviews in the date range', async () => {
       const pool = getPool()
@@ -331,7 +244,7 @@ describe('dashboardRepository (integration)', () => {
   })
 
   describe('getReplyPerformance', () => {
-    it('computes reply rate and avg hours from reviewedAt to publishedAt', async () => {
+    it('counts the replied reviews and takes the time halfway from reviewedAt to publishedAt', async () => {
       const pool = getPool()
       await seedProperty(pool, PROP_A, ORG_A)
 
@@ -362,13 +275,16 @@ describe('dashboardRepository (integration)', () => {
         endDate: new Date(),
       })
 
-      // Reply rate: 2/3 ≈ 66.67 → rounded
-      expect(Math.round(result.replyRate)).toBe(67)
-      // Avg reply hours: (6 + 48) / 2 = 27
-      expect(result.avgReplyHours).toBe(27)
+      // Halfway between 6 and 48 hours.
+      expect(result).toEqual({
+        reviews: 3,
+        replied: 2,
+        medianReplyHours: expect.closeTo(27, 2),
+        timedReplies: 2,
+      })
     })
 
-    it('returns 0 reply rate and null avg hours when no replies exist', async () => {
+    it('has no replied review and no reply time when no replies exist', async () => {
       const pool = getPool()
       await seedProperty(pool, PROP_A, ORG_A)
 
@@ -382,8 +298,12 @@ describe('dashboardRepository (integration)', () => {
         endDate: new Date(),
       })
 
-      expect(result.replyRate).toBe(0)
-      expect(result.avgReplyHours).toBeNull()
+      expect(result).toEqual({
+        reviews: 1,
+        replied: 0,
+        medianReplyHours: null,
+        timedReplies: 0,
+      })
     })
   })
 
@@ -459,29 +379,6 @@ describe('dashboardRepository (integration)', () => {
   })
 
   describe('tenant isolation', () => {
-    it('getRecentReviews cannot see data from another org', async () => {
-      const pool = getPool()
-
-      // Seed properties for both orgs
-      const PROP_B = propertyId('b0000000-0000-0000-0000-000000000001')
-      await seedProperty(pool, PROP_A, ORG_A)
-      await seedProperty(pool, PROP_B, ORG_B)
-
-      // Reviews for both orgs
-      await seedReview(pool, { propId: PROP_A, orgId: ORG_A, rating: 5, daysAgo: 1 })
-      await seedReview(pool, { propId: PROP_B, orgId: ORG_B, rating: 1, daysAgo: 1 })
-
-      const repo = realRepo()
-      const result = await repo.getRecentReviews({
-        organizationId: ORG_A,
-        propertyId: PROP_A,
-        limit: 10,
-      })
-
-      expect(result).toHaveLength(1)
-      expect(result[0].rating).toBe(5) // Only ORG_A's review
-    })
-
     it('getKPIs cannot see reviews from another org', async () => {
       const pool = getPool()
       const PROP_B = propertyId('b0000000-0000-0000-0000-000000000001')

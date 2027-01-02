@@ -667,6 +667,11 @@ pace starts afresh, and the Monday check-in is a card on the page only.
    check-in is hidden without it. It is never automatic, and it is never a
    bell row or an email (Q11 stands): one card on the Goals page and the
    Property Overview, read with the card (no new query, no new read).
+   (Amended 2027-01-02: The Overview shows the check-in only when it advises a
+   change: the goal is below pace and there is a lower pace to ease to. It offers
+   Keep and Ease there, without Raise and without a filled button. At the lowest
+   pace only Keep is left, so the Overview does not ask. The Goals page keeps all
+   three, every week.)
 
 ## Note 2026-10-19 — the card's frame is shared
 

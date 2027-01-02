@@ -84,16 +84,13 @@ describe('overviewPortalGoalView', () => {
       kind: 'card',
       checkIn: { kind: 'offer', month: '2026-12' },
     })
-    expect(viewOf(CARD_CHECK_IN_NOTHING)).toMatchObject({
-      kind: 'card',
-      checkIn: { kind: 'nothing' },
-    })
   })
 
   it('draws the running month, not a question, when none asks', () => {
-    // The recommended number the month's already, or a viewer who cannot
-    // change the goal.
+    // The recommended number the month's already, no number to recommend, or a
+    // viewer who cannot change the goal.
     expect(viewOf(CARD_CHECK_IN_SAME)).toMatchObject({ kind: 'card', checkIn: null })
+    expect(viewOf(CARD_CHECK_IN_NOTHING)).toMatchObject({ kind: 'card', checkIn: null })
     expect(viewOf(CARD_CHECK_IN, { canSet: true, canChange: false })).toMatchObject({
       kind: 'card',
       checkIn: null,

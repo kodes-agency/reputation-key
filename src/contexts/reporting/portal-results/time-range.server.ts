@@ -7,8 +7,6 @@ import { localMidnight } from '#/shared/domain/local-days'
 import { isComparisonShowable } from '../domain/portal-results-thresholds'
 export const MS_PER_DAY = 86_400_000
 
-/** Convert a time-range preset to concrete start/end dates relative to `now`.
- *  `now` is injected so callers can fast-forward time (ADR 0017). */
 function presetDays(preset: Exclude<TimeRangePreset, 'all'>): number {
   switch (preset) {
     case '7d':
@@ -24,18 +22,6 @@ function presetDays(preset: Exclude<TimeRangePreset, 'all'>): number {
   }
 }
 
-export function timeRangeToDates(preset: TimeRangePreset, now: Date, timezone = 'UTC') {
-  if (preset === 'all') {
-    // No start bound — epoch captures all data
-    return { startDate: new Date(0), endDate: now }
-  }
-  const days = presetDays(preset)
-  return {
-    startDate: shiftPropertyLocalDays(now, -days, timezone),
-    endDate: now,
-  }
-}
-
 /**
  * The window a Portal's Results view reads: a bounded preset is that many whole
  * Property-local calendar days ending with today (still in progress), opening
@@ -44,6 +30,7 @@ export function timeRangeToDates(preset: TimeRangePreset, now: Date, timezone = 
  * time of day so both windows are equally long. All Time has
  * no lower bound. The same window is used wherever Results are read, so a
  * Portal's row in the overview and its own Results tab say the same thing.
+ * `now` is injected so callers can fast-forward time (ADR 0017).
  */
 export function localDaysWindow(preset: TimeRangePreset, now: Date, timezone = 'UTC') {
   if (preset === 'all') return { startDate: new Date(0), endDate: now }
@@ -67,8 +54,6 @@ export function computeTrend(current: number, prior: number): number | null {
   return Number.isFinite(result) ? Math.round(result) : null
 }
 
-export const RATING_DROP_THRESHOLD = 0.3
-
 /** Absolute star delta, available only for statistically usable periods. */
 export function ratingComparison(
   currentAverage: number | null,
@@ -86,17 +71,11 @@ export function ratingComparison(
   return Math.round((currentAverage - priorAverage) * 10) / 10
 }
 
-// Shared governed-read policy.
-
-/** Default bound for the recent-reviews list read — the dashboard's one
- *  bounded list. Named here so the use case and the repo share it. */
-export const DEFAULT_RECENT_REVIEWS_LIMIT = 5
-
 /** Prior period: the same number of local calendar days before the current period,
  *  cut to the same length. It opens `N` local days before the current start and
  *  closes `N` local days before the current end, so a window that is today-so-far
  *  (`localDaysWindow`) is compared with the same elapsed time of the days before,
- *  not with a full day it has not had yet. For a rolling window (`timeRangeToDates`)
+ *  not with a full day it has not had yet. For a window of exactly `N` local days
  *  that end is the current start, so the two windows stay contiguous.
  *  Returns null for 'all' — an unbounded window has no prior window, and the
  *  previous behaviour (returning the CURRENT window) made callers compare the

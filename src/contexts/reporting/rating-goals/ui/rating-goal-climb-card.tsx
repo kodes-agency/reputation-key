@@ -101,8 +101,9 @@ function summaryOf({ card, propertyId, timezone, now }: Props) {
     ),
     label: 'Review plan',
     action: (
-      <span className="flex items-center gap-3 text-sm">
+      <span className="flex items-center gap-3">
         <TouchInlineLink
+          size="sm"
           to="/properties/$propertyId/goals"
           params={{ propertyId }}
           search={{ view: 'history' }}
@@ -110,6 +111,7 @@ function summaryOf({ card, propertyId, timezone, now }: Props) {
           History
         </TouchInlineLink>
         <TouchInlineLink
+          size="sm"
           to="/properties/$propertyId/goals/google-rating"
           params={{ propertyId }}
         >

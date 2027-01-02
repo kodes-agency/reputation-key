@@ -10,8 +10,8 @@
 // role and run again as a manager. The redaction does depend on it: both
 // interactive roles of the beta may manage replies, so no session can ask for
 // the redacted read, and that one case stays parked. The rule itself is held by
-// read-dashboard.integration.test.ts ("hides reply state from a reader who may not
-// manage replies").
+// read-dashboard.integration.test.ts ("hides the reply figures from a reader who may
+// not manage replies").
 //
 // Landscape: a dedicated property A (the scoped login has an operator grant to
 // it) carries a fresh 5★ review with a published reply + an expired 1★ review;
@@ -38,8 +38,12 @@ const DASHBOARD_FILE = 'src/contexts/reporting/server/dashboard.ts'
 type PropertyOverviewResult = Readonly<{
   dashboard: Readonly<{
     kpis: { avgRating: { value: number }; reviews: { value: number } }
-    replyPerformance: { replyRate: number; avgReplyHours: number | null }
-    recentReviews: ReadonlyArray<{ id: string; replyStatus: string }>
+    replyPerformance: {
+      reviews: number
+      replied: number
+      medianReplyHours: number | null
+      timedReplies: number
+    }
   }>
 }>
 
@@ -70,7 +74,7 @@ test.describe('Critical workflow: dashboard governance (scoped login vs admin)',
       reviewId: freshAId,
       text: 'Published reply on property A',
     })
-    const { reviewId: expiredAId } = await seedReview({
+    await seedReview({
       organizationId: seed.organizationId,
       propertyId: propertyAId,
       externalId: `${PREFIX}a-expired-${e2eRunId}`,
@@ -92,13 +96,13 @@ test.describe('Critical workflow: dashboard governance (scoped login vs admin)',
       text: 'Cross-property review on B — Member must never see this.',
       reviewerName: 'Cross Property B Reviewer',
     })
-    return { propertyAId, freshAId, expiredAId, propertyBId }
+    return { propertyAId, propertyBId }
   }
 
   test('a PropertyManager reads the granted property dashboard without expired reviews, and no other property', async ({
     browser,
   }) => {
-    const { propertyAId, freshAId, expiredAId, propertyBId } = await seedLandscape()
+    const { propertyAId, propertyBId } = await seedLandscape()
     // role 'admin' = PropertyManager: a membership and this one grant.
     const manager = await seedMemberUserWithGrant({
       organizationId: seed.organizationId,
@@ -135,11 +139,8 @@ test.describe('Critical workflow: dashboard governance (scoped login vs admin)',
       })
       expect(dashboard.kpis.avgRating.value).toBe(5)
       expect(dashboard.kpis.reviews.value).toBe(1)
-      expect(dashboard.recentReviews.map((r) => r.id)).not.toContain(expiredAId)
       // A manager may manage replies, so reply state is not hidden from them.
-      expect(dashboard.recentReviews.find((r) => r.id === freshAId)?.replyStatus).toBe(
-        'published',
-      )
+      expect(dashboard.replyPerformance.replied).toBe(1)
 
       // B's dashboard: refused by the policy (no grant), as a 403.
       const denial = await callServerFnGetExpectError(page, {
@@ -184,21 +185,19 @@ test.describe('Critical workflow: dashboard governance (scoped login vs admin)',
         data: { propertyId: propertyAId, timeRange: 'all' },
       },
     )
-    // Reply-derived fields are redacted (no reply.manage): zeroed performance
-    // and hidden per-review state.
+    // Reply-derived fields are redacted (no reply.manage): zeroed performance.
     expect(memberDashboard.replyPerformance).toEqual({
-      replyRate: 0,
-      avgReplyHours: null,
+      reviews: 0,
+      replied: 0,
+      medianReplyHours: null,
+      timedReplies: 0,
     })
-    for (const review of memberDashboard.recentReviews) {
-      expect(review.replyStatus).toBe('none')
-    }
   })
 
   test('admin control sees the reply data a reader without reply.manage would not', async ({
     page,
   }) => {
-    const { propertyAId, freshAId } = await seedLandscape()
+    const { propertyAId } = await seedLandscape()
     await signIn(page)
     const { dashboard: adminDashboard } = await callServerFnGet<PropertyOverviewResult>(
       page,
@@ -209,9 +208,6 @@ test.describe('Critical workflow: dashboard governance (scoped login vs admin)',
       },
     )
     expect(adminDashboard.kpis.avgRating.value).toBe(5)
-    expect(adminDashboard.replyPerformance.replyRate).toBeGreaterThan(0)
-    expect(adminDashboard.recentReviews.find((r) => r.id === freshAId)?.replyStatus).toBe(
-      'published',
-    )
+    expect(adminDashboard.replyPerformance.replied).toBe(1)
   })
 })

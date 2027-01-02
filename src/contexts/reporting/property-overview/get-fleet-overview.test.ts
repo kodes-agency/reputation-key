@@ -8,10 +8,11 @@ import type {
   FleetOverviewProjectionPort,
   FleetOverviewProjectionRow,
 } from './fleet-overview-projection.port.server'
-import { organizationId, propertyId, userId } from '#/shared/domain/ids'
+import { inboxItemId, organizationId, propertyId, userId } from '#/shared/domain/ids'
 
 const NOW = new Date('2025-06-15T12:00:00Z')
 const ORG = organizationId('org-test')
+const OVERDUE_ITEM = inboxItemId('c0000000-0000-4000-8000-000000000001')
 type FleetProperty = Pick<
   FleetOverviewProjectionRow,
   'propertyId' | 'name' | 'slug' | 'timezone'
@@ -36,7 +37,13 @@ const PROP_B: FleetProperty = {
 const zeroInboxTargets = {
   getGoogleReviewTargetCountsByProperty: async (input: {
     propertyIds: readonly (typeof PROP_A.propertyId)[]
-  }) => new Map(input.propertyIds.map((id) => [id, { activeCount: 0, overdueCount: 0 }])),
+  }) =>
+    new Map(
+      input.propertyIds.map((id) => [
+        id,
+        { activeCount: 0, overdueCount: 0, oldestOverdueItemId: null },
+      ]),
+    ),
 }
 
 const baseInput = {
@@ -101,8 +108,14 @@ describe('getFleetOverview (use case)', () => {
   it('preserves the projection keyset order and fleet totals', async () => {
     const readTargets = vi.fn(async () => {
       return new Map([
-        [PROP_B.propertyId, { activeCount: 0, overdueCount: 0 }],
-        [PROP_A.propertyId, { activeCount: 3, overdueCount: 3 }],
+        [
+          PROP_B.propertyId,
+          { activeCount: 0, overdueCount: 0, oldestOverdueItemId: null },
+        ],
+        [
+          PROP_A.propertyId,
+          { activeCount: 3, overdueCount: 3, oldestOverdueItemId: OVERDUE_ITEM },
+        ],
       ])
     })
     const getFleet = getFleetOverview({
@@ -130,12 +143,16 @@ describe('getFleetOverview (use case)', () => {
       { name: 'Bravo', totalAttention: 0 },
       { name: 'Alpha', totalAttention: 5 },
     ])
-    expect(result.entries[1]?.attentionSignals).toMatchObject({
+    expect(result.entries[0]?.attentionSignals).toMatchObject({
+      overdue: 0,
+      oldestOverdueItemId: null,
+    })
+    expect(result.entries[1]?.attentionSignals).toEqual({
       overdue: 3,
+      oldestOverdueItemId: OVERDUE_ITEM,
       itemsToTriage: 4,
       escalated: 2,
       goalsBehindPace: 1,
-      needsAttention: 5,
     })
     expect(result.totals).toEqual({
       propertyCount: 2,

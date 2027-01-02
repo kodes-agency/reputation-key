@@ -185,7 +185,7 @@ describe('the loaders that hold the page for a side read', () => {
           .map((key) => hashKey(key))
           .sort(),
       )
-      for (const timeRange of ['all', '30d']) {
+      for (const timeRange of ['all', '28d']) {
         expect(
           queryClient.getQueryData(
             dashboardKeys.property({ propertyId: PROPERTY, timeRange }),

@@ -2,25 +2,26 @@ import { describe, expect, it } from 'vitest'
 import { replyTimeMissing } from './reply-time-missing'
 
 describe('replyTimeMissing', () => {
-  it('is nothing missing when there is an average', () => {
-    expect(replyTimeMissing(true, { replyRate: 40, avgReplyHours: 6 })).toBeNull()
+  const figures = { reviews: 10, replied: 6, medianReplyHours: 6, timedReplies: 5 }
+  const untimed = { medianReplyHours: null, timedReplies: 0 }
+
+  it('is nothing missing from five replies with a time', () => {
+    expect(replyTimeMissing(figures)).toBeNull()
   })
 
   it('says there were no reviews before it says there were no replies', () => {
-    expect(replyTimeMissing(false, { replyRate: 0, avgReplyHours: null })).toBe(
-      'no_reviews',
-    )
+    expect(replyTimeMissing({ reviews: 0, replied: 0, ...untimed })).toBe('no_reviews')
   })
 
-  it('says nothing was replied to only when the reply rate is zero', () => {
-    expect(replyTimeMissing(true, { replyRate: 0, avgReplyHours: null })).toBe(
-      'no_replies',
-    )
+  it('says nothing was replied to only when no review has a reply', () => {
+    expect(replyTimeMissing({ ...figures, replied: 0, ...untimed })).toBe('no_replies')
   })
 
-  it('says the replies have no time when reviews were replied to on Google', () => {
-    expect(replyTimeMissing(true, { replyRate: 40, avgReplyHours: null })).toBe(
-      'no_reply_times',
-    )
+  it('says the reply times are too few when Google gave none', () => {
+    expect(replyTimeMissing({ ...figures, ...untimed })).toBe('too_few_reply_times')
+  })
+
+  it('says the reply times are too few below five, as Ratings does', () => {
+    expect(replyTimeMissing({ ...figures, timedReplies: 4 })).toBe('too_few_reply_times')
   })
 })

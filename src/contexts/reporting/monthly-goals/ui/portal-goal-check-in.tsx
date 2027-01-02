@@ -42,6 +42,8 @@ type Props = Readonly<{
   onAnswered: () => Promise<void>
   /** Opens the change sheet, for "Other number"; without it there is no such choice. */
   openSheet?: (intent: PortalGoalSheetIntent) => void
+  /** No filled choice, on a page with another action to lead with. */
+  quiet?: boolean
 }>
 
 /** Refusals that mean the card is behind: it is read again, and the check-in with it. */
@@ -113,7 +115,7 @@ function useAnswers({ goal, checkIn, propertyId, commands, onAnswered }: Props) 
 }
 
 export function PortalGoalCheckIn(props: Props) {
-  const { goal, checkIn, openSheet, propertyId } = props
+  const { goal, checkIn, openSheet, propertyId, quiet } = props
   const answers = useAnswers(props)
   const { words } = answers
   const use =
@@ -167,6 +169,7 @@ export function PortalGoalCheckIn(props: Props) {
         ]}
         busy={answers.pending}
         note={words.note}
+        quiet={quiet}
       />
       <PortalGoalMissedTwice missedTwice={checkIn.missedTwice} propertyId={propertyId} />
     </>

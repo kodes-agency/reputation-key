@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import { inboxCachePolicy, mergeInboxCommandItem } from './inbox-cache-policy'
-import { inboxKeys } from '#/shared/queries/query-keys'
+import { dashboardKeys, inboxKeys } from '#/shared/queries/query-keys'
 import { InboxAccessLost, watchInboxAccess } from './inbox-access-policy'
 import { ReviewSetUnavailable } from './inbox-search-schema'
 import type { InboxItem, InboxItemDetailResult } from '#/contexts/reputation/public-api'
@@ -34,6 +34,8 @@ const makeFakeQc = () => {
 }
 
 const ID = 'item-1'
+/** Overview and the property list, marked old with the folders. */
+const PROPERTY_PAGES = [dashboardKeys.properties(), dashboardKeys.fleets()]
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -760,7 +762,8 @@ describe('inboxCachePolicy.onItemFolderChanged', () => {
     expect(invalidated).toContainEqual(inboxKeys.lists())
     expect(invalidated).toContainEqual(inboxKeys.counts())
     expect(invalidated).toContainEqual(inboxKeys.lastVisitCount())
-    expect(invalidated).toHaveLength(4)
+    // And the two pages that name open work, `inbox-property-pages-staleness.test.ts`.
+    expect(invalidated).toHaveLength(4 + PROPERTY_PAGES.length)
   })
 
   it('does not invalidate the detail query it only ever write-through patches', () => {
@@ -778,7 +781,11 @@ describe('inboxCachePolicy.onListReplySettled', () => {
 
     inboxCachePolicy.onListReplySettled(qc)
 
-    expect(invalidated).toEqual([inboxKeys.counts(), inboxKeys.lastVisitCount()])
+    expect(invalidated).toEqual([
+      inboxKeys.counts(),
+      inboxKeys.lastVisitCount(),
+      ...PROPERTY_PAGES,
+    ])
     expect(invalidated).not.toContainEqual(inboxKeys.lists())
   })
 })
@@ -793,6 +800,7 @@ describe('inboxCachePolicy.onBulkCommandSettled', () => {
       inboxKeys.lists(),
       inboxKeys.counts(),
       inboxKeys.lastVisitCount(),
+      ...PROPERTY_PAGES,
     ])
   })
 })

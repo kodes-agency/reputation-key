@@ -78,7 +78,7 @@ it today:
 
 - `/inbox?propertyId=X` is a deep link, written by notices and emails that are
   about one Property (`notificationLink`) and by that Property's own pages (its
-  overview and attention band, its guest insights, its Portals' results). It
+  Overview, its guest insights, its Portals' results). It
   narrows the list and the queue counts to that Property (`use-inbox-page.ts`),
   exactly as that Property's Reviews page does; it is a filter.
 - `/settings/notifications?propertyId=X` names the Property whose notification

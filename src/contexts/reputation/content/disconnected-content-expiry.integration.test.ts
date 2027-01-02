@@ -249,7 +249,6 @@ async function servingReads(at: Date) {
     snippet: await eligible.getReviewSnippetById(REVIEW, ORG),
     snippets: (await eligible.getReviewSnippetsByIds([REVIEW], ORG)).size,
     rating: await eligible.getEligibleRatingById(REVIEW, ORG),
-    recent: await stats.getRecentReviews(ORG, PROPERTY, 5),
     period: await stats.getPeriodStats(ORG, PROPERTY, ...window),
   }
 }
@@ -276,7 +275,6 @@ describe('disconnected Google content expiry', () => {
       const served = await servingReads(beforeDeadline)
       expect(served.byId?.text).toBe('Retained provider review')
       expect(served.search).toEqual([REVIEW])
-      expect(served.recent.map((row) => row.text)).toEqual(['Retained provider review'])
       expect(served.period.count).toBe(1)
       fixture.setTime(beforeDeadline)
       await stop()
@@ -327,7 +325,6 @@ describe('disconnected Google content expiry', () => {
         snippet: { status: 'not_found' },
         snippets: 0,
         rating: null,
-        recent: [],
         period: { count: 0 },
       })
       const proof = await getPool().query(

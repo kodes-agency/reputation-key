@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReplyPublicationCheckResult } from '#/contexts/reputation/public-api'
 import type { InboxItemDetailResult } from '#/contexts/reputation/public-api'
-import { inboxKeys } from '#/shared/queries/query-keys'
+import { dashboardKeys, inboxKeys } from '#/shared/queries/query-keys'
 import { inboxCachePolicy } from '../../../inbox/ui/page/inbox-cache-policy'
 import { replyCheckMutationOptions } from './reply-check-feedback'
 
@@ -136,7 +136,12 @@ describe('inboxCachePolicy reply changes', () => {
       reply,
     })
     expect(qc.getQueryData(inboxKeys.notes(ID))).toEqual([])
-    expect(invalidated).toEqual([inboxKeys.lists(), inboxKeys.counts()])
+    expect(invalidated).toEqual([
+      inboxKeys.lists(),
+      inboxKeys.counts(),
+      dashboardKeys.properties(),
+      dashboardKeys.fleets(),
+    ])
   })
 
   it("files a result under its own review's item, never under another open one", () => {
@@ -187,6 +192,8 @@ describe('inboxCachePolicy reply changes', () => {
       inboxKeys.detail('item-a'),
       inboxKeys.lists(),
       inboxKeys.counts(),
+      dashboardKeys.properties(),
+      dashboardKeys.fleets(),
     ])
     expect(qc.getQueryState(inboxKeys.detail('item-a'))?.isInvalidated).toBe(true)
     expect(qc.getQueryState(inboxKeys.detail('item-b'))?.isInvalidated).toBe(false)

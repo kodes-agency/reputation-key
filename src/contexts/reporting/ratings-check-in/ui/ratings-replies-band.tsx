@@ -37,7 +37,7 @@ export function RatingsRepliesBand({
     <CheckInSection
       title="Replies on Google"
       layout="report"
-      answer={view.answer}
+      answer={view.answer === '' ? undefined : view.answer}
       hint={view.hint}
     >
       <div className="flex flex-col gap-3 py-2">
@@ -55,7 +55,7 @@ export function RatingsRepliesBand({
                   label="Reviews with a reply"
                 />
                 <div>
-                  <Button variant="link" asChild>
+                  <Button variant="link" size="inline" touch asChild>
                     <Link
                       to="/inbox"
                       search={{

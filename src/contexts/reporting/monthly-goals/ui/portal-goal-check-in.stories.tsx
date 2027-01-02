@@ -146,7 +146,7 @@ async function expectCheckIn(canvas: Canvas) {
   await expectAboveTheCard(canvas)
   // Said once: the card under the strip leaves the month before to it.
   await expect(
-    canvas.getByText('November: 36 of 40 so far. Final figure on Dec 2.'),
+    canvas.getByText('November: 36 of 40. Final figure on Dec 2.'),
   ).toBeVisible()
   const region = regionOf(canvas)
   await expect(
@@ -492,7 +492,7 @@ export const CheckInNothingCounted: Story = {
     const region = regionOf(within(canvasElement))
     // The month before has nothing either: the headline agrees with the fact under it.
     await expect(
-      region.getByText('November: 0 of 40 so far. Final figure on Dec 2.'),
+      region.getByText('November: 0 of 40. Final figure on Dec 2.'),
     ).toBeVisible()
     await expect(
       region.getByText(

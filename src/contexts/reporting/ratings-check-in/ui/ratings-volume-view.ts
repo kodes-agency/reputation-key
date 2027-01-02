@@ -37,6 +37,8 @@ const FEW_REVIEWS = 10
 export type VolumeBarView = Readonly<{
   /** "Nov 3" or "Nov 3 – Nov 9". */
   label: string
+  /** The same days without the year, for under a narrow column; the header names it. */
+  axisLabel: string
   startLocalDate: string
   stars: StarMix
   count: number
@@ -70,6 +72,14 @@ function labelOf(bar: RatingsBar, referenceYear: number): string {
   return windowWords(bar, withYear)
 }
 
+function axisLabelOf(bar: RatingsBar): string {
+  if (bar.unit === 'day') return dayText(bar.startLocalDate)
+  // A week over New Year would name its first year even when no year is asked for.
+  return yearOf(bar.startLocalDate) === yearOf(bar.endLocalDate)
+    ? windowWords(bar)
+    : `${dayText(bar.startLocalDate)} – ${dayText(bar.endLocalDate)}`
+}
+
 function barOf(
   bar: RatingsBar,
   earlier: RatingsBar | null,
@@ -79,6 +89,7 @@ function barOf(
   const stars = bar.stars.reduce((total, n, index) => total + n * (index + 1), 0)
   return {
     label: labelOf(bar, referenceYear),
+    axisLabel: axisLabelOf(bar),
     compared:
       earlier === null
         ? null

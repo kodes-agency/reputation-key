@@ -29,6 +29,14 @@ it('reads the control presets as whole days ending on the last whole day', () =>
     priorEndDate: dates.startDate,
   })
 })
+it('counts 28 whole Property days across New Year', () => {
+  const january = new Date('2027-01-10T08:00:00Z')
+  // 13 Dec 00:00 to 10 Jan 00:00 in Sofia, two hours ahead of UTC.
+  expect(portalResultsWindow('28d', january, 'Europe/Sofia')).toEqual({
+    startDate: new Date('2026-12-12T22:00:00Z'),
+    endDate: new Date('2027-01-09T22:00:00Z'),
+  })
+})
 it('keeps the older day counts rolling, today so far', () => {
   const dates = portalResultsWindow('30d', now, 'UTC')
   expect(dates.startDate).toEqual(new Date('2026-10-05T00:00:00Z'))

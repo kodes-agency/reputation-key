@@ -8,7 +8,7 @@ import {
 } from './portal-goal-check-in.stories.fixtures'
 import { checkInWords, sameNumberWords } from './portal-goal-check-in-view'
 
-/** November while it is read on Dec 1: 36 of 40 so far, final on Dec 2. */
+/** November while it is read on Dec 1: 36 of 40, final on Dec 2. */
 const NOVEMBER_UPDATING: PortalGoalLastMonth = {
   key: '2026-11',
   measure: 'portal_rating_count',
@@ -23,14 +23,14 @@ const headlineOf = (lastMonth: PortalGoalLastMonth | null) =>
   checkInWords(CHECK_IN_OFFER, lastMonth).headline
 
 describe('the month-start check-in, worded', () => {
-  it('the headline: last month so far, then met, or not met neutral, without a check', () => {
+  it('the headline: last month while it is read, then met, or not met neutral, without a check', () => {
     // While November is read.
     expect(headlineOf(NOVEMBER_UPDATING)).toBe(
-      'November: 36 of 40 so far. Final figure on Dec 2.',
+      'November: 36 of 40. Final figure on Dec 2.',
     )
     // Its final figure late: no day already gone is promised.
     expect(headlineOf({ ...NOVEMBER_UPDATING, finalOn: null })).toBe(
-      'November: 36 of 40 so far.',
+      'November: 36 of 40.',
     )
     // No figure to say yet: the card's own updating line.
     expect(headlineOf({ ...NOVEMBER_UPDATING, value: null })).toBe(
@@ -53,7 +53,7 @@ describe('the month-start check-in, worded', () => {
   it('Use 45 only when it differs from 40, recommended first', () => {
     expect(checkInWords(CHECK_IN_OFFER, NOVEMBER_UPDATING)).toEqual({
       label: 'For December',
-      headline: 'November: 36 of 40 so far. Final figure on Dec 2.',
+      headline: 'November: 36 of 40. Final figure on Dec 2.',
       sub: 'Your goal is 40 a month. 45 is recommended for December, a bit above your usual of about 38.',
       use: {
         label: 'Use 45',
@@ -76,7 +76,7 @@ describe('the month-start check-in, worded', () => {
     // nothing either: the headline and the fact under it cannot disagree.
     expect(checkInWords(CHECK_IN_NOTHING, { ...NOVEMBER_UPDATING, value: 0 })).toEqual({
       label: 'For December',
-      headline: 'November: 0 of 40 so far. Final figure on Dec 2.',
+      headline: 'November: 0 of 40. Final figure on Dec 2.',
       sub: 'No recommendation this month: no private ratings in the last 4 weeks.',
       use: null,
       keep: { label: 'Keep 40', toast: 'December stays at 40' },

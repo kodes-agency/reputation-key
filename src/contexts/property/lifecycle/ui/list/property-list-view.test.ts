@@ -30,6 +30,7 @@ const property = (
 const attention = (overrides: Partial<PropertyAttention> = {}): PropertyAttention => ({
   total: 0,
   overdue: 0,
+  oldestOverdueItemId: null,
   itemsToTriage: 0,
   escalated: 0,
   goalsBehindPace: 0,
@@ -57,9 +58,10 @@ const progress = (completedCount: number): PropertySetupProgress => ({
   completedCount,
   stepCount: 7,
   nextStep: completedCount === 7 ? null : step,
+  nextRequiredStep: null,
 })
 
-const ELEGANCE = property('p-elegance', 'Hotel Elegance', {
+const ELMWOOD = property('p-elmwood', 'Hotel Elmwood', {
   address: 'улица „Петко Р. Славейков“ 54, Стара Загора, 6000',
   countryCode: 'BG',
 })
@@ -73,9 +75,9 @@ const GLOBEX = property('p-globex', 'Globex HQ', { lifecycleState: 'suspended' }
 const ACCENTED = property('p-cafe', 'Café Émile')
 
 const rows = buildPropertyListRows(
-  [HARBORLINE, INITECH, ELEGANCE, GLOBEX, KODES, ACCENTED],
+  [HARBORLINE, INITECH, ELMWOOD, GLOBEX, KODES, ACCENTED],
   new Map([
-    ['p-elegance', figures(3.9, 260, 7)],
+    ['p-elmwood', figures(3.9, 260, 7)],
     ['p-harborline', figures(4.3, 412, 4)],
     ['p-kodes', figures(5, 20, 1)],
     ['p-initech', figures(null, 0)],
@@ -83,7 +85,7 @@ const rows = buildPropertyListRows(
     ['p-cafe', figures(5, 20)],
   ]),
   new Map([
-    ['p-elegance', progress(6)],
+    ['p-elmwood', progress(6)],
     ['p-harborline', progress(7)],
     ['p-kodes', progress(5)],
     ['p-initech', progress(1)],
@@ -97,7 +99,7 @@ const names = (list: ReadonlyArray<{ property: PropertyListProperty }>) =>
 describe('buildPropertyListRows', () => {
   it('names the country and marks a paused property', () => {
     const byId = new Map(rows.map((row) => [row.property.id, row]))
-    expect(byId.get('p-elegance')).toMatchObject({ country: 'Bulgaria', paused: false })
+    expect(byId.get('p-elmwood')).toMatchObject({ country: 'Bulgaria', paused: false })
     expect(byId.get('p-globex')).toMatchObject({ country: null, paused: true })
   })
 })
@@ -105,7 +107,7 @@ describe('buildPropertyListRows', () => {
 describe('resolvePropertyListView', () => {
   const ready = { fleet: 'ready', setup: 'ready' } as const
 
-  it('opens on what needs attention first, most first', () => {
+  it('opens on what needs attention first, most urgent first', () => {
     expect(resolvePropertyListView({}, ready)).toMatchObject({
       sort: 'attention',
       dir: 'desc',
@@ -204,9 +206,38 @@ describe('propertyListSearchPatch then resolvePropertyListView', () => {
 })
 
 describe('sortPropertyListRows', () => {
+  it('puts late replies above escalations, and escalations above more work', () => {
+    const waiting = (signals: Partial<PropertyAttention>): PropertyComparison => ({
+      ...figures(4, 30),
+      attention: attention(signals),
+    })
+    const urgent = buildPropertyListRows(
+      [INITECH, ACCENTED, GLOBEX, HARBORLINE],
+      new Map([
+        ['p-cafe', waiting({ total: 15, itemsToTriage: 15 })],
+        ['p-globex', waiting({ total: 249, itemsToTriage: 249, escalated: 1 })],
+        ['p-harborline', waiting({ total: 4, itemsToTriage: 4, overdue: 1 })],
+      ]),
+      undefined,
+    )
+    expect(names(sortPropertyListRows(urgent, 'attention', 'desc'))).toEqual([
+      'Harborline Suites',
+      'Globex HQ',
+      'Café Émile',
+      'Initech Campus',
+    ])
+    // Reversed, a row without figures is still last.
+    expect(names(sortPropertyListRows(urgent, 'attention', 'asc'))).toEqual([
+      'Café Émile',
+      'Globex HQ',
+      'Harborline Suites',
+      'Initech Campus',
+    ])
+  })
+
   it('puts the most work first, then the least set-up, then the name', () => {
     expect(names(sortPropertyListRows(rows, 'attention', 'desc'))).toEqual([
-      'Hotel Elegance',
+      'Hotel Elmwood',
       'Harborline Suites',
       'KODES agency',
       'Initech Campus',
@@ -254,7 +285,7 @@ describe('sortPropertyListRows', () => {
       'Café Émile',
       'Globex HQ',
       'Harborline Suites',
-      'Hotel Elegance',
+      'Hotel Elmwood',
       'Initech Campus',
       'KODES agency',
     ])
@@ -275,9 +306,9 @@ describe('filterPropertyListRows', () => {
     ])
     expect(
       names(filterPropertyListRows(rows, { q: 'СТАРА загора', show: null })),
-    ).toEqual(['Hotel Elegance'])
+    ).toEqual(['Hotel Elmwood'])
     expect(names(filterPropertyListRows(rows, { q: 'bulgaria', show: null }))).toEqual([
-      'Hotel Elegance',
+      'Hotel Elmwood',
       'KODES agency',
     ])
   })
@@ -285,12 +316,12 @@ describe('filterPropertyListRows', () => {
   it('shows what needs attention, what has setup left, or what Google does not link', () => {
     expect(names(filterPropertyListRows(rows, { q: '', show: 'attention' }))).toEqual([
       'Harborline Suites',
-      'Hotel Elegance',
+      'Hotel Elmwood',
       'KODES agency',
     ])
     expect(names(filterPropertyListRows(rows, { q: '', show: 'setup' }))).toEqual([
       'Initech Campus',
-      'Hotel Elegance',
+      'Hotel Elmwood',
       'KODES agency',
     ])
     expect(names(filterPropertyListRows(rows, { q: '', show: 'google' }))).toEqual([

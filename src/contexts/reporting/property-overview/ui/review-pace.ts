@@ -2,8 +2,8 @@ import type { DashboardData } from '#/contexts/reporting/public-api'
 import { addLocalDays, daysBetween } from '#/shared/domain/local-days'
 import { groupByBucket, hasEnoughEvidence } from '#/shared/dashboard/chart-buckets'
 
-// Align on property calendar days, including partial days at the two ends of
-// each rolling window. A DST change must never shift the comparison by a day.
+// Align on property calendar days: both windows are whole days, and a DST
+// change must never shift the comparison by a day.
 export function reviewPace({
   reviewVolume,
   volumeComparison,

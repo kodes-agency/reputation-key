@@ -225,7 +225,10 @@ export const AnalysisOffWithAction: Story = {
     expect(
       await canvas.findByText(/Turn on AI analysis to see what guests praise/),
     ).toBeVisible()
-    expect(canvas.getByRole('link', { name: 'Turn on AI analysis' })).toBeVisible()
+    const turnOn = canvas.getByRole('link', { name: 'Turn on AI analysis' })
+    expect(turnOn).toBeVisible()
+    // The page's one filled button belongs to its first action.
+    expect(turnOn).toHaveAttribute('data-variant', 'outline')
   },
 }
 

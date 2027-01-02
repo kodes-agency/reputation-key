@@ -21,8 +21,9 @@
 //
 // MIN_EVENTS: below 5 events in either period an average or a share gives the
 // counts only ("1 of 1 replied", "2 reviews (5★, 4★)"): no average, no percent,
-// no change. This replaces the "10 in each period" floors, except the Fleet
-// rating-drop flag, which keeps 10 (owner decision 2026-12-01).
+// no change. This replaces the "10 in each period" floors, except the change of
+// an average on the Portals overview strip, which keeps 10 (owner decision
+// 2026-12-01).
 
 /** How many standard errors a change must reach to be news. */
 export const NOISE_SIGMAS = 2

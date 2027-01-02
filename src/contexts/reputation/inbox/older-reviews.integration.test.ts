@@ -511,7 +511,11 @@ describe.sequential('Older rule: Reviews from before the day the Inbox starts', 
       now: NOW,
     })
 
-    expect(overdue.get(HOTEL)).toEqual({ activeCount: 1, overdueCount: 1 })
+    expect(overdue.get(HOTEL)).toEqual({
+      activeCount: 1,
+      overdueCount: 1,
+      oldestOverdueItemId: fixtureUuid(SCOPE, 'overdue-on-the-line'),
+    })
     expect(await inboxCounts({}).atHotel('open')).toBe(1)
   })
 })

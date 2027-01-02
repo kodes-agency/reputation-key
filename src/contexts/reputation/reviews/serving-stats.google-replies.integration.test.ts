@@ -1,4 +1,4 @@
-// Reply rate and reply status read Google's reply truth, not only RepKey's
+// The reply figures read Google's reply truth, not only RepKey's
 // replies. A reply written directly on Google exists only as a Google reply
 // observation (the head says `live`); the legacy `google_sync` mirror row is
 // deleted once that observation is recorded. Counting `replies` alone showed
@@ -10,7 +10,7 @@
 //  - Its reply time is the published reply's `published_at` (RepKey's own
 //    reply before a legacy mirror), else the time Google reports for the reply
 //    (`provider_updated_at`, its last edit). A review with neither still
-//    counts for the rate but not for the average: the observation instant is
+//    counts for the rate but not for the time: the observation instant is
 //    when RepKey read Google, not when anyone replied.
 //  - Same period, tenant and serving-eligibility scope as every serving read.
 //
@@ -204,8 +204,8 @@ async function clean(): Promise<void> {
   await pool.query('DELETE FROM reviews WHERE organization_id = ANY($1)', [orgs])
 }
 
-const replyPerformance = (org = ORG, prop = PROP) =>
-  stats.getReplyPerformance(org, prop, PERIOD_START, PERIOD_END)
+const replyFigures = (org = ORG, prop = PROP) =>
+  stats.getReplyFigures(org, prop, PERIOD_START, PERIOD_END)
 
 const hoursAfter = (instant: Date, hours: number) =>
   new Date(instant.getTime() + hours * HOUR_MS)
@@ -237,7 +237,7 @@ afterAll(async () => {
   await pool.end()
 })
 
-describe('getReplyPerformance counts a review as replied when Google shows a reply', () => {
+describe('getReplyFigures counts a review as replied when Google shows a reply', () => {
   it('counts a review whose reply was written directly on Google', async () => {
     const reviewedAt = new Date('2026-10-05T00:00:00.000Z')
     await insertReview(REVIEW.a, { reviewedAt })
@@ -247,10 +247,11 @@ describe('getReplyPerformance counts a review as replied when Google shows a rep
     })
     await insertReview(REVIEW.b)
 
-    expect(await replyPerformance()).toEqual({
+    expect(await replyFigures()).toEqual({
       totalReviews: 2,
       repliedCount: 1,
-      avgReplyHours: 5,
+      medianReplyHours: 5,
+      medianTimedCount: 1,
     })
   })
 
@@ -260,10 +261,11 @@ describe('getReplyPerformance counts a review as replied when Google shows a rep
     await insertReply(REVIEW.a, { publishedAt: hoursAfter(reviewedAt, 3) })
     await insertReview(REVIEW.b)
 
-    expect(await replyPerformance()).toEqual({
+    expect(await replyFigures()).toEqual({
       totalReviews: 2,
       repliedCount: 1,
-      avgReplyHours: 3,
+      medianReplyHours: 3,
+      medianTimedCount: 1,
     })
   })
 
@@ -282,10 +284,11 @@ describe('getReplyPerformance counts a review as replied when Google shows a rep
 
     // Each source has its own time, so the 6 h shows which one was read:
     // RepKey's own reply, not the earlier mirror (2) or Google's time (9).
-    expect(await replyPerformance()).toEqual({
+    expect(await replyFigures()).toEqual({
       totalReviews: 1,
       repliedCount: 1,
-      avgReplyHours: 6,
+      medianReplyHours: 6,
+      medianTimedCount: 1,
     })
   })
 
@@ -298,10 +301,11 @@ describe('getReplyPerformance counts a review as replied when Google shows a rep
     })
     await insertReview(REVIEW.b)
 
-    expect(await replyPerformance()).toEqual({
+    expect(await replyFigures()).toEqual({
       totalReviews: 2,
       repliedCount: 1,
-      avgReplyHours: 8,
+      medianReplyHours: 8,
+      medianTimedCount: 1,
     })
   })
 
@@ -319,23 +323,23 @@ describe('getReplyPerformance counts a review as replied when Google shows a rep
       contentExpiresAt: EXPIRED_AT,
     })
 
-    expect(await replyPerformance()).toEqual({
+    expect(await replyFigures()).toEqual({
       totalReviews: 1,
       repliedCount: 1,
-      avgReplyHours: 5,
+      medianReplyHours: 5,
+      medianTimedCount: 1,
     })
-    const recent = await stats.getRecentReviews(ORG, PROP, 10)
-    expect(recent.map((row) => row.replyStatus)).toEqual(['published'])
   })
 
   it('does not count a review whose Google reply is gone', async () => {
     await insertReview(REVIEW.a)
     await insertGoogleReply(REVIEW.a, { state: 'absent' })
 
-    expect(await replyPerformance()).toEqual({
+    expect(await replyFigures()).toEqual({
       totalReviews: 1,
       repliedCount: 0,
-      avgReplyHours: null,
+      medianReplyHours: null,
+      medianTimedCount: 0,
     })
   })
 
@@ -343,10 +347,11 @@ describe('getReplyPerformance counts a review as replied when Google shows a rep
     await insertReview(REVIEW.a)
     await insertReply(REVIEW.a, { status: 'pending_approval' })
 
-    expect(await replyPerformance()).toEqual({
+    expect(await replyFigures()).toEqual({
       totalReviews: 1,
       repliedCount: 0,
-      avgReplyHours: null,
+      medianReplyHours: null,
+      medianTimedCount: 0,
     })
   })
 
@@ -358,10 +363,11 @@ describe('getReplyPerformance counts a review as replied when Google shows a rep
       providerUpdatedAt: new Date('2026-10-06T00:00:00.000Z'),
     })
 
-    expect(await replyPerformance()).toEqual({
+    expect(await replyFigures()).toEqual({
       totalReviews: 1,
       repliedCount: 0,
-      avgReplyHours: null,
+      medianReplyHours: null,
+      medianTimedCount: 0,
     })
   })
 
@@ -373,10 +379,11 @@ describe('getReplyPerformance counts a review as replied when Google shows a rep
       providerUpdatedAt: new Date('2026-09-21T00:00:00.000Z'),
     })
 
-    expect(await replyPerformance()).toEqual({
+    expect(await replyFigures()).toEqual({
       totalReviews: 1,
       repliedCount: 0,
-      avgReplyHours: null,
+      medianReplyHours: null,
+      medianTimedCount: 0,
     })
   })
 
@@ -394,28 +401,31 @@ describe('getReplyPerformance counts a review as replied when Google shows a rep
       providerUpdatedAt: new Date('2026-10-05T01:00:00.000Z'),
     })
 
-    expect(await replyPerformance()).toEqual({
+    expect(await replyFigures()).toEqual({
       totalReviews: 1,
       repliedCount: 0,
-      avgReplyHours: null,
+      medianReplyHours: null,
+      medianTimedCount: 0,
     })
     // The same fixture counts for its own tenant, so the zero above is the
     // tenant filter and not a fixture that never counts.
-    expect(await replyPerformance(OTHER_ORG, OTHER_PROP)).toEqual({
+    expect(await replyFigures(OTHER_ORG, OTHER_PROP)).toEqual({
       totalReviews: 1,
       repliedCount: 1,
-      avgReplyHours: 1,
+      medianReplyHours: 1,
+      medianTimedCount: 1,
     })
     // Another tenant's id with this Property's id reads nothing at all.
-    expect(await replyPerformance(OTHER_ORG, PROP)).toEqual({
+    expect(await replyFigures(OTHER_ORG, PROP)).toEqual({
       totalReviews: 0,
       repliedCount: 0,
-      avgReplyHours: null,
+      medianReplyHours: null,
+      medianTimedCount: 0,
     })
   })
 })
 
-describe('getReplyPerformance reply time', () => {
+describe('getReplyFigures reply time', () => {
   it("uses RepKey's publish time, else Google's reply time, and never the time RepKey read Google", async () => {
     const atA = new Date('2026-10-02T00:00:00.000Z')
     const atB = new Date('2026-10-03T00:00:00.000Z')
@@ -444,12 +454,13 @@ describe('getReplyPerformance reply time', () => {
     // D: no reply.
     await insertReview(REVIEW.d)
 
-    // (10 + 4) / 2 = 7. Google's time for A would make it 38; C's read time
-    // would make it 5; B's read time would make it 79.
-    expect(await replyPerformance()).toEqual({
+    // Halfway between 10 and 4 is 7. Google's time for A would make it 38; C's read
+    // time would make it 4; B's read time would make it 113.
+    expect(await replyFigures()).toEqual({
       totalReviews: 4,
       repliedCount: 3,
-      avgReplyHours: 7,
+      medianReplyHours: 7,
+      medianTimedCount: 2,
     })
   })
 
@@ -463,77 +474,28 @@ describe('getReplyPerformance reply time', () => {
     })
 
     // The latest publish time of either row would make it 20.
-    expect(await replyPerformance()).toEqual({
+    expect(await replyFigures()).toEqual({
       totalReviews: 1,
       repliedCount: 1,
-      avgReplyHours: 2,
+      medianReplyHours: 2,
+      medianTimedCount: 1,
     })
   })
 
-  it('has no average when no replied review has a reply time', async () => {
+  it('has no reply time when no replied review has one', async () => {
     await insertReview(REVIEW.a)
     await insertGoogleReply(REVIEW.a, { state: 'live', providerUpdatedAt: null })
 
-    expect(await replyPerformance()).toEqual({
+    expect(await replyFigures()).toEqual({
       totalReviews: 1,
       repliedCount: 1,
-      avgReplyHours: null,
+      medianReplyHours: null,
+      medianTimedCount: 0,
     })
-  })
-})
-
-describe('getRecentReviews reply status', () => {
-  const statusOf = async (id: string) => {
-    const rows = await stats.getRecentReviews(ORG, PROP, 10)
-    return rows.find((row) => row.id === id)?.replyStatus
-  }
-
-  it('is published when Google shows a reply RepKey never sent', async () => {
-    await insertReview(REVIEW.a)
-    await insertGoogleReply(REVIEW.a, { state: 'live', providerUpdatedAt: null })
-
-    expect(await statusOf(REVIEW.a)).toBe('published')
-  })
-
-  it('is published when Google shows a reply and a RepKey draft is open', async () => {
-    await insertReview(REVIEW.a)
-    await insertGoogleReply(REVIEW.a, { state: 'live', providerUpdatedAt: null })
-    await insertReply(REVIEW.a, { status: 'draft' })
-
-    expect(await statusOf(REVIEW.a)).toBe('published')
-  })
-
-  it('is a draft when only a RepKey draft exists', async () => {
-    await insertReview(REVIEW.a)
-    await insertReply(REVIEW.a, { status: 'draft' })
-
-    expect(await statusOf(REVIEW.a)).toBe('draft')
-  })
-
-  it('is none for an empty reply kept with its publication record', async () => {
-    await insertReview(REVIEW.a)
-    await insertReply(REVIEW.a, { status: 'draft' })
-    await pool.query(
-      `UPDATE replies SET text = '', publication_state = 'cancelled', publication_cycle = 1
-       WHERE review_id = $1 AND organization_id = $2`,
-      [REVIEW.a, ORG],
-    )
-
-    expect(await statusOf(REVIEW.a)).toBe('none')
-  })
-
-  it('is none when the Google reply is gone and RepKey sent nothing', async () => {
-    await insertReview(REVIEW.a)
-    await insertGoogleReply(REVIEW.a, { state: 'absent' })
-
-    expect(await statusOf(REVIEW.a)).toBe('none')
   })
 })
 
 describe('getReplyFigures typical reply time', () => {
-  const figures = (org = ORG, prop = PROP) =>
-    stats.getReplyFigures(org, prop, PERIOD_START, PERIOD_END)
-
   it('is the median of the reply times, not the mean', async () => {
     const reviewedAt = new Date('2026-10-05T00:00:00.000Z')
     // 1 h, 2 h and 50 h: the mean is 17.7 h, the middle one is 2 h.
@@ -550,7 +512,7 @@ describe('getReplyFigures typical reply time', () => {
     }
     await insertReview(REVIEW.d, { reviewedAt })
 
-    expect(await figures()).toEqual({
+    expect(await replyFigures()).toEqual({
       totalReviews: 4,
       repliedCount: 3,
       medianReplyHours: 2,
@@ -571,7 +533,7 @@ describe('getReplyFigures typical reply time', () => {
       providerUpdatedAt: hoursAfter(reviewedAt, 6),
     })
 
-    expect(await figures()).toEqual({
+    expect(await replyFigures()).toEqual({
       totalReviews: 2,
       repliedCount: 2,
       medianReplyHours: 6,
@@ -583,13 +545,13 @@ describe('getReplyFigures typical reply time', () => {
     await insertReview(REVIEW.a)
     await insertGoogleReply(REVIEW.a, { state: 'live', providerUpdatedAt: null })
 
-    expect(await figures()).toEqual({
+    expect(await replyFigures()).toEqual({
       totalReviews: 1,
       repliedCount: 1,
       medianReplyHours: null,
       medianTimedCount: 0,
     })
-    expect(await figures(OTHER_ORG, PROP)).toEqual({
+    expect(await replyFigures(OTHER_ORG, PROP)).toEqual({
       totalReviews: 0,
       repliedCount: 0,
       medianReplyHours: null,

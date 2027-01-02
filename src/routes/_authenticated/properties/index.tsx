@@ -113,6 +113,7 @@ function PropertyListRoute() {
         attention: {
           total: entry.totalAttention,
           overdue: signals.overdue,
+          oldestOverdueItemId: signals.oldestOverdueItemId,
           itemsToTriage: signals.itemsToTriage,
           escalated: signals.escalated,
           goalsBehindPace: signals.goalsBehindPace,
@@ -129,6 +130,7 @@ function PropertyListRoute() {
             completedCount: entry.completedCount,
             stepCount: entry.stepCount,
             nextStep: entry.nextStep,
+            nextRequiredStep: entry.nextRequiredStep,
           },
         ]),
       )

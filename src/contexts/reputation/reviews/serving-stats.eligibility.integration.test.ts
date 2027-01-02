@@ -4,8 +4,8 @@
 // never DB now().
 //
 // Moved from dashboard/infrastructure/repositories/review-stats-eligibility
-// .test.ts (getRecentReviews case) and extended to the aggregate reads that
-// previously read review content without the eligibility predicate.
+// .test.ts and extended to the aggregate reads that previously read review
+// content without the eligibility predicate.
 
 import { GOOGLE_LOCATION_PRIMARY_RESOURCE } from '#/shared/testing/google-provider-identifiers-v1'
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
@@ -107,42 +107,6 @@ beforeEach(async () => {
 })
 
 describe('ReviewServingStats eligibility (BQC-5.5 / ADR 0031)', () => {
-  it('getRecentReviews serves only eligible content: expired and clock-less rows are excluded', async () => {
-    await insertEligibilityFixture()
-
-    const stats = createStats(db)
-    const rows = await stats.getRecentReviews(ORG, PROP, 10)
-
-    expect(rows).toHaveLength(1)
-    expect(rows[0].text).toBe('Great stay')
-  })
-
-  it('getRecentReviews returns the review instant as a Date and the rating as a number, as its port says', async () => {
-    // The driver hands a timestamptz back as text unless the selection carries
-    // a decoder, and a raw `sql` template carries none. The row then travelled
-    // to the dashboard typed `Date` while holding "2026-09-12 08:30:00+00".
-    const reviewedAt = new Date('2026-09-12T08:30:00.000Z')
-    await insertReview(
-      REVIEW_IDS.eligible,
-      new Date(Date.now() + 10 * DAY_MS),
-      4,
-      reviewedAt,
-    )
-
-    const rows = await createStats(db).getRecentReviews(ORG, PROP, 10)
-
-    expect(rows).toEqual([
-      {
-        id: REVIEW_IDS.eligible,
-        rating: 4,
-        text: 'Great stay',
-        reviewedAt,
-        replyStatus: 'none',
-      },
-    ])
-    expect(rows[0]?.reviewedAt).toBeInstanceOf(Date)
-  })
-
   it('getPeriodStats excludes expired and clock-less content from count and average', async () => {
     await insertEligibilityFixture({ eligible: 4 })
 
@@ -195,7 +159,7 @@ describe('ReviewServingStats eligibility (BQC-5.5 / ADR 0031)', () => {
     expect(rows.find((b) => b.stars === 1)?.count).toBe(0)
   })
 
-  it('getReplyPerformance treats a reply of an expired review as not servable', async () => {
+  it('getReplyFigures treats a reply of an expired review as not servable', async () => {
     await insertEligibilityFixture()
     // Published reply attached to the EXPIRED review — it must not count.
     await db.execute(sql`
@@ -207,7 +171,7 @@ describe('ReviewServingStats eligibility (BQC-5.5 / ADR 0031)', () => {
     `)
 
     const stats = createStats(db)
-    const result = await stats.getReplyPerformance(
+    const result = await stats.getReplyFigures(
       ORG,
       PROP,
       new Date(Date.now() - DAY_MS),
@@ -216,6 +180,6 @@ describe('ReviewServingStats eligibility (BQC-5.5 / ADR 0031)', () => {
 
     expect(result.totalReviews).toBe(1)
     expect(result.repliedCount).toBe(0)
-    expect(result.avgReplyHours).toBeNull()
+    expect(result.medianReplyHours).toBeNull()
   })
 })

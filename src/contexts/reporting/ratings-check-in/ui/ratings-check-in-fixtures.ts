@@ -202,6 +202,27 @@ export const QUIET: RatingsCheckIn = {
   shown: { steps: [], recordedSince: null, comparison: { status: 'off' } },
 }
 
+/** The quiet period with the switch on and an earlier period of 2 reviews. */
+export const QUIET_COMPARING: RatingsCheckIn = {
+  ...QUIET,
+  period: PERIOD_PREVIOUS,
+  stars: { current: [0, 0, 0, 0, 0], comparison: [0, 1, 0, 0, 1] },
+  comparisonBars: weeklyBars([0, 1, 0, 0, 1], EARLIER_WEEKS),
+  replies: {
+    status: 'ready',
+    targetMinutes: null,
+    current: QUIET.replies.status === 'ready' ? QUIET.replies.current : BUSY_FIGURES,
+    comparison: {
+      reviews: 2,
+      replied: 1,
+      medianReplyHours: 40,
+      timedReplies: 1,
+      onTime: { status: 'not_measured' },
+    },
+  },
+  shown: { ...QUIET.shown, comparison: { status: 'no_earlier_records' } },
+}
+
 /** A reader who may not reply to reviews sees no reply figures. */
 export const WITHOUT_REPLIES: RatingsCheckIn = { ...BUSY, replies: { status: 'hidden' } }
 

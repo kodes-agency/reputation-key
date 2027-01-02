@@ -49,9 +49,9 @@
 //       ready, the Overview's prompt (after "Performance", before "Guest
 //       voice") names it, "See it" leads to the Portal goals, and "Not now"
 //       hides it, after a reload too; with a goal running this month, the slot
-//       draws the Goals page's card (the month, and each Portal's count in the
-//       list "From your portals"), the "Portal goal below pace"
-//       chip (exactly when `goalPace` says behind) leads to `#portal-goals`,
+//       draws the Goals page's card in its short form (opened: the month, and each
+//       Portal's count in the list "From your portals"), the next action "One goal is below
+//       pace" (exactly when `goalPace` says behind) leads to `#portal-goals`,
 //       and Reception's Results tab says what it brought in toward the goal
 //       (no line on the month's first day, when it has brought nothing in).
 //       Neither page shifts (CLS < 0.1).
@@ -1490,8 +1490,8 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
       },
     })
 
-    // The Overview's slot: the card the Goals page draws, with the running
-    // month on its ruler and each Portal's count in name order, in the list
+    // The Overview's slot: the Goals page's card in its short form. Opened, it has the
+    // running month on its ruler and each Portal's count in name order, in the list
     // "From your portals" at every width.
     await page.goto(`/properties/${propertyId}`)
     await waitForHydration(page)
@@ -1499,6 +1499,7 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
     await expect(
       card.getByRole('heading', { level: 2, name: 'Monthly portal goal' }),
     ).toBeVisible()
+    await clickWhenReady(card.getByRole('button', { name: 'Progress and counts' }))
     await expect(
       card.getByRole('img', {
         name: monthRulerName(soFar, target, pace.state !== 'too_early'),
@@ -1517,16 +1518,19 @@ test.describe('Critical workflow: the Monthly portal goal', () => {
       )
     }
     expect(await shiftOf()).toBeLessThan(CLS_BUDGET)
-    // "Portal goal below pace" exactly when the rule says behind, to the Portal goals.
-    const chip = page.getByRole('link', { name: 'Portal goal below pace' })
+    // "One goal is below pace" exactly when the rule says behind, to the Portal goals.
+    // It leads the brief with a button, or is a row once something more urgent leads.
+    const brief = page.getByRole('region', { name: 'Today’s priority' })
+    const action = brief.getByText('One goal is below pace')
     if (pace.state === 'behind') {
-      await expect(chip).toBeVisible()
-      const href = new URL((await chip.getAttribute('href')) ?? '', BASE_ORIGIN)
-      expect(`${href.pathname}${href.hash}`).toBe(
-        `/properties/${propertyId}/goals#portal-goals`,
-      )
+      await expect(action).toBeVisible()
+      const link = brief.getByRole('link', {
+        name: /^(?:Check progress|One goal is below pace)$/u,
+      })
+      expect(await pathOf(link)).toBe(`/properties/${propertyId}/goals#portal-goals`)
     } else {
-      await expect(chip).toHaveCount(0)
+      await expect(brief).toBeVisible()
+      await expect(action).toHaveCount(0)
     }
 
     // Reception's Results tab: what it brought in toward the goal, above its

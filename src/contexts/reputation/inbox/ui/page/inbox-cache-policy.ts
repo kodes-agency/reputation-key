@@ -20,7 +20,7 @@ import { type InfiniteData, type QueryClient } from '@tanstack/react-query'
 import { matchesExpectedReply, type ReplyRevision } from '#/shared/reply/reply-revision'
 import { savedReplyFields } from '../../../replies/saved-reply.contracts'
 import type { ReplyEditorDetails } from '../../../replies/reply-editor-inputs.contracts'
-import { inboxKeys } from '#/shared/queries/query-keys'
+import { dashboardKeys, inboxKeys } from '#/shared/queries/query-keys'
 import { isUncertainReplyStillChecked } from '#/shared/domain/reply-queue-stage'
 import {
   refreshAfterPendingReads,
@@ -260,17 +260,27 @@ export function polledReplyPublicationChanged(
 // A status change moves the item between folders → sibling list caches,
 // folder-count badges, and the global new-count badge are all stale.
 
+/**
+ * Overview and the property list name and count the open work of these folders.
+ * Neither is on screen beside the Inbox, so they are only marked old: the next
+ * visit reads them again, and no request is sent from here.
+ */
+function markPropertyPagesOld(qc: QueryClient): void {
+  for (const queryKey of [dashboardKeys.properties(), dashboardKeys.fleets()])
+    void qc.invalidateQueries({ queryKey, refetchType: 'none' })
+}
+
 /** Resolves once the lists on screen have been re-read. */
 function invalidateFolderCaches(qc: QueryClient): Promise<void> {
   const listsReread = qc.invalidateQueries({ queryKey: inboxKeys.lists() })
-  qc.invalidateQueries({ queryKey: inboxKeys.counts() })
-  qc.invalidateQueries({ queryKey: inboxKeys.lastVisitCount() })
+  invalidateFolderSummaryCaches(qc)
   return listsReread
 }
 
 function invalidateFolderSummaryCaches(qc: QueryClient): void {
   qc.invalidateQueries({ queryKey: inboxKeys.counts() })
   qc.invalidateQueries({ queryKey: inboxKeys.lastVisitCount() })
+  markPropertyPagesOld(qc)
 }
 
 // One detail read can both close the item and confirm its reply. The two
@@ -283,6 +293,7 @@ function refreshReplyQueues(qc: QueryClient): void {
   queueMicrotask(() => refreshingQueues.delete(qc))
   refreshAfterPendingReads(qc, { queryKey: inboxKeys.lists() })
   void qc.invalidateQueries({ queryKey: inboxKeys.counts() })
+  markPropertyPagesOld(qc)
 }
 
 /**

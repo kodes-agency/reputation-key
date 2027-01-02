@@ -1,9 +1,8 @@
 // Count queries for Dashboard-owned property attention reasons.
 // Inbox supplies overdue Google response-target counts at the use-case boundary;
-// this adapter owns only current Inbox work, escalations, Goal pace, and their
-// distinct work-anchor union. Goal pace is the live month to date of the
-// Property's running count goals held to `goalsBehindPaceByProperty`; a goal is
-// one work anchor, and never an Inbox one, so the union is their sum.
+// this adapter owns only current Inbox work, escalations and Goal pace. Goal pace
+// is the live month to date of the Property's running count goals held to
+// `goalsBehindPaceByProperty`.
 
 import type { Database } from '#/shared/db'
 import { olderReviewSql } from '#/shared/db/older-reviews'
@@ -35,9 +34,7 @@ export const createAttentionSignalsAdapter = (
         async (tx) => ({
           result: await tx.execute(sql`
             WITH inbox_work AS MATERIALIZED (
-              SELECT ${inboxItems.sourceType}::text || ':' ||
-                ${inboxItems.sourceId}::text AS work_key,
-                ${inboxItems.status} AS status,
+              SELECT ${inboxItems.status} AS status,
                 ${inboxItems.sourceType} AS source_type,
                 ${inboxItems.isEscalated} AS is_escalated,
                 ${inboxItems.escalationResolvedAt} AS escalation_resolved_at
@@ -58,9 +55,13 @@ export const createAttentionSignalsAdapter = (
               (SELECT count(*) FROM inbox_work WHERE status = 'open' AND source_type = 'feedback')
                 AS private_feedback,
               (SELECT count(*) FROM inbox_work
-                WHERE is_escalated = true AND escalation_resolved_at IS NULL)
+                WHERE status = 'open'
+                  AND is_escalated = true AND escalation_resolved_at IS NULL)
                 AS escalated,
-              (SELECT count(*) FROM inbox_work) AS inbox_attention_work
+              (SELECT count(*) FROM inbox_work
+                WHERE status <> 'open'
+                  AND is_escalated = true AND escalation_resolved_at IS NULL)
+                AS closed_escalated
           `),
           goalMonths: await readRunningCountMonths(tx, {
             organizationId,
@@ -74,19 +75,17 @@ export const createAttentionSignalsAdapter = (
             items_to_triage?: string | number
             private_feedback?: string | number
             escalated?: string | number
-            inbox_attention_work?: string | number
+            closed_escalated?: string | number
           }
         | undefined
-      const goalsBehindPace =
-        goalsBehindPaceByProperty(goalMonths, now).get(propertyId) ?? 0
       return {
         // The use-case boundary replaces this neutral value from Inbox's target read.
         overdue: 0,
         privateFeedback: Number(row?.private_feedback ?? 0),
         itemsToTriage: Number(row?.items_to_triage ?? 0),
         escalated: Number(row?.escalated ?? 0),
-        goalsBehindPace,
-        attentionWork: Number(row?.inbox_attention_work ?? 0) + goalsBehindPace,
+        closedEscalated: Number(row?.closed_escalated ?? 0),
+        goalsBehindPace: goalsBehindPaceByProperty(goalMonths, now).get(propertyId) ?? 0,
       }
     })
   },

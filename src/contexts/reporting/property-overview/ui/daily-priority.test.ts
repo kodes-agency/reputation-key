@@ -1,35 +1,64 @@
 import { describe, it, expect } from 'vitest'
-import { dailyPriority } from './daily-priority'
+import { dailyActions } from './daily-priority'
+
 const none = {
   overdue: 0,
+  oldestOverdueItemId: null,
   privateFeedback: 0,
   itemsToTriage: 0,
   goalsBehindPace: 0,
   escalated: 0,
-  needsAttention: 0,
-  ratingDrop: false,
+  closedEscalated: 0,
+  escalatedItem: null,
 }
-describe('Daily brief priorities', () => {
-  it('moves to the next eligible action when a report closes or ages out', () => {
-    const goals = { ...none, goalsBehindPace: 1 }
-    const feedback = { ...goals, privateFeedback: 1 }
-    const overdue = { ...feedback, overdue: 1 }
-    expect(
-      dailyPriority(overdue, 1, { count: 2, title: 'Report', latest: '2026-03-01' }),
-    ).toBe('report')
-    expect(dailyPriority(overdue, 1, 'none')).toBe('overdue')
-    expect(dailyPriority(feedback, 1, 'none')).toBe('feedback')
-    expect(dailyPriority(goals, 1, 'none')).toBe('portal')
-    expect(dailyPriority(goals, 0, 'none')).toBe('goal')
-    expect(dailyPriority(none, 0, 'none')).toBe('quiet')
+const everything = {
+  overdue: 1,
+  oldestOverdueItemId: null,
+  privateFeedback: 1,
+  itemsToTriage: 5,
+  goalsBehindPace: 1,
+  escalated: 1,
+  closedEscalated: 1,
+  escalatedItem: null,
+}
+const report = { count: 2, title: 'Report', latest: '2026-03-01' }
+
+describe('Daily brief actions', () => {
+  it('lists every action that is true, the most urgent first', () => {
+    expect(dailyActions(everything, 1, report)).toEqual([
+      'report',
+      'overdue',
+      'escalation',
+      'feedback',
+      'portal',
+      'goal',
+    ])
   })
+
+  it('names the open items only when nothing more specific is waiting', () => {
+    expect(dailyActions({ ...none, itemsToTriage: 8 }, 0, 'none')).toEqual(['triage'])
+    expect(
+      dailyActions({ ...none, itemsToTriage: 8, goalsBehindPace: 1 }, 0, 'none'),
+    ).toEqual(['goal'])
+  })
+
+  it('never makes an action of a closed item that is still marked escalated', () => {
+    expect(dailyActions({ ...none, closedEscalated: 1 }, 0, 'none')).toEqual([])
+  })
+
+  it('lists no private feedback for a reader who is not told about it', () => {
+    const { privateFeedback: _withheld, ...signals } = none
+    expect(dailyActions(signals, 0, 'none')).toEqual([])
+  })
+
   it.each(['checking', 'unavailable'] as const)(
-    'distinguishes %s from quiet without hiding other work',
+    'does not hide other work while a check is %s',
     (status) => {
-      expect(dailyPriority(none, 0, status)).toBe(status)
-      expect(dailyPriority(none, status, 'none')).toBe(status)
-      expect(dailyPriority({ ...none, goalsBehindPace: 1 }, status, 'none')).toBe('goal')
-      expect(dailyPriority({ ...none, escalated: 1 }, 0, status)).toBe('escalation')
+      expect(dailyActions(none, 0, status)).toEqual([])
+      expect(dailyActions({ ...none, escalated: 1 }, 0, status)).toEqual(['escalation'])
+      expect(dailyActions({ ...none, goalsBehindPace: 1 }, status, 'none')).toEqual([
+        'goal',
+      ])
     },
   )
 })

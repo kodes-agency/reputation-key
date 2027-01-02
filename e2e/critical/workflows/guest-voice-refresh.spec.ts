@@ -19,7 +19,7 @@ import { randomUUID } from 'node:crypto'
 import type { Page, Route, APIResponse } from '@playwright/test'
 import { test, expect } from '../../helpers/error-detection'
 import { signIn } from '../../helpers/auth'
-import { waitForHydration } from '../../helpers/interaction'
+import { clickWhenReady, waitForHydration } from '../../helpers/interaction'
 import { requireE2eSeedState } from '../../helpers/seed-state'
 import { callServerFn, callServerFnGet, serverFnUrl } from '../../helpers/server-fn'
 import {
@@ -512,9 +512,10 @@ test.describe('Critical workflow: Guest voice keeps up with an import', () => {
       await page.locator(`a[href="${property}"]`).first().click()
       await expect(page.getByRole('region', { name: 'Today’s priority' })).toBeVisible()
       await expect.poll(finished).toEqual([2, 2])
-      await expect(page.locator('[data-slot="portal-goal-overview"]')).toContainText(
-        'December',
-      )
+      // The month is named in the part of the goal's card that opens.
+      const goal = page.locator('[data-slot="portal-goal-overview"]')
+      await clickWhenReady(goal.getByRole('button', { name: 'Progress and counts' }))
+      await expect(goal).toContainText('December')
       ratings.stop()
       portals.stop()
     })

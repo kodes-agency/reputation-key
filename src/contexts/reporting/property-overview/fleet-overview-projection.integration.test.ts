@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { Database } from '#/shared/db'
-import { organizationId, propertyId, userId } from '#/shared/domain/ids'
+import { inboxItemId, organizationId, propertyId, userId } from '#/shared/domain/ids'
 import type { PropertyId } from '#/shared/domain/ids'
 import {
   holdTransaction,
@@ -22,6 +22,7 @@ const NOW = new Date('2026-08-09T12:00:00.000Z')
 const ORG = organizationId(`org-fleet-projection-integration-${randomUUID()}`)
 const PROPERTY_COUNT = 5_000
 const REVIEW_IDS = [randomUUID(), randomUUID(), randomUUID(), randomUUID()] as const
+const OVERDUE_ITEM = inboxItemId(randomUUID())
 const METRIC_SOURCE_PREFIX = `fleet-source-${randomUUID()}`
 const CORRECTION_SOURCE_EVENT = `fleet-correction-${randomUUID()}`
 
@@ -41,8 +42,16 @@ const inboxTargets = {
   }) =>
     new Map(
       input.propertyIds.map((id) => {
-        const overdueCount = id === properties[0]!.propertyId ? 1 : 0
-        return [id, { activeCount: overdueCount, overdueCount }]
+        const overdue = id === properties[0]!.propertyId
+        const count = overdue ? 1 : 0
+        return [
+          id,
+          {
+            activeCount: count,
+            overdueCount: count,
+            oldestOverdueItemId: overdue ? OVERDUE_ITEM : null,
+          },
+        ]
       }),
     ),
 }
@@ -302,6 +311,16 @@ async function seedRunningGoalMonth(month: RunningGoalMonth): Promise<void> {
   })
 }
 
+/** The row and the total of one Property, for a reader who sees no goals. */
+const readWithoutGoals = (property: PropertyId) =>
+  createFleetOverviewProjectionAdapter(db).read({
+    organizationId: ORG,
+    accessiblePropertyIds: [property],
+    goalReadEnabled: false,
+    cursor: null,
+    now: NOW,
+  })
+
 describe('fleet overview projection integration', () => {
   it('pages the real getFleetOverview projection at constant query count for 5,000 properties', async () => {
     const projection = createFleetOverviewProjectionAdapter(db)
@@ -372,13 +391,30 @@ describe('fleet overview projection integration', () => {
       attentionSignals: {
         overdue: 1,
         itemsToTriage: 2,
-        escalated: 3,
+        escalated: 2,
         goalsBehindPace: 1,
-        needsAttention: 4,
       },
-      totalAttention: 4,
+      totalAttention: 3,
     })
   }, 30_000)
+
+  it('does not count a closed item that is still marked escalated', async () => {
+    const property = properties[87]!.propertyId
+    await client.query(
+      `INSERT INTO inbox_items (
+         organization_id, property_id, source_type, source_id, status,
+         is_escalated, escalated_at, source_date
+       ) VALUES ($1, $2, 'feedback', gen_random_uuid(), 'closed', true, $3, $3)`,
+      [ORG, property, NOW],
+    )
+
+    const { rows, summary } = await readWithoutGoals(property)
+
+    expect(rows).toEqual([
+      expect.objectContaining({ itemsToTriage: 0, escalated: 0, needsAttention: 0 }),
+    ])
+    expect(summary.totalAttention).toBe(0)
+  })
 
   it('keeps the list cells unchanged when historical analytics receive a correction', async () => {
     const getFleet = getFleetOverview({
@@ -413,10 +449,10 @@ describe('fleet overview projection integration', () => {
       attentionSignals: {
         overdue: 1,
         itemsToTriage: 2,
-        escalated: 3,
+        escalated: 2,
         goalsBehindPace: 1,
       },
-      totalAttention: 4,
+      totalAttention: 3,
     })
   })
 
@@ -741,13 +777,7 @@ describe('fleet overview projection integration', () => {
       inboxStartsAt: NOW,
     })
 
-    const { rows, summary } = await createFleetOverviewProjectionAdapter(db).read({
-      organizationId: ORG,
-      accessiblePropertyIds: [property],
-      goalReadEnabled: false,
-      cursor: null,
-      now: NOW,
-    })
+    const { rows, summary } = await readWithoutGoals(property)
 
     expect(rows).toEqual([
       expect.objectContaining({ itemsToTriage: 1, escalated: 1, needsAttention: 1 }),

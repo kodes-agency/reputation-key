@@ -30,7 +30,7 @@ const SORT_LABEL: Readonly<Record<PropertyListSort, string>> = {
 const DIRECTION_LABEL: Readonly<
   Record<PropertyListSort, Readonly<Record<SortDirection, string>>>
 > = {
-  attention: { desc: 'Most first', asc: 'Fewest first' },
+  attention: { desc: 'Most urgent first', asc: 'Least urgent first' },
   name: { asc: 'A to Z', desc: 'Z to A' },
   rating: { desc: 'Highest first', asc: 'Lowest first' },
   reviews: { desc: 'Most first', asc: 'Fewest first' },
@@ -43,6 +43,8 @@ type Props = Readonly<{
   setup: DataState
   shown: number
   total: number
+  /** A list short enough to read at a glance has no search field. */
+  searchable: boolean
   onChange: (patch: Partial<PropertyListSearch>) => void
 }>
 
@@ -57,6 +59,7 @@ export function PropertyListToolbar({
   setup,
   shown,
   total,
+  searchable,
   onChange,
 }: Props) {
   const available = (key: PropertyListSort) => {
@@ -68,12 +71,14 @@ export function PropertyListToolbar({
 
   return (
     <ListToolbar>
-      <SearchField
-        label="Search properties"
-        placeholder="Search by name or address"
-        value={view.q}
-        onValueChange={(q) => onChange({ q })}
-      />
+      {searchable ? (
+        <SearchField
+          label="Search properties"
+          placeholder="Search by name or address"
+          value={view.q}
+          onValueChange={(q) => onChange({ q })}
+        />
+      ) : null}
 
       <ListSortMenu
         sort={view.sort}

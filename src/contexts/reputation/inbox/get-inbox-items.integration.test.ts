@@ -33,6 +33,7 @@ import {
   dropInboxOrganization,
   fixtureUuid,
   seedInboxScope,
+  setInboxStart,
 } from './inbox-database.test-fixtures'
 
 const SCOPE = 'get-inbox-items'
@@ -338,6 +339,44 @@ describe.sequential('getInboxItems', () => {
     expect(replied.totalCount).toBe(1)
     expect(handled.items.map((item) => item.id)).toEqual([closedFeedback.id])
     expect(handled.totalCount).toBe(1)
+  })
+
+  describe('the three reviews that have waited longest for a reply', () => {
+    // The read behind "Waiting for a reply" on a property's Overview.
+    const waitingLongest = {
+      queue: 'reply',
+      filters: { propertyId: PROP_ID, sort: 'oldest' },
+      limit: 3,
+    } as const
+    const reviewOn = (day: string, overrides: Partial<InboxItem> = {}) =>
+      seedItem(`ii-${day}`, { sourceDate: new Date(day), ...overrides })
+
+    it('lists them oldest first, without a replied one', async () => {
+      const { useCase, seed } = setup()
+      await seed(
+        reviewOn('2026-04-14'),
+        reviewOn('2026-04-11'),
+        reviewOn('2026-04-10', { status: 'closed' }),
+        reviewOn('2026-04-13'),
+        reviewOn('2026-04-12'),
+      )
+
+      const { items } = await useCase(waitingLongest, adminCtx)
+
+      expect(items.map((item) => item.id)).toEqual(
+        ['ii-2026-04-11', 'ii-2026-04-12', 'ii-2026-04-13'].map(itemId),
+      )
+    })
+
+    it('Older rule: leaves out a review from before the day the Inbox starts', async () => {
+      const { useCase, seed } = setup()
+      await seed(reviewOn('2026-04-10'), reviewOn('2026-04-12'))
+      await setInboxStart(pool, PROP_ID, new Date('2026-04-11'))
+
+      const { items } = await useCase(waitingLongest, adminCtx)
+
+      expect(items.map((item) => item.id)).toEqual([itemId('ii-2026-04-12')])
+    })
   })
 
   it('omits reply state when the actor lacks reply.manage', async () => {

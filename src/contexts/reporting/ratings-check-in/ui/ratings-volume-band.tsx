@@ -45,7 +45,7 @@ function BarsChart({
       showCompared={bars.some((bar) => bar.compared !== null)}
       columns={bars.map((bar) => ({
         key: bar.startLocalDate,
-        ...weekLabels(bar.label),
+        ...weekLabels(bar.axisLabel),
         shown: bar.count,
         figure: bars.length <= 7 ? String(bar.count) : null,
         compared: bar.compared === null ? null : bar.compared.count,

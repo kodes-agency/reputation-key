@@ -116,6 +116,24 @@ describe('volumeBandView', () => {
     expect(off.evidence.bars.every((bar) => bar.compared === null)).toBe(true)
   })
 
+  it('leaves the years to the header when the weeks span New Year', () => {
+    const view = volumeBandView({
+      ...BUSY,
+      period: { ...BUSY.period, throughLocalDate: '2027-01-01' },
+      bars: [
+        {
+          startLocalDate: '2026-12-26',
+          endLocalDate: '2027-01-01',
+          unit: 'week',
+          stars: [0, 0, 0, 4, 8],
+        },
+      ],
+    })
+    if (view.evidence.kind !== 'bars') throw new Error('expected bars')
+    expect(view.evidence.bars[0]?.axisLabel).toBe('Dec 26 – Jan 1')
+    expect(view.evidence.bars[0]?.label).toBe('Dec 26, 2026 – Jan 1, 2027')
+  })
+
   it('says so when nothing came', () => {
     const view = volumeBandView(QUIET)
     expect(view.evidence).toEqual({
@@ -200,12 +218,50 @@ describe('replyBandView', () => {
     expect(view.cells[2]).toMatchObject({ value: '2 of 3' })
   })
 
-  it('says a period before reply targets were measured is not measured yet', () => {
-    const view = replyBandView(QUIET)
+  const onTimeOf = (report: typeof BUSY) => {
+    const view = replyBandView(report)
     if (view.status !== 'ready') throw new Error('expected figures')
-    expect(view.answer).toBe('No reviews needed a reply')
-    expect(view.cells[2]).toMatchObject({ value: 'Not measured yet', dim: true })
-    expect(view.cells[2]?.note).toContain('October 2026')
+    return view.cells[2]
+  }
+
+  it('says a period before reply targets were measured is not measured yet', () => {
+    const cell = onTimeOf({
+      ...QUIET,
+      period: {
+        ...QUIET.period,
+        current: {
+          startLocalDate: '2026-09-03',
+          endLocalDate: '2026-09-30',
+          dayCount: 28,
+        },
+      },
+    })
+    expect(cell).toMatchObject({ value: 'Not measured yet', dim: true })
+    expect(cell?.note).toContain('October 2026')
+  })
+
+  it('says no replies were due in a measured period without reviews', () => {
+    expect(onTimeOf(QUIET)).toMatchObject({
+      value: '–',
+      note: 'No replies were due',
+      dim: true,
+    })
+  })
+
+  it('says when reviews came but none of them has a reply target', () => {
+    if (QUIET.replies.status !== 'ready') throw new Error('expected figures')
+    const cell = onTimeOf({
+      ...QUIET,
+      replies: {
+        ...QUIET.replies,
+        current: { ...QUIET.replies.current, reviews: 3 },
+      },
+    })
+    expect(cell).toMatchObject({
+      value: '–',
+      note: 'None of these reviews has a reply target',
+      dim: true,
+    })
   })
 
   it('shows nothing to a reader who may not reply', () => {
@@ -239,7 +295,6 @@ describe('shownBandView', () => {
   it('says it is not recorded when no number exists for the dates', () => {
     expect(shownBandView(QUIET)).toMatchObject({
       answer: 'Not recorded for these dates',
-      recorded: false,
     })
   })
 })

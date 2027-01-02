@@ -53,7 +53,7 @@ export const DASHBOARD_RANGE_OPTIONS: ReadonlyArray<{
 }> = DASHBOARD_RANGES.map((value) => ({ value, label: DASHBOARD_RANGE_LABELS[value] }))
 
 /**
- * 90 days is the default because Overview already *is* the 30-day reading
+ * 90 days is the default because Overview already *is* the 28-day reading
  * (row 5): the topic pages exist to show movement, and 30 days of six-property
  * review data is often three data points. `.catch` keeps a hand-edited URL
  * loading the page rather than throwing a search-validation error.
@@ -64,17 +64,6 @@ export const dashboardRangeSearch = z
   .enum(DASHBOARD_RANGES)
   .catch(DASHBOARD_RANGE_DEFAULT)
   .default(DASHBOARD_RANGE_DEFAULT)
-
-/**
- * Comparison phrase for a delta, or null when there is nothing to compare
- * against. Every bounded range compares with the same length immediately
- * before it; `all` has no prior window (see `priorPeriodDates`, which returns
- * null rather than fabricating a 0 % trend).
- */
-export function dashboardRangeComparisonLabel(range: DashboardRange): string | null {
-  if (range === 'all') return null
-  return `vs the previous ${DASHBOARD_RANGE_LABELS[range].toLowerCase()}`
-}
 
 /**
  * Bucket width for a time series in this range (row 9). Daily buckets past
