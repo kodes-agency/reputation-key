@@ -664,6 +664,9 @@ function motionInPage(floor: number): ReadonlyArray<MotionFinding> {
   }
   for (const animation of document.getAnimations()) {
     if (animation.playState !== 'running') continue
+    // A style that changes as the reading is taken runs for the floored 0.01 ms.
+    const ends = Number(animation.effect?.getComputedTiming().endTime ?? Infinity)
+    if (ends <= floor * 1000) continue
     const target = (animation.effect as KeyframeEffect | null)?.target
     found.push({
       element: target instanceof Element ? describe(target, '') : '(no target)',
