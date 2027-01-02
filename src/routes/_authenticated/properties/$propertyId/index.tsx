@@ -143,7 +143,6 @@ function PropertyOverviewRoute() {
       blockedPortals={portals.blocked}
       setupStrip={
         <PropertySetupStrip
-          compact
           propertyId={propertyId}
           setup={setup}
           ratingGoalNotNow={notNow}

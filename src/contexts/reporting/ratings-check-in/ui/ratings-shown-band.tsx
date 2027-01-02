@@ -107,10 +107,11 @@ export function RatingsShownBand({ report }: Readonly<{ report: RatingsCheckIn }
     <CheckInSection
       title="Public Google rating"
       layout="report"
+      figure={view.figure}
       answer={view.answer}
       hint={view.hint}
     >
-      <div className="flex flex-col gap-3 py-2">
+      <div className="flex flex-col gap-3 py-2 empty:hidden">
         {model !== null && view.comparedLevel !== null ? (
           <CompareKey
             shown={windowWords(current, withYear)}

@@ -1,4 +1,11 @@
+import { Button } from '#/components/ui/button'
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '#/components/ui/collapsible'
 import { SectionTitle } from '#/components/ui/section-title'
+import { ChevronDown } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { useForm } from '@tanstack/react-form'
 import type { Action } from '#/components/hooks/use-action'
@@ -191,11 +198,46 @@ function TargetPolicyForm({
       </form.Field>
       {offersLowRating ? <LowRatingTargetFields form={form} /> : null}
       <FormActions form={form} error={failure} className="sm:col-span-2">
-        <SubmitButton mutation={updatePolicy} form={form}>
+        <SubmitButton mutation={updatePolicy} form={form} requireChange>
           Save target
         </SubmitButton>
       </FormActions>
     </form>
+  )
+}
+
+/**
+ * How a target is being kept, closed until someone asks: the page is for setting
+ * targets, and its figures are read only when opened.
+ */
+function PerformanceDisclosure({
+  trigger,
+  title,
+  method,
+  children,
+}: Readonly<{
+  trigger: string
+  title: string
+  method: string
+  children: ReactNode
+}>) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger asChild>
+        <Button type="button" variant="ghost" wrap>
+          {trigger}
+          <ChevronDown aria-hidden="true" className={open ? 'rotate-180' : undefined} />
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="space-y-3 pt-3">
+        <div>
+          <SectionTitle level={3}>{title}</SectionTitle>
+          <p className="text-sm text-muted-foreground">{method}</p>
+        </div>
+        {children}
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
@@ -223,25 +265,18 @@ export function ResponseTargetSettingsCard({
         <TargetPolicyForm
           key={`google:${settings.organization.googleReviewResponse.policyVersion ?? 'default'}`}
           label="Google review response"
-          description="Measured from the saved Google publication, meaningful review update, or reopen time to the response's time on Google; onboarding history is excluded."
+          description="The time from a new, changed or reopened review to your answer on Google. Reviews that were already there when you connected Google count only after they change or are opened again."
           policy={settings.organization.googleReviewResponse}
           updatePolicy={updatePolicy}
           offersLowRating
         />
-        <div className="space-y-3 border-t pt-5">
-          <div>
-            <SectionTitle level={3}>Google review response performance</SectionTitle>
-            <p className="text-sm text-muted-foreground">
-              Based only on cycles with reliable saved timing. Imported history and older
-              records without timing evidence stay visible as excluded counts. A response
-              counts at the time it was written on Google, or the time RepKey saw it when
-              Google gives none; a response edited on Google before RepKey reads it counts
-              at the edit. Responses closed before {GOOGLE_TIME_CUTOVER_DATE} were counted
-              at the time RepKey saw them.
-            </p>
-          </div>
+        <PerformanceDisclosure
+          trigger="Show Google review performance"
+          title="Google review response performance"
+          method={`Currently open leaves out reviews that were already there when you connected Google, unless they changed or were opened again. An answer counts at its time on Google. Answers from before ${GOOGLE_TIME_CUTOVER_DATE} count at the time RepKey saw them. A review that is opened again counts again.`}
+        >
           {googleReviewSummary}
-        </div>
+        </PerformanceDisclosure>
         <TargetPolicyForm
           key={`feedback:${settings.organization.privateFeedbackHandling.policyVersion ?? 'default'}`}
           label="Private feedback handling"
@@ -249,15 +284,13 @@ export function ResponseTargetSettingsCard({
           policy={settings.organization.privateFeedbackHandling}
           updatePolicy={updatePolicy}
         />
-        <div className="space-y-3 border-t pt-5">
-          <div>
-            <SectionTitle level={3}>Private feedback performance</SectionTitle>
-            <p className="text-sm text-muted-foreground">
-              Only cycles with a reliable saved target are included.
-            </p>
-          </div>
+        <PerformanceDisclosure
+          trigger="Show private feedback performance"
+          title="Private feedback performance"
+          method="Only feedback with a saved target is counted. Feedback that is opened again counts again."
+        >
           {privateFeedbackSummary}
-        </div>
+        </PerformanceDisclosure>
       </CardContent>
     </Card>
   )

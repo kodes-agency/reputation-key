@@ -84,6 +84,7 @@ test('an unlisted property saves a signer directly and keeps the account default
   await waitForHydration(page)
   await expect(page.getByRole('heading', { name: 'Reply voice' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Replies by situation' })).toHaveCount(0)
+  await expect(page.getByText('Advanced: templates', { exact: true })).toBeVisible()
   const signer = page.getByRole('textbox', { name: /^Who signs 1–3-star replies/u })
   const title = page.getByRole('textbox', { name: /^Signer title/u })
   await signer.fill('Duty manager')

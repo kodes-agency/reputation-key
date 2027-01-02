@@ -15,6 +15,9 @@ import {
 } from './ratings-words'
 
 export type ShownBandView = Readonly<{
+  /** The rating Google shows now; null when none was recorded for these dates. */
+  figure: string | null
+  /** Beside the figure: what it moved from. Without a figure, the reason. */
   answer: string
   hint: string
   /** The change since the comparison's last day, while comparing and recorded. */
@@ -74,6 +77,7 @@ export function shownBandView(report: RatingsCheckIn): ShownBandView {
   const { last, before } = lastTwo(steps)
   if (last === undefined) {
     return {
+      figure: null,
       answer: 'Not recorded for these dates',
       hint: 'RepKey records the rating Google shows from the day it began reading Google’s numbers for this property.',
       change: null,
@@ -84,10 +88,11 @@ export function shownBandView(report: RatingsCheckIn): ShownBandView {
   const moved =
     before === undefined
       ? ''
-      : `, ${last.rating > before.rating ? 'up' : 'down'} from ${starsText(before.rating)} on ${dayText(last.atLocalDate)}`
+      : `${last.rating > before.rating ? 'up' : 'down'} from ${starsText(before.rating)} on ${dayText(last.atLocalDate)}`
   const earlier = comparisonRead(report, last.rating)
   return {
-    answer: `${starsText(last.rating)}${moved}`,
+    figure: starsText(last.rating),
+    answer: moved,
     hint: [`From ${reviewsText(last.reviewCount)} on Google.`, ROUNDING]
       .filter((part) => part !== '')
       .join(' '),

@@ -177,22 +177,13 @@ export function createSetupFnsFixture(options: Options): Spied<PropertySetupFns>
         }
       },
     ),
-    getPropertySetup: fn(async ({ data }: { data: { propertyId: string } }) => {
+    getReplyLibrary: fn(async ({ data }: { data: { propertyId: string } }) => {
       const configured = properties.get(data.propertyId)?.replyVoiceConfigured !== false
       return {
-        propertyId: data.propertyId,
-        steps: [
-          {
-            key: 'reply_voice',
-            status: configured ? 'complete' : 'todo',
-            asked: true,
-            section: 'replies',
-          },
-        ],
-        attentionCount: configured ? 0 : 1,
+        ...replyLibrary,
+        voiceVersion: { account: 0, property: configured ? 1 : 0 },
       }
     }),
-    getReplyLibrary: fn(async () => replyLibrary),
     savePropertyPublicDisplayName: fn(
       async ({ data }: { data: { propertyId: string; displayName: string } }) => {
         const property = properties.get(data.propertyId)

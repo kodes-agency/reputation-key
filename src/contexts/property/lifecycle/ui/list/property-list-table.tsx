@@ -152,7 +152,6 @@ export function PropertyListTable({ rows, view, fleet, setup, onSort }: Props) {
                         fleet={fleet}
                         propertyId={property.id}
                         propertyName={property.name}
-                        sharesLine={workBesideGoal}
                       />
                     </DataTableCell>
                   ) : null}

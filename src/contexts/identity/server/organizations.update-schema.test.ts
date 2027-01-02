@@ -10,4 +10,15 @@ describe('updateOrganizationInputSchema beta contract', () => {
       }).success,
     ).toBe(true)
   })
+
+  it('refuses a slug, which is fixed when the organization is created', () => {
+    const result = updateOrganizationInputSchema.safeParse({
+      name: 'Meridian Hotels',
+      slug: 'meridian-hotels',
+    })
+
+    expect(result.error?.issues).toMatchObject([
+      { code: 'unrecognized_keys', keys: ['slug'] },
+    ])
+  })
 })

@@ -294,7 +294,7 @@ summary revision. The pilot also offers a separately confirmed account edit.
 Setup and property edits save local voice fields even at the first property.
 This is the reply voice exception to the one-property rule in ADR 0073.
 A property can return to account defaults against both voice versions while
-keeping its business name, signer, contact and scenario choices. Voice saves
+keeping its short name for signatures, signer, contact and scenario choices. Voice saves
 recheck the actor through Identity under lock in the write transaction.
 
 Property choices use `library/scenario-voice.contracts.ts`. Settings and import

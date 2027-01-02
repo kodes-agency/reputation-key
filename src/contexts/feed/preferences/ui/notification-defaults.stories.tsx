@@ -557,8 +557,11 @@ export const FirstUrgentOverrideKeepsUnsavedHours: Story = {
     await userEvent.click(
       canvas.getByRole('button', { name: 'Use different hours here' }),
     )
-    await userEvent.type(start(), '22:00')
-    await userEvent.type(end(), '07:00')
+    // No window is inherited: setting one starts from these times, unsaved.
+    await userEvent.click(
+      canvas.getByRole('button', { name: `Set quiet hours for ${name}` }),
+    )
+    expect(start()).toHaveValue('22:00')
     await userEvent.click(urgent())
 
     await waitFor(() => expect(urgent()).toBeChecked())

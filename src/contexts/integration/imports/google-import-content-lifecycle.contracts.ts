@@ -60,7 +60,7 @@ export function createGoogleImportContentLifecycle(deps: LifecycleDependencies) 
   // (activate), so the deferred check saw an active view and cleared the
   // state of a page that was never left. On the progress route that reset the
   // step to discovery, and the import the user had just started vanished
-  // behind a "location details were cleared" notice.
+  // behind a "location details expired" notice.
   const clear = (reason: GoogleImportClearReason): void => {
     invalidationReasons[viewEpoch] = reason
     viewEpoch += 1

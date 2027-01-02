@@ -11,13 +11,11 @@
 //
 //   field              include when   value mapping
 //   name               truthy         as-is
-//   slug               truthy         as-is
 //   logo               always         as-is: null clears it
 //   contactEmail       defined        as-is: null clears it
 
 export type UpdateOrganizationInput = Readonly<{
   name?: string
-  slug?: string
   logo?: string | null
   contactEmail?: string | null
 }>
@@ -31,7 +29,6 @@ type FieldSpec = Readonly<{
 
 const FIELD_SPECS: ReadonlyArray<FieldSpec> = [
   { field: 'name', include: 'truthy' },
-  { field: 'slug', include: 'truthy' },
   { field: 'logo', include: 'always' },
   { field: 'contactEmail', include: 'defined' },
 ]

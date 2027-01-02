@@ -5,7 +5,6 @@ import type { FormWithField } from '#/components/forms/form-with-field'
 
 type OrgIdentityFormValues = {
   name: string
-  slug: string
   contactEmail: string
 }
 
@@ -24,12 +23,6 @@ export function OrgIdentityCard({ form }: Props) {
             id="org-name"
             autoComplete="organization"
           />
-        )}
-      </form.Field>
-
-      <form.Field name="slug">
-        {(field: BaseFieldApi) => (
-          <FormTextField field={field} label="Slug" id="org-slug" autoComplete="off" />
         )}
       </form.Field>
 

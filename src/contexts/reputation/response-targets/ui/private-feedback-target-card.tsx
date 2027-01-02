@@ -131,7 +131,7 @@ function PrivateFeedbackTargetFormCard({
         </CardContent>
         <CardFooter>
           <FormActions form={form} error={updatePolicy.error}>
-            <SubmitButton mutation={updatePolicy} form={form}>
+            <SubmitButton mutation={updatePolicy} form={form} requireChange>
               Save target
             </SubmitButton>
           </FormActions>

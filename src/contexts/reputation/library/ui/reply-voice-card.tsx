@@ -75,44 +75,41 @@ function VoiceScopeNotice({
 function VoiceSettingsControls({
   active,
   canManage,
-  propertyName,
+  signingName,
   pending,
   reviewed,
 }: {
   active: VoiceDraftState
   canManage: boolean
-  propertyName: string
+  signingName: string
   pending: boolean
   reviewed: boolean
 }) {
   if (!canManage)
     return (
-      <ReadOnlyVoice
-        draft={active.draft}
-        propertyName={propertyName}
-        reviewed={reviewed}
-      />
+      <ReadOnlyVoice draft={active.draft} signingName={signingName} reviewed={reviewed} />
     )
   const change = <K extends keyof VoiceDraft>(key: K, value: VoiceDraft[K]) =>
     active.setDraft((current) => ({ ...current, [key]: value }))
   return (
-    <>
-      <ReplyVoiceFields
-        draft={active.draft}
-        saved={active.saved}
-        propertyName={propertyName}
-        pending={pending}
-        reviewed={reviewed}
-        change={change}
-      />
-      <ReplyVoiceWording
-        draft={active.draft}
-        defaults={BUILTIN_DRAFT}
-        pending={pending}
-        reviewed={reviewed}
-        setDraft={active.setDraft}
-      />
-    </>
+    <ReplyVoiceFields
+      draft={active.draft}
+      saved={active.saved}
+      signingName={signingName}
+      pending={pending}
+      reviewed={reviewed}
+      change={change}
+      emojiInvalid={invalidEmoji(active.draft)}
+      wording={
+        <ReplyVoiceWording
+          draft={active.draft}
+          defaults={BUILTIN_DRAFT}
+          pending={pending}
+          reviewed={reviewed}
+          setDraft={active.setDraft}
+        />
+      }
+    />
   )
 }
 
@@ -145,7 +142,7 @@ function UseAccountDefaults({
           </Button>
         }
         title={'Use account defaults for ' + propertyName + '?'}
-        description="The property will follow current and future account defaults for these settings. Its business name, signer, contact and templates stay the same."
+        description="The property will follow current and future account defaults for these settings. Its short name for signatures, signer, contact and templates stay the same."
         cancelLabel="Cancel"
         confirmLabel="Use account defaults"
         pendingLabel="Updating…"
@@ -170,7 +167,7 @@ function UseAccountDefaults({
 
 // Keep each scope’s unsaved draft while switching between them. The preview
 // follows the active draft, while leaving the page protects both.
-function useVoiceEditor(library: ReplyLibraryDto) {
+function useVoiceEditor(propertyId: string, library: ReplyLibraryDto) {
   const accountVoice = editableAccountVoice(library)
   const [editing, setEditing] = useState<Editing>('property')
   const property = useVoiceDraft(library.voice)
@@ -180,10 +177,16 @@ function useVoiceEditor(library: ReplyLibraryDto) {
   const active = activeAccount ? account : property
   const base: ResolvedReplyVoice = activeAccount ?? library.voice
   const voice = useMemo(() => resolveDraftVoice(base, active.draft), [base, active.draft])
-  const propertyDirty = voiceDraftChanged(property.draft, property.saved)
-  const accountDirty = Boolean(
-    accountVoice && voiceDraftChanged(account.draft, account.saved),
+  // Unsaved is what a save would write. A typed space is not: Reset takes it away, but
+  // nobody is asked to save it.
+  const propertyUnsaved = voiceSaveHasChanges(
+    propertyVoiceSaveInput(propertyId, property.draft, property.saved, library),
   )
+  const accountUnsaved =
+    accountVoice !== undefined &&
+    voiceSaveHasChanges(
+      accountDefaultsSaveInput(propertyId, account.draft, account.saved, library),
+    )
   return {
     accountVoice,
     setEditing,
@@ -192,8 +195,8 @@ function useVoiceEditor(library: ReplyLibraryDto) {
     property,
     account,
     voice,
-    propertyDirty,
-    dirty: propertyDirty || accountDirty,
+    propertyUnsaved,
+    unsaved: propertyUnsaved || accountUnsaved,
   }
 }
 
@@ -225,9 +228,12 @@ export function ReplyVoiceCard({
     property,
     account,
     voice,
-    propertyDirty,
-    dirty,
-  } = useVoiceEditor(library)
+    propertyUnsaved,
+    unsaved,
+  } = useVoiceEditor(propertyId, library)
+  // With reviewed replies the server says which name signs (the saved public display
+  // name, else the property name); everywhere else it is the property name.
+  const signingName = library.scenarioFacts?.propertyName ?? propertyName
   const ownFields = useMemo(
     () => propertyOwnedVoiceFields(library.voice),
     [library.voice],
@@ -254,7 +260,7 @@ export function ReplyVoiceCard({
 
   return (
     <ControlSize value="touch">
-      <ReplyVoiceLeavePrompt dirty={canManage && dirty} />
+      <ReplyVoiceLeavePrompt dirty={canManage && unsaved} />
       <Card>
         <CardHeader>
           <CardTitle as="h2">Reply voice</CardTitle>
@@ -292,13 +298,13 @@ export function ReplyVoiceCard({
                 version={library.voiceVersion}
                 ownStyle={ownStyle}
                 action={action}
-                disabled={pending || propertyDirty}
+                disabled={pending || propertyUnsaved}
               />
             ) : null}
             <VoiceSettingsControls
               active={active}
               canManage={canManage}
-              propertyName={propertyName}
+              signingName={signingName}
               pending={pending}
               reviewed={reviewed}
             />
@@ -308,7 +314,7 @@ export function ReplyVoiceCard({
             draft={active.draft}
             voice={voice}
             library={library}
-            propertyName={propertyName}
+            signingName={signingName}
             onLanguageChange={(language) =>
               active.setDraft((current) => ({ ...current, language }))
             }
@@ -346,7 +352,7 @@ function PropertyFooter({ propertyId, library, state, action }: FooterProps) {
     >
       <Button
         type="button"
-        disabled={invalidEmoji(draft)}
+        disabled={!voiceSaveHasChanges(input) || invalidEmoji(draft)}
         pending={action.isPending}
         pendingLabel="Saving…"
         onClick={() => void save().catch(() => undefined)}

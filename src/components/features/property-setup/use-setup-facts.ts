@@ -106,17 +106,12 @@ function managerFacts(
   }
 }
 
-function replyFacts(
-  setup: SetupResult<'getPropertySetup'> | undefined,
-  library: SetupResult<'getReplyLibrary'> | undefined,
-) {
-  if (!setup || !library?.canManage) return {}
-  // Protect existing defaults even when the checklist was read before a save.
+function replyFacts(library: SetupResult<'getReplyLibrary'> | undefined) {
+  if (!library?.canManage) return {}
+  // Whether to ask, not the setup step: a voice nobody saved is asked once
+  // although it already works.
   return {
     replyVoiceConfigured:
-      setup.steps.some(
-        (step) => step.key === 'reply_voice' && step.status === 'complete',
-      ) ||
       library.voiceVersion.property > 0 ||
       (library.hasAccountDefaults ?? library.voiceVersion.account > 0),
     replyVoice: library.voice,
@@ -173,11 +168,6 @@ function useSetupReads(
     queryKey: portalKeys.propertyExperience(propertyId),
     queryFn: () => fns.getPropertyPortalExperience({ data: { propertyId } }),
   }))
-  const setups = usePerProperty(wantsStyle ? properties : [], (propertyId) => ({
-    ...retainedAccess,
-    queryKey: propertyKeys.setup(propertyId),
-    queryFn: () => fns.getPropertySetup({ data: { propertyId } }),
-  }))
   const replyLibraries = usePerProperty(wantsStyle ? properties : [], (propertyId) => ({
     ...retainedAccess,
     queryKey: reviewKeys.replyLibrary(propertyId),
@@ -190,7 +180,6 @@ function useSetupReads(
     ...(wantsManagers ? [members] : []),
     ...managers,
     ...experiences,
-    ...setups,
     ...replyLibraries,
   ])
   return {
@@ -203,7 +192,6 @@ function useSetupReads(
     members,
     managers,
     experiences,
-    setups,
     replyLibraries,
     settled,
   }
@@ -224,7 +212,6 @@ export function useSetupFacts(
     members,
     managers,
     experiences,
-    setups,
     replyLibraries,
     settled,
   } = useSetupReads(properties, fns, focus)
@@ -246,7 +233,6 @@ export function useSetupFacts(
     const property = propertyById.get(imported.propertyId)
     const managerState = managers[index]?.data
     const experience = experiences[index]?.data
-    const setup = setups[index]?.data
     const replyLibrary = replyLibraries[index]?.data
     // Removed since the import finished: nothing left to set up.
     if (
@@ -254,7 +240,7 @@ export function useSetupFacts(
       (focus && property.lifecycleState !== 'active') ||
       (wantsManagers && !managerState) ||
       (!focus && !experience) ||
-      (wantsStyle && (!setup || !replyLibrary))
+      (wantsStyle && !replyLibrary)
     )
       return []
     const ai = aiById.get(imported.propertyId)
@@ -269,7 +255,7 @@ export function useSetupFacts(
         replyLanguage: property.defaultReplyLanguage ?? null,
         ...aiFacts(ai, focus),
         ...managerFacts(managerState, focus),
-        ...replyFacts(setup, replyLibrary),
+        ...replyFacts(replyLibrary),
       },
     ]
   })

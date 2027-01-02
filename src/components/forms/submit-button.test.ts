@@ -7,7 +7,8 @@
 // pendingLabel) pass straight through.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { FormApi, type AnyFormApi } from '@tanstack/react-form'
+import { describe, expect, it, vi } from 'vitest'
 import { SubmitButton } from './submit-button'
 
 type Props = Parameters<typeof SubmitButton>[0]
@@ -17,7 +18,7 @@ const PENDING = { isPending: true, error: null }
 
 function render(props: Partial<Props> = {}, label = 'Save changes'): string {
   return renderToStaticMarkup(
-    createElement(SubmitButton, { mutation: IDLE, children: label, ...props }),
+    createElement(SubmitButton, { mutation: IDLE, children: label, ...props } as Props),
   )
 }
 
@@ -61,6 +62,58 @@ describe('SubmitButton', () => {
 
   it('stays disabled when the caller disabled it', () => {
     expect(render({ disabled: true })).toContain('disabled=""')
+  })
+
+  it('waits for a change of the form when a change is required', () => {
+    const edited = new FormApi({ defaultValues: { name: 'Ada' } })
+    edited.mount()
+    // A bare FormApi has no submit meta; `useForm`'s form, which a group passes, does.
+    const form = edited as unknown as AnyFormApi
+
+    expect(render({ form, requireChange: true })).toContain('disabled=""')
+    expect(render({ form, requireChange: false })).not.toContain('disabled=')
+
+    edited.setFieldValue('name', 'Grace')
+    expect(render({ form, requireChange: true })).not.toContain('disabled=')
+    expect(render({ form, requireChange: true, disabled: true })).toContain('disabled=""')
+
+    edited.setFieldValue('name', 'Ada')
+    expect(render({ form, requireChange: true })).toContain('disabled=""')
+  })
+
+  it('stays ready for a change while another field keeps an old submit error', () => {
+    const edited = new FormApi({ defaultValues: { title: '', body: '' } })
+    edited.mount()
+    edited.setFieldValue('title', 'Welcome')
+    edited.setFieldMeta('body', (meta) => ({
+      ...meta,
+      errorMap: { onSubmit: 'Write the text' },
+    }))
+    const form = edited as unknown as AnyFormApi
+    expect(form.state.canSubmit).toBe(false)
+
+    expect(render({ form, requireChange: true })).not.toContain('disabled=')
+    // Nor for a form that may be saved as it is. Only a form that says nothing about it
+    // still waits for its errors to go.
+    expect(render({ form, requireChange: false })).not.toContain('disabled=')
+    expect(render({ form })).toContain('disabled=""')
+  })
+
+  it('is blocked while the changed form is submitting', async () => {
+    let finish = () => {}
+    const onSubmit = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)))
+    const edited = new FormApi({ defaultValues: { name: 'Ada' }, onSubmit })
+    edited.mount()
+    edited.setFieldValue('name', 'Grace')
+    const form = edited as unknown as AnyFormApi
+
+    const submitted = edited.handleSubmit()
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(render({ form, requireChange: true })).toContain('disabled=""')
+    expect(render({ form, requireChange: false })).toContain('disabled=""')
+    finish()
+    await submitted
+    expect(render({ form, requireChange: true })).not.toContain('disabled=')
   })
 
   it.each(['default', 'destructive', 'secondary', 'outline', 'ghost', 'link'] as const)(

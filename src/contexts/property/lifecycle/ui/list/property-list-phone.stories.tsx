@@ -109,19 +109,25 @@ export const WorkAndGoalShareALine: Story = {
       const open = line.getByRole('link', { name: `4 open items at ${property}` })
       const goal = line.getByRole('link', { name: /^4\.5 · Below pace:/ })
       expect(Math.abs(middle(open) - middle(goal))).toBeLessThanOrEqual(2)
+      const label = line.getByText('Goal:')
+      expect(Math.abs(middle(label) - middle(goal))).toBeLessThanOrEqual(1)
+      // The address and the review count are one line of small print.
+      const address = line.getByText(/^1200 Ocean Front Walk/)
+      const reviews = line.getByText(/reviews$/)
+      expect(Math.abs(middle(address) - middle(reviews))).toBeLessThanOrEqual(1)
       expect(goal.getBoundingClientRect().left).toBeGreaterThan(
         open.getBoundingClientRect().right,
       )
       // A label or a fact on a second line makes the row taller than this.
       expect(row.getBoundingClientRect().height).toBeLessThanOrEqual(150)
-      expect(line.getByText('Goal:')).toBeVisible()
+      expect(label).toBeVisible()
       // Only the portal is left, which nothing else waits for.
       expect(line.getByText('5 of 7')).not.toBeVisible()
     }
   },
 }
 
-/** With nothing waiting the goal has the line to itself, and says whose goal it is. */
+/** With nothing waiting the goal has the line to itself, under the same name as in any row. */
 export const GoalAlone: Story = {
   args: listOf({
     'Harborline Suites': {
@@ -131,8 +137,7 @@ export const GoalAlone: Story = {
   }),
   play: async ({ canvasElement }) => {
     const row = within(rowOf(canvasElement, 'Harborline Suites'))
-    expect(row.getByText('Google goal:')).toBeVisible()
-    expect(row.queryByText('Goal:')).toBeNull()
+    expect(row.getByText('Goal:')).toBeVisible()
   },
 }
 

@@ -59,12 +59,12 @@ export function PropertyLifecycleCard({
       <div className="space-y-1">
         <SectionTitle id="property-lifecycle-title">
           {controls.showArchive
-            ? 'Closed for a season? Archive. Sold or closed for good? Remove.'
+            ? 'Closed for up to 30 days? Archive. Sold or closed for good? Remove.'
             : 'Property recovery'}
         </SectionTitle>
         <p className="text-sm text-muted-foreground">
           {controls.showArchive
-            ? 'Either way, your settings and history are kept.'
+            ? 'Either way, you can restore it yourself for 30 days, from All properties under Removed. After that, contact support. Settings and history are kept.'
             : 'Check what this property needs before you restore it.'}
         </p>
       </div>
@@ -129,18 +129,9 @@ export function PropertyLifecycleCard({
         permissions={permissions}
         actions={actions}
       />
-      {controls.showArchive ? (
-        <Alert variant="info">
-          <AlertTitle>Restore within 30 days</AlertTitle>
-          <AlertDescription>
-            Open All properties and choose Removed. After the deadline, contact support to
-            restore the property.
-          </AlertDescription>
-        </Alert>
-      ) : null}
       <p className="text-sm text-muted-foreground">
-        Google reviews and replies remain visible for up to 30 days after their last
-        successful fetch. Archiving doesn’t restart that clock.
+        Google reviews and replies stay visible for up to 30 days from when RepKey last
+        got them from Google. Archiving does not extend this.
       </p>
     </section>
   )

@@ -9,33 +9,26 @@ import { buildOrganizationUpdatePatch } from './organization-update-patch.server
 //
 //   field              include when   value mapping
 //   name               truthy         as-is
-//   slug               truthy         as-is
 //   logo               always         as-is (null clears it)
 //   contactEmail       defined        as-is (null clears it)
 
 describe('buildOrganizationUpdatePatch', () => {
-  it('includes name and slug when provided', () => {
-    const patch = buildOrganizationUpdatePatch({
-      name: 'New Org Name',
-      slug: 'new-org-slug',
-    })
+  it('includes the name when provided', () => {
+    const patch = buildOrganizationUpdatePatch({ name: 'New Org Name' })
 
     expect(patch.name).toBe('New Org Name')
-    expect(patch.slug).toBe('new-org-slug')
   })
 
-  it('omits name and slug when not provided', () => {
+  it('omits the name when not provided', () => {
     const patch = buildOrganizationUpdatePatch({ logo: 'https://example.com/logo.png' })
 
     expect(patch).not.toHaveProperty('name')
-    expect(patch).not.toHaveProperty('slug')
   })
 
-  it('omits empty-string name and slug (truthy rule, not defined rule)', () => {
-    const patch = buildOrganizationUpdatePatch({ name: '', slug: '' })
+  it('omits an empty-string name (truthy rule, not defined rule)', () => {
+    const patch = buildOrganizationUpdatePatch({ name: '' })
 
     expect(patch).not.toHaveProperty('name')
-    expect(patch).not.toHaveProperty('slug')
   })
 
   // Better Auth skips an `undefined` field on update, so only `null` clears a column.

@@ -1,6 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, userEvent, within } from 'storybook/test'
+import { useRouterState } from '@tanstack/react-router'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
+import { withRole } from '../../../../../.storybook/AuthedRouterDecorator'
 import { mockAction } from '../../../../../.storybook/mocks/mock-action'
+import { keepEditing } from '../../../../../.storybook/play-helpers'
 import { ReplyVoiceCard } from './reply-voice-card'
 import {
   replyLibraryFixture,
@@ -35,7 +38,109 @@ export const Default: Story = {
     await expect(
       canvas.getByText('These settings apply to Harbor Hotel only.'),
     ).toBeInTheDocument()
-    await expect(canvas.getByRole('button', { name: 'Save reply voice' })).toBeEnabled()
+    await userEvent.click(canvas.getByRole('button', { name: 'More options' }))
+    await expect(
+      canvas.getByRole('textbox', { name: /^Short name for signatures/u }),
+    ).toHaveAccessibleDescription(
+      'Leave empty to use the public display name, or the property name while no public name is saved.',
+    )
+    const save = canvas.getByRole('button', { name: 'Save reply voice' })
+    await expect(save).toBeDisabled()
+    await userEvent.type(
+      canvas.getByRole('textbox', { name: /^Who signs 1–3-star replies/u }),
+      'Nadia',
+    )
+    await waitFor(() => expect(save).toBeEnabled())
+    await userEvent.click(await canvas.findByRole('button', { name: 'Reset' }))
+    await waitFor(() => expect(save).toBeDisabled())
+  },
+}
+
+const SHORT_NAME = { name: /^Short name for signatures/u }
+/** What the server sends with reviewed replies, here with a saved public display name. */
+const scenarioFacts = { propertyName: 'Harborline Hotel', languageTag: 'en-Latn' }
+
+/** Replies sign with the public name here, so that name stands everywhere a signature is shown. */
+export const SignsWithThePublicDisplayName: Story = {
+  args: { library: replyLibraryFixture({ scenarioFacts }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText(/^Leave empty to sign as “Harborline Hotel Management”/u),
+    ).toBeVisible()
+    await expect(
+      canvas.getByText('Positive replies are signed “Harborline Hotel Team”.'),
+    ).toBeVisible()
+    await expect(canvas.getByText('Harborline Hotel Team')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'More options' }))
+    const shortName = canvas.getByRole('textbox', SHORT_NAME)
+    await expect(shortName).toHaveAttribute('placeholder', 'Harborline Hotel')
+    // The settings themselves still belong to the property, under its own name.
+    await expect(
+      canvas.getByText('These settings apply to Harbor Hotel only.'),
+    ).toBeVisible()
+
+    await userEvent.type(shortName, 'Harborline')
+    await expect(canvas.getByText('Harborline Team')).toBeVisible()
+  },
+}
+
+/** A reader sees the same name as the person who can change it. */
+export const ReadOnlySignsWithThePublicDisplayName: Story = {
+  args: { library: replyLibraryFixture({ scenarioFacts, canManage: false }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('Harborline Hotel')).toBeVisible()
+    await expect(canvas.getByText('Harborline Hotel Management')).toBeVisible()
+    await expect(canvas.queryByText(/Harbor Hotel (Management|Team)/u)).toBeNull()
+  },
+}
+
+/** Without reviewed replies the property name signs, and the help names nothing else. */
+export const SignsWithThePropertyName: Story = {
+  args: { library: replyLibraryFixture({ reviewedReplies: undefined }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('Harbor Hotel Team')).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'More options' }))
+    await expect(canvas.getByRole('textbox', SHORT_NAME)).toHaveAccessibleDescription(
+      'Leave empty to use the property name.',
+    )
+  },
+}
+
+function Address() {
+  return <p>At {useRouterState({ select: ({ location }) => location.pathname })}</p>
+}
+
+/** Leaving asks only about what Save would save: a space alone is nothing. */
+export const LeavingAsksOnlyAboutASavableChange: Story = {
+  args: { library: replyLibraryFixture({ accountVoice: undefined }) },
+  decorators: [withRole('AccountAdmin', { at: '/properties/1/settings/replies' })],
+  render: (args) => (
+    <>
+      <ReplyVoiceCard {...args} />
+      <Address />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const signer = canvas.getByRole('textbox', { name: /^Who signs 1–3-star replies/u })
+    const leave = () =>
+      userEvent.click(canvas.getByRole('link', { name: 'All properties' }))
+
+    await userEvent.type(signer, 'Nadia')
+    await leave()
+    await keepEditing(canvasElement)
+    await expect(canvas.getByText('At /properties/1/settings/replies')).toBeVisible()
+
+    await userEvent.clear(signer)
+    await userEvent.type(signer, ' ')
+    await expect(canvas.getByRole('button', { name: 'Save reply voice' })).toBeDisabled()
+    await leave()
+    await waitFor(() =>
+      expect(canvas.getByText('At /settings/reply-voice')).toBeVisible(),
+    )
   },
 }
 
@@ -52,9 +157,11 @@ export const FirstPropertyAfterSetup: Story = {
     const canvas = within(canvasElement)
     const signer = canvas.getByRole('textbox', { name: /^Who signs 1–3-star replies/u })
     await expect(signer).toHaveValue('Marco Diaz')
+    const save = canvas.getByRole('button', { name: 'Save reply voice' })
+    await expect(save).toBeDisabled()
     await userEvent.clear(signer)
     await userEvent.type(signer, 'Nadia')
-    await userEvent.click(canvas.getByRole('button', { name: 'Save reply voice' }))
+    await userEvent.click(save)
     await expect(args.action).toHaveBeenCalledWith({
       data: {
         propertyId: args.propertyId,
@@ -66,9 +173,10 @@ export const FirstPropertyAfterSetup: Story = {
     })
     await expect(args.accountAction).not.toHaveBeenCalled()
     await expect(canvas.getByRole('link', { name: 'All properties' })).toBeVisible()
-    await expect(
-      canvas.getByRole('button', { name: 'Use account defaults' }),
-    ).toBeEnabled()
+    await userEvent.click(canvas.getByRole('button', { name: 'Use account defaults' }))
+    await expect(await within(document.body).findByRole('alertdialog')).toHaveTextContent(
+      'Its short name for signatures, signer, contact and templates stay the same.',
+    )
   },
 }
 
@@ -78,6 +186,7 @@ export const ReadOnly: Story = {
     const canvas = within(canvasElement)
     await expect(canvas.queryByRole('radio', { name: 'Account defaults' })).toBeNull()
     await expect(canvas.queryByRole('button', { name: 'Save reply voice' })).toBeNull()
+    await expect(canvas.getByText('Name in signatures')).toBeVisible()
   },
 }
 
@@ -148,6 +257,66 @@ export const AccountConfirmation: Story = {
       dialog.getByText('Harbor Hotel, Beach Inn, and any property added later'),
     ).toBeInTheDocument()
     await expect(dialog.getByText('Signer title')).toBeInTheDocument()
+  },
+}
+
+/** The greeting, signature and contact come first; folding the rest loses no edit. */
+export const MoreOptionsHoldsTheRest: Story = {
+  args: { library: configured },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const more = canvas.getByRole('button', { name: 'More options' })
+    const firstName = () =>
+      canvas.queryByRole('switch', { name: /^Greet reviewers by first name/u })
+    const rest = () => [
+      firstName(),
+      canvas.queryByRole('textbox', { name: /^Short name for signatures/u }),
+      canvas.queryByRole('radiogroup', { name: 'Emoji' }),
+      canvas.queryByRole('combobox', { name: 'Visit word' }),
+      canvas.queryByRole('switch', { name: /^Health business privacy mode/u }),
+      canvas.queryByRole('button', { name: 'Wording' }),
+    ]
+    await expect(rest().filter(Boolean)).toEqual([])
+    await userEvent.click(more)
+    for (const control of rest()) await expect(control).toBeVisible()
+
+    await userEvent.click(canvas.getByRole('switch', { name: /^Greet reviewers/u }))
+    await expect(firstName()).not.toBeChecked()
+    await userEvent.click(more)
+    await expect(firstName()).toBeNull()
+    await userEvent.click(more)
+    await expect(firstName()).not.toBeChecked()
+
+    const preview = within(canvas.getByRole('radiogroup', { name: 'Preview review' }))
+    await expect(
+      preview.getByRole('radio', { name: '5 stars · with text' }),
+    ).toBeChecked()
+    await userEvent.click(preview.getByRole('radio', { name: '1 star · with text' }))
+    await expect(canvas.getByText(/Marco Diaz/u)).toBeVisible()
+    await expect(canvas.getByText(/guests@harbor\.example/u)).toBeVisible()
+    await userEvent.click(preview.getByRole('radio', { name: '5 stars · with text' }))
+    await expect(canvas.queryByText(/Marco Diaz/u)).toBeNull()
+    await expect(canvas.queryByText(/guests@harbor\.example/u)).toBeNull()
+  },
+}
+
+/** An emoji set that blocks the save stays in view until it is fixed. */
+export const InvalidEmojiKeepsOptionsOpen: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const more = canvas.getByRole('button', { name: 'More options' })
+    await userEvent.click(more)
+    await userEvent.click(canvas.getByRole('radio', { name: 'In positive replies' }))
+    const emoji = canvas.getByRole('textbox', { name: 'Property emoji' })
+    await userEvent.clear(emoji)
+    await userEvent.type(emoji, '🌊 ⛵ 🌞 🐚 🏖️ ⚓')
+    await userEvent.click(more)
+    await expect(canvas.getByText('Use no more than five emoji.')).toBeVisible()
+    await expect(canvas.getByRole('button', { name: 'Save reply voice' })).toBeDisabled()
+    await userEvent.clear(emoji)
+    await expect(emoji).toBeVisible()
+    await userEvent.click(more)
+    await expect(canvas.queryByRole('textbox', { name: 'Property emoji' })).toBeNull()
   },
 }
 

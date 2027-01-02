@@ -21,7 +21,6 @@ const nullableEmailInput = z
 export const updateOrganizationInputSchema = z
   .object({
     name: z.string().min(1).optional(),
-    slug: z.string().min(1).optional(),
     logo: z.string().nullable().optional(),
     contactEmail: nullableEmailInput,
   })

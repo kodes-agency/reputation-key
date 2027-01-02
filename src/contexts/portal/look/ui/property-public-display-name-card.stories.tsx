@@ -2,6 +2,7 @@ import type { ComponentProps } from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { withRole } from '../../../../../.storybook/AuthedRouterDecorator'
+import { mockAction } from '../../../../../.storybook/mocks/mock-action'
 import { PropertyPublicDisplayNameCard } from './property-public-display-name-card'
 
 type SaveAction = ComponentProps<typeof PropertyPublicDisplayNameCard>['action']
@@ -28,6 +29,15 @@ const managerSave = Object.assign(
   { isPending: false, error: null, isSuccess: false, data: null },
 ) as unknown as SaveAction
 
+const controls = (canvasElement: HTMLElement) => {
+  const canvas = within(canvasElement)
+  return {
+    canvas,
+    displayName: canvas.getByLabelText('Public display name'),
+    save: canvas.getByRole('button', { name: 'Save public display name' }),
+  }
+}
+
 const meta = {
   title: 'Property/PropertyPublicDisplayNameCard',
   component: PropertyPublicDisplayNameCard,
@@ -36,6 +46,7 @@ const meta = {
   args: {
     propertyId: '10000000-0000-4000-8000-000000000101',
     displayName: '',
+    nameConfirmed: false,
     action: noNameSave,
   },
 } satisfies Meta<typeof PropertyPublicDisplayNameCard>
@@ -72,6 +83,7 @@ export const NoPortalRequired: Story = {
 export const SavingTheNameSendsNoColours: Story = {
   args: {
     displayName: 'Harborline Hotel',
+    nameConfirmed: true,
     action: savedNameSave,
   },
   play: async ({ canvasElement }) => {
@@ -98,18 +110,68 @@ export const SavingTheNameSendsNoColours: Story = {
   },
 }
 
+// A name RepKey filled in can be right as it is, and saving it says so.
+export const AnAutomaticNameCanBeSavedAsItIs: Story = {
+  args: {
+    displayName: 'Harborline Hotel',
+    action: mockAction(fn(async (_input: SaveInput) => undefined)),
+  },
+  play: async ({ args, canvasElement }) => {
+    const { save } = controls(canvasElement)
+    expect(save).toBeEnabled()
+    await userEvent.click(save)
+    await waitFor(() =>
+      expect(args.action).toHaveBeenCalledWith({
+        data: { propertyId: args.propertyId, displayName: 'Harborline Hotel' },
+      }),
+    )
+  },
+}
+
+export const AConfirmedNameWaitsForAChange: Story = {
+  args: { displayName: 'Harborline Hotel', nameConfirmed: true },
+  play: async ({ canvasElement }) => {
+    const { displayName, save } = controls(canvasElement)
+    expect(save).toBeDisabled()
+    await userEvent.type(displayName, ' & Spa')
+    await waitFor(() => expect(save).toBeEnabled())
+  },
+}
+
+// The server trims the name. A space alone saves the name it already has, so the page
+// reads nothing new, and the card must not keep asking to save.
+export const ASpaceAtTheEndIsGoneAfterTheSave: Story = {
+  args: {
+    displayName: 'Harborline Hotel',
+    nameConfirmed: true,
+    action: mockAction(fn(async (_input: SaveInput) => undefined)),
+  },
+  play: async ({ args, canvasElement }) => {
+    const { canvas, displayName, save } = controls(canvasElement)
+    await userEvent.type(displayName, ' ')
+    await waitFor(() => expect(save).toBeEnabled())
+    await userEvent.click(save)
+    await waitFor(() => expect(args.action).toHaveBeenCalledOnce())
+    await waitFor(() => expect(displayName).toHaveValue('Harborline Hotel'))
+    await waitFor(() => expect(save).toBeDisabled())
+    expect(canvas.queryByRole('button', { name: 'Reset' })).toBeNull()
+  },
+}
+
 // Guests see it on every portal, and the look every portal starts with is in
 // Property look: both are said.
 export const SaysWhereTheNameShowsAndWhereTheColoursAre: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     for (const sentence of [
-      /Shown to guests at the top of every portal/,
+      /Customers see this at the top of every portal/,
       /The colours, photo and logo every portal starts with are in/,
     ]) {
       await expect(canvas.getByText(sentence)).toBeVisible()
     }
     expect(canvas.queryByText(/Portal settings continue to own/)).toBeNull()
+    // Which name signs a reply differs per property; the Reply voice page says it.
+    expect(canvas.queryByText(/\bsigns?\b/)).toBeNull()
     await expect(canvas.getByRole('link', { name: 'Property look' })).toHaveAttribute(
       'href',
       '/properties/10000000-0000-4000-8000-000000000101/portals/look',
@@ -123,9 +185,34 @@ export const NoLookLinkOnPropertyLook: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      canvas.getByText(/Shown to guests at the top of every portal/),
+      canvas.getByText(/Customers see this at the top of every portal/),
     ).toBeVisible()
     expect(canvas.queryByRole('link', { name: 'Property look' })).toBeNull()
+  },
+}
+
+// With no saved name, say what stands in for it: each portal's own name, and the
+// property name in reply templates. Nothing stands in for it in an AI draft.
+export const SaysWhatIsUsedWhileNothingIsSaved: Story = {
+  args: { propertyName: 'Harborline Suites' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText(
+        /Nothing is saved here\. Each portal shows its own name, and reply templates use the property name, “Harborline Suites”\. AI drafts need a saved name\./,
+      ),
+    ).toBeVisible()
+  },
+}
+
+// A caller that gives no property name has already said the name is missing.
+export const AddsNothingWithoutAPropertyName: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByText(/Customers see this at the top of every portal/),
+    ).toBeVisible()
+    expect(canvas.queryByText(/Nothing is saved here/)).toBeNull()
   },
 }
 

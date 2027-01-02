@@ -218,7 +218,10 @@ const replyVoiceSetSchema = z
     emojiSet: z.array(voiceTextSchema(16, 'Emoji').min(1)).max(5).optional(),
     signerName: nullableVoiceTextSchema(120, 'Signer name').optional(),
     signerTitle: nullableVoiceTextSchema(120, 'Signer title').optional(),
-    businessNameShort: nullableVoiceTextSchema(120, 'Business name').optional(),
+    businessNameShort: nullableVoiceTextSchema(
+      120,
+      'Short name for signatures',
+    ).optional(),
     visitWordKey: z
       .enum(['visit', 'stay', 'appointment', 'meal', 'trip', 'session'])
       .optional(),

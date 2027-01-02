@@ -1,8 +1,9 @@
-import { createElement } from 'react'
+import { createElement, type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { Action } from '#/components/hooks/use-action'
+import type { ConnectionUsage } from '../contracts'
 import type {
   GoogleAuthUrlInput,
   GoogleConnectionDto,
@@ -15,6 +16,9 @@ type DisconnectInput = Readonly<{ data: Readonly<{ connectionId: string }> }>
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original<typeof import('@tanstack/react-router')>()),
   useRouter: () => ({ navigate: vi.fn() }),
+  // An account's properties link onward, and this markup is rendered with no router.
+  createLink: () => (props: Readonly<{ children?: ReactNode }>) =>
+    createElement('a', null, props.children),
 }))
 
 function action<TInput, TOutput>(output: TOutput): Action<TInput, TOutput> {
@@ -39,13 +43,17 @@ function connection(status: GoogleConnectionDto['status']): GoogleConnectionDto 
   }
 }
 
-const renderPageWith = (connections: readonly GoogleConnectionDto[]) =>
+const renderPageWith = (
+  connections: readonly GoogleConnectionDto[],
+  usage?: readonly ConnectionUsage[] | null,
+) =>
   renderToStaticMarkup(
     createElement(
       QueryClientProvider,
       { client: new QueryClient() },
       createElement(IntegrationsSettingsPage, {
         connections,
+        usage,
         connectGoogle: action<AuthorizeInput, { url: string }>({
           url: 'https://accounts.google.test/oauth',
         }),
@@ -103,5 +111,69 @@ describe('IntegrationsSettingsPage Google connect', () => {
     expect(html).toMatch(
       /<button[^>]*data-variant="outline"[^>]*>(?:(?!<\/button>).)*Reauthorize/u,
     )
+  })
+})
+
+describe('IntegrationsSettingsPage account order', () => {
+  const account = (status: GoogleConnectionDto['status']): GoogleConnectionDto => ({
+    ...connection(status),
+    id: `connection-${status}`,
+    accountEmail: `${status}@harborline.test`,
+  })
+
+  it('folds a disconnected account away, below the connected one', () => {
+    const html = renderPageWith([account('disconnected'), account('active')])
+
+    expect(html).toContain('Disconnected accounts (1)')
+    expect(html).not.toContain('disconnected@harborline.test')
+    expect(html.indexOf('active@harborline.test')).toBeLessThan(
+      html.indexOf('Disconnected accounts (1)'),
+    )
+  })
+
+  it('lists a working account before one that needs attention', () => {
+    const html = renderPageWith([account('reauth_required'), account('active')])
+
+    expect(html.indexOf('active@harborline.test')).toBeLessThan(
+      html.indexOf('reauth_required@harborline.test'),
+    )
+    expect(html).not.toContain('Disconnected accounts')
+  })
+
+  const propertiesOn = (account: string, count: number): ConnectionUsage[] =>
+    Array.from({ length: count }, (_, index) => ({
+      account,
+      propertyId: `property-${account}-${index}`,
+      name: `Harborline ${index}`,
+      state: 'active',
+    }))
+
+  it('opens the fold and counts the properties that still use a disconnected account', () => {
+    const html = renderPageWith(
+      [account('disconnected'), account('active')],
+      [
+        ...propertiesOn('connection-disconnected', 5),
+        ...propertiesOn('connection-active', 1),
+      ],
+    )
+
+    expect(html).toContain('Disconnected accounts (1) · 5 properties')
+    expect(html).toContain('disconnected@harborline.test')
+  })
+
+  it('keeps the fold closed when only the connected account has properties', () => {
+    for (const usage of [propertiesOn('connection-active', 2), null]) {
+      const html = renderPageWith([account('disconnected'), account('active')], usage)
+
+      expect(html).toContain('Disconnected accounts (1)<')
+      expect(html).not.toContain('disconnected@harborline.test')
+    }
+  })
+
+  it('opens the fold when no other account is left', () => {
+    const html = renderPageWith([account('disconnected')])
+
+    expect(html).toContain('Disconnected accounts (1)')
+    expect(html).toContain('disconnected@harborline.test')
   })
 })

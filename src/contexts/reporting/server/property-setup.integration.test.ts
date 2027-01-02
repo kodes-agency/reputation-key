@@ -126,7 +126,7 @@ describe('getPropertySetupFn', () => {
       reply_language: 'pending',
       ai_decision: 'pending',
       responsible_manager: 'pending',
-      reply_voice: 'pending',
+      reply_voice: 'complete',
       portal_published: 'pending',
     })
   })
@@ -273,7 +273,7 @@ describe('listPropertySetupSummariesFn', () => {
     expect(summaries.map((summary) => summary.propertyId).sort()).toEqual(
       [property.id, other.id].sort(),
     )
-    expect(summaries[0]).toMatchObject({ stepCount: 7, completedCount: 0 })
+    expect(summaries[0]).toMatchObject({ stepCount: 7, completedCount: 1 })
   })
 
   it('lists only the Properties granted to a PropertyManager', async () => {

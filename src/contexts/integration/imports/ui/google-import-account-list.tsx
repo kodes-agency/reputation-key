@@ -74,9 +74,11 @@ export function GoogleImportAccountList({
                     <span className="block truncate text-sm font-medium">
                       {account.displayName}
                     </span>
-                    <span className="block text-xs capitalize text-muted-foreground">
-                      {account.role.replaceAll('_', ' ')}
-                    </span>
+                    {account.role.toLowerCase() === 'unknown' ? null : (
+                      <span className="block text-xs capitalize text-muted-foreground">
+                        {account.role.replaceAll('_', ' ')}
+                      </span>
+                    )}
                   </span>
                   <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
                 </button>

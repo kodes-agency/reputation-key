@@ -32,24 +32,34 @@ export type SavePublicDisplayNameAction = Action<{
 export function PropertyPublicDisplayNameCard({
   propertyId,
   displayName: savedDisplayName,
+  nameConfirmed,
   action,
   showLookLink = true,
+  propertyName,
 }: Readonly<{
   propertyId: string
   /** The name as saved; empty when the property has none yet. */
   displayName: string
+  /** A person saved this name; false while it is the one RepKey filled in. */
+  nameConfirmed: boolean
   action: SavePublicDisplayNameAction
   /** Point to Property look for colours, photo and logo; off on Property look itself. */
   showLookLink?: boolean
+  /** Given to say what stands in while no name is saved. */
+  propertyName?: string
 }>) {
   const { can } = usePermissions()
   const canManage = can('portal.admin')
+  // Saving a filled-in name as it is records that a person confirmed it.
+  const awaitsConfirmation = savedDisplayName !== '' && !nameConfirmed
   const form = useForm({
     defaultValues: { displayName: savedDisplayName },
     validators: { onSubmit: propertyPublicDisplayNameFormInputSchema },
     onSubmit: async ({ value }) => {
       const { displayName } = propertyPublicDisplayNameFormInputSchema.parse(value)
       await action({ data: { propertyId, displayName } })
+      // The saved name is the trimmed one; a space left in the field would read as an edit.
+      form.setFieldValue('displayName', displayName)
     },
   })
 
@@ -59,9 +69,14 @@ export function PropertyPublicDisplayNameCard({
         <CardHeader>
           <CardTitle as="h2">Public display name</CardTitle>
           <CardDescription>
-            Shown to guests at the top of every portal, and used to sign AI-drafted
-            replies. It belongs to the whole property, so it can be set before any portal
-            exists.
+            Customers see this at the top of every portal.
+            {!savedDisplayName && propertyName ? (
+              <>
+                {' '}
+                Nothing is saved here. Each portal shows its own name, and reply templates
+                use the property name, “{propertyName}”. AI drafts need a saved name.
+              </>
+            ) : null}
             {showLookLink ? (
               <>
                 {' '}
@@ -101,7 +116,11 @@ export function PropertyPublicDisplayNameCard({
         {canManage ? (
           <CardFooter>
             <FormActions form={form} error={action.error}>
-              <SubmitButton mutation={action} form={form}>
+              <SubmitButton
+                mutation={action}
+                form={form}
+                requireChange={!awaitsConfirmation}
+              >
                 Save public display name
               </SubmitButton>
             </FormActions>

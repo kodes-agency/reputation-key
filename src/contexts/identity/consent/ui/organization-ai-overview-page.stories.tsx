@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react'
 import { expect, fn, userEvent, within } from 'storybook/test'
+import { MERCHANT_AI_NOTICE_ANNOUNCEMENTS } from '#/shared/merchant-ai-notice/merchant-ai-notice-announcements'
 import { withRole } from '../../../../../.storybook/AuthedRouterDecorator'
 import { OrganizationAiOverviewPage } from './organization-ai-overview-page'
 
@@ -85,6 +86,12 @@ export const MixedOrganization: Story = {
       'href',
       `/properties/${PINE}/settings/ai`,
     )
+    // The properties first, what they cost after them.
+    const lastRow = canvas.getAllByRole('listitem').at(-1)!
+    expect(
+      lastRow.compareDocumentPosition(canvas.getByText('Monthly spend')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   },
 }
 
@@ -120,25 +127,43 @@ export const NoProperties: Story = {
   },
 }
 
+// The update that ended a feature, at a property whose recorded consent still names
+// that feature: the page says the notice was updated, and only the notice says how.
+const RETIREMENT_NOTICE = 'merchant-ai-notice-2026-11-06.v2'
+
 export const AutomaticallyUpdated: Story = {
   args: {
     ...MixedOrganization.args,
     overview: {
       properties: [
-        { ...MixedOrganization.args!.overview.properties[0]!, reconsentRequired: false },
+        {
+          ...MixedOrganization.args!.overview.properties[0]!,
+          capabilities: ['review_analysis', 'reply_drafting', 'property_trends'],
+          reconsentRequired: false,
+        },
       ],
       latestUpdate: {
-        noticeVersion: 'merchant-ai-notice-2026-10-30.v1',
+        ...MERCHANT_AI_NOTICE_ANNOUNCEMENTS[RETIREMENT_NOTICE]!,
+        noticeVersion: RETIREMENT_NOTICE,
         noticeDigest: 'a'.repeat(64),
-        renewedAt: '2026-10-31T09:00:00Z',
-        title: 'AI review insights got an upgrade',
-        points: [
-          'Past reviews are read again, so topics and counts can shift for a short while.',
-        ],
+        renewedAt: '2026-11-06T09:00:00Z',
       },
     },
   },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText(/^AI notice updated on /)).toBeVisible()
+    await expect(canvas.getByText('Review analysis · Reply drafts')).toBeVisible()
+    await expect(canvasElement).not.toHaveTextContent(/property trends|retired/i)
+
+    await userEvent.click(canvas.getByRole('button', { name: 'What changed' }))
+    const page = within(canvasElement.ownerDocument.body)
+    await expect(
+      await page.findByRole('dialog', { name: 'Property Trends retired' }),
+    ).toBeVisible()
+  },
 }
+
 export const PausedAndOff: Story = {
   args: {
     ...MixedOrganization.args,
@@ -165,5 +190,31 @@ export const PausedAndOff: Story = {
         },
       ],
     },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByText('0 of 3')).toBeVisible()
+    await expect(canvas.queryByText('Not decided')).not.toBeInTheDocument()
+  },
+}
+
+/** The only feature this consent names no longer exists: the row has no feature to list. */
+export const OnlyAnEndedFeature: Story = {
+  args: {
+    ...MixedOrganization.args,
+    overview: {
+      properties: [
+        {
+          ...MixedOrganization.args!.overview.properties[0]!,
+          capabilities: ['property_trends'],
+          reconsentRequired: false,
+        },
+      ],
+    },
+  },
+  play: ({ canvasElement }) => {
+    const row = within(canvasElement).getByRole('link', { name: /harborline suites/i })
+    expect(within(row).getByText('On')).toBeVisible()
+    expect([...row.querySelectorAll('span:empty')]).toEqual([])
   },
 }

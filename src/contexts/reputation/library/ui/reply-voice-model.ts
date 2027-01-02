@@ -185,7 +185,8 @@ type VoiceLocaleChange = NonNullable<
 >
 
 function changedLines(next: string, previous: string): string[] | undefined {
-  return same(next, previous) ? undefined : parsedVoiceLines(next)
+  const lines = parsedVoiceLines(next)
+  return same(lines, parsedVoiceLines(previous)) ? undefined : lines
 }
 
 function localizedLanguageChanges(
@@ -336,12 +337,14 @@ export function accountDefaultsSaveInput(
   }
 }
 
-export function voiceSaveHasChanges(input: SaveReplyVoiceInput): boolean {
-  return (
-    Object.keys(input.set).length > 0 ||
-    input.reset.length > 0 ||
-    input.localized !== undefined
-  )
+/** Whether a save would write anything, at a property or (with no `reset`) for the account. */
+export function voiceSaveHasChanges({
+  set,
+  reset = [],
+  localized,
+}: Pick<SaveReplyVoiceInput, 'set' | 'localized'> &
+  Partial<Pick<SaveReplyVoiceInput, 'reset'>>): boolean {
+  return Object.keys(set).length > 0 || reset.length > 0 || localized !== undefined
 }
 
 type DraftScalarKey = Exclude<keyof VoiceDraft, 'lists' | 'language'>
@@ -385,7 +388,7 @@ export const OWNED_FIELD_LABEL: Readonly<Record<ReplyVoiceField, string>> = {
   useFirstName: 'First-name greeting',
   privacyMode: 'Health privacy mode',
   greetingStyle: 'Greetings',
-  businessNameShort: 'Business name',
+  businessNameShort: 'Short name for signatures',
   signerName: 'Signer',
   signerTitle: 'Signer title',
   contact: 'Contact',

@@ -6,7 +6,7 @@
 import type { AuthContext } from '#/shared/domain/auth-context'
 import { canForContext } from '#/shared/domain/permissions'
 import { identityError } from '../domain/errors'
-import { validateSlug, validateOrganizationName } from '../domain/rules'
+import { validateOrganizationName } from '../domain/rules'
 import { identityAssetKeyFromPath } from '../images/identity-assets.contracts'
 import { buildOrganizationUpdatePatch } from './organization-update-patch.server'
 import type { UpdateOrganizationInput } from './organization-update-patch.server'
@@ -45,13 +45,7 @@ export const updateOrganization =
       throw identityError('forbidden', 'Only AccountAdmin can update organization')
     }
     assertNotAnUploadedPicture(input.logo)
-    // 2. Validate slug/name if provided
-    if (input.slug !== undefined) {
-      const slugResult = validateSlug(input.slug)
-      if (slugResult.isErr()) {
-        throw identityError(slugResult.error.code, slugResult.error.message)
-      }
-    }
+    // 2. Validate the name if provided
     if (input.name !== undefined) {
       const nameResult = validateOrganizationName(input.name)
       if (nameResult.isErr()) {

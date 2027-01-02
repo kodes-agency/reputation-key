@@ -26,6 +26,7 @@ import {
   initialVoiceDraft,
   OWNED_FIELD_LABEL,
   voiceDraftChanged,
+  voiceSaveHasChanges,
   VOICE_LANGUAGES,
   accountVoiceDiff,
 } from './reply-voice-model'
@@ -120,7 +121,8 @@ export function AccountReplyVoicePanel({
   }
   return (
     <ControlSize value="touch">
-      <ReplyVoiceLeavePrompt dirty={voiceDraftChanged(draft, saved)} />
+      {/* Asks only about what a save would write; Reset also takes away a typed space. */}
+      <ReplyVoiceLeavePrompt dirty={voiceSaveHasChanges(input)} />
       <div className="grid min-w-0 gap-6">
         {propertyId ? <ReplyVoiceScope active="account" propertyId={propertyId} /> : null}
         <PropertiesSummary properties={account.properties} />

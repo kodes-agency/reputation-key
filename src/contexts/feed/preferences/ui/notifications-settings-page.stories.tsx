@@ -153,28 +153,16 @@ export const GoalEmailIsDailyOnly: Story = {
   play: async ({ canvasElement }) => {
     updatePreferenceMock.mockClear()
     const canvas = within(canvasElement)
-    for (const [category, name] of [
-      ['recognition', 'Google rating goal'],
-      ['portal_goals', 'Portal goals'],
-    ] as const) {
-      const goalCadence = canvas.getByLabelText('Cadence', {
-        selector: `#${category}-cadence`,
-      })
-      expect(goalCadence).toHaveTextContent('Daily at 08:00')
-      expect(goalCadence).toBeDisabled()
-      // Dimmed for a reason it states, and no promise of a choice email would
-      // not bring.
-      expect(goalCadence).toHaveAccessibleDescription('Always emailed daily at 08:00.')
-      expect(
-        within(canvas.getByRole('group', { name })).queryByText(
-          'Turn on email to choose when it arrives.',
-        ),
-      ).toBeNull()
+    for (const name of ['Google rating goal', 'Portal goals']) {
+      const row = within(canvas.getByRole('group', { name }))
+      // Nothing to choose, so the one timing is words rather than a dropdown.
+      expect(row.getByText('Daily at 08:00')).toBeVisible()
+      expect(row.queryByRole('combobox')).toBeNull()
     }
     // A category whose email is on still offers the choice. (Workflow's email
-    // is off in these fixtures, and cadence waits until email is on.)
+    // is off in these fixtures, and timing waits until email is on.)
     expect(
-      canvas.getByLabelText('Cadence', { selector: '#urgent_operational-cadence' }),
+      canvas.getByLabelText('Email timing', { selector: '#urgent_operational-cadence' }),
     ).toBeEnabled()
 
     await userEvent.click(
@@ -211,14 +199,8 @@ export const GuestVoiceSummaryIsOptIn: Story = {
       canvas.getByRole('switch', { name: 'Customer voice summary: Email' }),
     ).not.toBeChecked()
     // One message on its Monday morning: nothing to choose, and it says when.
-    expect(
-      canvas.getByLabelText('Cadence', { selector: '#guest_voice-cadence' }),
-    ).toBeDisabled()
-    expect(
-      row.getByText(
-        'Emailed on Monday mornings, Property time, and on the first Monday of the month.',
-      ),
-    ).toBeVisible()
+    expect(row.getByText('Mondays 08:00')).toBeVisible()
+    expect(row.queryByRole('combobox')).toBeNull()
 
     await userEvent.click(
       canvas.getByRole('switch', { name: 'Customer voice summary: Email' }),
@@ -290,6 +272,8 @@ export const EmailUnavailableForProperty: Story = {
     expect(
       canvas.getByRole('switch', { name: 'Workflow and collaboration: In-app' }),
     ).toBeEnabled()
+    // No timing is offered for email that cannot be sent, not even dimmed.
+    expect(canvas.queryByRole('combobox', { name: /: Email timing$/ })).toBeNull()
   },
 }
 
@@ -318,7 +302,7 @@ export const ActionNeededKeepsInAppOn: Story = {
 export const EveryControlNamesItsCategory: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    // Both rows used to announce the same "In-app", "Email" and "Cadence", so
+    // Both rows used to announce the same "In-app", "Email" and "Email timing", so
     // a screen-reader user tabbing through could not tell which category they
     // were changing.
     for (const category of ['Action needed', 'Workflow and collaboration']) {
@@ -330,12 +314,18 @@ export const EveryControlNamesItsCategory: Story = {
         canvas.getByRole('switch', { name: `${category}: Email` }),
       ).toBeInTheDocument()
       expect(
-        canvas.getByRole('combobox', { name: `${category}: Cadence` }),
-      ).toBeInTheDocument()
-      expect(
         canvas.getByRole('button', { name: `${category}: Make this my default` }),
       ).toBeInTheDocument()
     }
+    expect(
+      canvas.getByRole('combobox', { name: 'Action needed: Email timing' }),
+    ).toBeInTheDocument()
+    // Workflow email is off here, so there is no timing to choose.
+    expect(
+      canvas.queryByRole('combobox', {
+        name: 'Workflow and collaboration: Email timing',
+      }),
+    ).toBeNull()
     // Workflow has a setting of its own at this property, and the button that
     // ends it names its category too.
     expect(
@@ -386,8 +376,17 @@ async function enterPersonalQuietHours(
   start: string,
   end: string,
 ) {
-  await userEvent.type(canvas.getByLabelText('Your quiet hours: Quiet from'), start)
-  await userEvent.type(canvas.getByLabelText('Your quiet hours: quiet hours until'), end)
+  // No window yet, so no empty time fields (some browsers draw a made-up time in them).
+  expect(canvas.queryByLabelText(/Your quiet hours: /)).toBeNull()
+  await userEvent.click(
+    canvas.getByRole('button', { name: 'Set quiet hours for Your quiet hours' }),
+  )
+  const from = canvas.getByLabelText('Your quiet hours: Quiet from')
+  await userEvent.clear(from)
+  await userEvent.type(from, start)
+  const until = canvas.getByLabelText('Your quiet hours: quiet hours until')
+  await userEvent.clear(until)
+  await userEvent.type(until, end)
 }
 
 /**
@@ -415,6 +414,34 @@ export const PersonalQuietHoursCoverEveryProperty: Story = {
         urgentBypassEnabled: false,
       },
     })
+  },
+}
+
+/** Setting a window starts from a night's hours; Reset takes the unsaved ones away again. */
+export const SettingQuietHoursCanBeTakenBack: Story = {
+  args: { propertyId: '' },
+  play: async ({ canvasElement }) => {
+    updateQuietHoursMock.mockClear()
+    const canvas = within(canvasElement)
+    expect(canvas.getByText('No quiet hours set.')).toBeVisible()
+    const set = () =>
+      canvas.getByRole('button', { name: 'Set quiet hours for Your quiet hours' })
+
+    await userEvent.click(set())
+
+    const from = canvas.getByLabelText('Your quiet hours: Quiet from')
+    expect(from).toHaveValue('22:00')
+    expect(from).toHaveFocus()
+    expect(canvas.getByLabelText('Your quiet hours: quiet hours until')).toHaveValue(
+      '07:00',
+    )
+    expect(
+      canvas.getByRole('button', { name: 'Save quiet hours for Your quiet hours' }),
+    ).toBeEnabled()
+    await userEvent.click(canvas.getByRole('button', { name: 'Reset' }))
+    expect(canvas.getByText('No quiet hours set.')).toBeVisible()
+    expect(set()).toHaveFocus()
+    expect(updateQuietHoursMock).not.toHaveBeenCalled()
   },
 }
 
@@ -494,6 +521,9 @@ export const ChangeOnlyUrgentEmail: Story = {
   },
 }
 
+const EMPTY_TIMES_HINT =
+  "Leave both times empty to send this property's email at any hour."
+
 export const OnePropertyCanOverrideTheWindow: Story = {
   args: {
     userSettings: { ...userSettings, quietHoursStart: '22:00', quietHoursEnd: '07:00' },
@@ -506,6 +536,7 @@ export const OnePropertyCanOverrideTheWindow: Story = {
     // The override is shown as this property's own answer, not as the
     // person's window with a footnote.
     expect(canvas.getByLabelText(`${property}: Quiet from`)).toHaveValue('00:00')
+    expect(canvas.getByText(EMPTY_TIMES_HINT)).toBeVisible()
 
     await userEvent.click(
       canvas.getByRole('button', { name: 'Follow my quiet hours here' }),
@@ -646,6 +677,9 @@ export const SwitchingPropertyShowsItsOwnOverride: Story = {
       ).toBeVisible(),
     )
     expect(canvas.queryByText(/Follows your quiet hours/)).toBeNull()
+    // Its own answer is no window: said in words, with no fields to explain.
+    expect(canvas.getByText('No quiet hours set.')).toBeVisible()
+    expect(canvas.queryByText(EMPTY_TIMES_HINT)).toBeNull()
   },
 }
 
@@ -675,7 +709,7 @@ export const RapidChangesBuildOnEachOther: Story = {
     // The switch answers at once instead of after the round trip.
     expect(email).toBeChecked()
     await userEvent.click(
-      canvas.getByRole('combobox', { name: 'Workflow and collaboration: Cadence' }),
+      canvas.getByRole('combobox', { name: 'Workflow and collaboration: Email timing' }),
     )
     await userEvent.click(
       await within(document.body).findByRole('option', { name: 'Immediate' }),
@@ -706,23 +740,17 @@ export const EmailTimingWaitsForEmail: Story = {
     slowUpdatePreferenceMock.mockClear()
     releaseSaves.length = 0
     const canvas = within(canvasElement)
-    // Workflow email is off: its cadence cannot take effect, so it is not
-    // offered as if it could.
-    const cadence = canvas.getByRole('combobox', {
-      name: 'Workflow and collaboration: Cadence',
-    })
-    expect(cadence).toBeDisabled()
-    expect(
-      within(canvas.getByRole('group', { name: 'Workflow and collaboration' })).getByText(
-        'Turn on email to choose when it arrives.',
-      ),
-    ).toBeVisible()
+    // Workflow email is off: a timing cannot take effect, so none is offered.
+    const timing = { name: 'Workflow and collaboration: Email timing' }
+    expect(canvas.queryByRole('combobox', timing)).toBeNull()
     // Action needed email is on by default, so its timing stays editable.
-    expect(canvas.getByRole('combobox', { name: 'Action needed: Cadence' })).toBeEnabled()
+    expect(
+      canvas.getByRole('combobox', { name: 'Action needed: Email timing' }),
+    ).toBeEnabled()
     await userEvent.click(
       canvas.getByRole('switch', { name: 'Workflow and collaboration: Email' }),
     )
-    expect(cadence).toBeEnabled()
+    expect(canvas.getByRole('combobox', timing)).toBeEnabled()
     releaseSaves[0]!()
   },
 }

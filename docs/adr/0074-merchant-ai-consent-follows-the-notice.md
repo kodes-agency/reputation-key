@@ -146,3 +146,17 @@ Disabled Properties remain disabled.
 ## Property Trends ended (2026-11-13)
 
 Property Trends is retired, so the trend reads and scheduling named above no longer exist. The capability value stays in recorded consent, epochs and control heads so earlier authorizations remain readable, and the notice that removed its processing promise advanced neither live epoch. Everything else here applies to review analysis and reply drafting.
+
+## Amended 2027-01-02: when the consent box shows
+
+An AccountAdmin agrees to the recorded notice on the property's AI settings
+page. That page draws the consent box only when there is something to agree
+to: AI is off, the feature choice differs from the saved one, or the saved
+consent stands under a notice no longer in force. Each time, the served
+notice is shown in full before the box. While AI is on and none of these
+applies, the page shows neither the box nor Save. The notice stays there to
+read, and turning AI off needs no agreement.
+
+Only the moment the box is drawn changes. Its words, the notice, the
+acknowledgement that enabling and changing send, the checks on the server
+and the record of who agreed stay as they were.

@@ -114,7 +114,7 @@ function useImportItemRetry(
         if (recoveredItem && recoveredItem.retryRevision > item.retryRevision) {
           retryRequests.current.delete(item.itemId)
         } else {
-          toast.error('This item could not be retried. Refresh its status and try again.')
+          toast.error('Couldn’t retry this property. Try again.')
         }
       }
     },

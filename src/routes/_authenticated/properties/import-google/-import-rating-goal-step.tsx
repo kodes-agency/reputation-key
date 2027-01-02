@@ -5,7 +5,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { waitsForGoogle } from '#/components/features/property-setup/setup-rating-goal-offer'
-import { SetupRatingGoalStep } from '#/components/features/property-setup/setup-rating-goal-step'
+import {
+  SetupRatingGoalStep,
+  type SetupRatingGoalStepProps,
+} from '#/components/features/property-setup/setup-rating-goal-step'
 import { propertyQuery } from '#/routes/-queries/route-queries'
 import { usePermissions } from '#/shared/hooks/usePermissions'
 import { useCapabilities } from '#/shared/hooks/useCapabilities'
@@ -19,14 +22,16 @@ import { useRatingGoalNotNowAction } from '../$propertyId/goals/-rating-goal-not
 /** How often the step asks again while Google's first numbers are not in. */
 const WAIT_FOR_GOOGLE_MS = 30_000
 
-export function ImportRatingGoalStep({ propertyId }: Readonly<{ propertyId: string }>) {
+type Props = Pick<SetupRatingGoalStepProps, 'propertyId' | 'onAskingChange'>
+
+export function ImportRatingGoalStep(props: Props) {
   const { can } = usePermissions()
   const { has } = useCapabilities()
   const allowed = can('goal.create') && has('goal.use')
-  return allowed ? <AllowedImportRatingGoalStep propertyId={propertyId} /> : null
+  return allowed ? <AllowedImportRatingGoalStep {...props} /> : null
 }
 
-function AllowedImportRatingGoalStep({ propertyId }: Readonly<{ propertyId: string }>) {
+function AllowedImportRatingGoalStep({ propertyId, onAskingChange }: Props) {
   const navigate = useNavigate()
   const setup = useQuery({
     ...ratingGoalSetupQuery(propertyId),
@@ -50,6 +55,7 @@ function AllowedImportRatingGoalStep({ propertyId }: Readonly<{ propertyId: stri
       onGoToGoals={() =>
         void navigate({ to: '/properties/$propertyId/goals', params: { propertyId } })
       }
+      onAskingChange={onAskingChange}
     />
   )
 }

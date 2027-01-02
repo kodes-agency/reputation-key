@@ -53,7 +53,7 @@ export function GoogleImportCandidateList({
               <TableHead className="w-12">
                 <Checkbox
                   checked={selectionCheckState(selectedIds, candidates)}
-                  aria-label="Select all loaded importable locations"
+                  aria-label="Select all importable locations shown"
                   onCheckedChange={(checked) => onToggleLoaded(checked === true)}
                 />
               </TableHead>

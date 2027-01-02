@@ -1,5 +1,6 @@
+import { useEffect } from 'react'
 import type { Meta, StoryObj } from '@storybook/react'
-import { expect, fn, userEvent, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { AuthedRouterDecorator } from '../../../../../.storybook/AuthedRouterDecorator'
 import {
   createSetupFnsFixture,
@@ -11,7 +12,10 @@ import type {
 } from '#/contexts/integration/public-api'
 import { GoogleImportManager } from './google-import-manager'
 import { openImportDetailsForProperty } from './google-import.stories.play'
-import type { GoogleImportFns } from './google-import-manager-contract'
+import type {
+  GoogleImportFns,
+  GoogleImportManagerProps,
+} from './google-import-manager-contract'
 
 const ORGANIZATION_ID = 'org-story'
 const IMPORTED_PROPERTY_ID = '10000000-0000-4000-8000-000000000011'
@@ -116,7 +120,7 @@ function currentStep(canvasElement: HTMLElement): HTMLElement | undefined {
  * The `$importId` route mounts the manager with the import already loaded.
  * Under StrictMode the discovery hook's cleanup used to clear the step back to
  * discovery, so the page the user had just been sent to showed "Google location
- * details were cleared" instead of their import.
+ * details expired" instead of their import.
  */
 export const ProgressRoute: Story = {
   args: { initialProgress: completed },
@@ -126,10 +130,11 @@ export const ProgressRoute: Story = {
       canvas.findByRole('heading', { name: /import complete/i }),
     ).resolves.toBeVisible()
     await expect(
-      canvas.getByRole('progressbar', { name: /google property import progress/i }),
-    ).toHaveAttribute('aria-valuenow', '100')
+      canvas.queryByRole('progressbar', { name: /google property import/i }),
+    ).toBeNull()
+    await expect(canvas.getByText('1 property ready')).toBeVisible()
     await expect(
-      canvas.queryByText(/google location details were cleared/i),
+      canvas.queryByText(/google location details expired/i),
     ).not.toBeInTheDocument()
     await expect(currentStep(canvasElement)).toHaveTextContent(/set up properties/i)
     await expect(
@@ -153,8 +158,28 @@ const configured = (propertyId: string, name: string) => ({
   managerIds: [STORY_ADMIN.userId],
 })
 
-/** Stands for the rating goal step: the route draws the real one. */
-const ratingGoalStep = (propertyId: string) => <p>Rating goal step for {propertyId}</p>
+type GoalStep = NonNullable<GoogleImportManagerProps['ratingGoalStep']>
+
+/** Stands for the rating goal step, which has a question open: the route draws the real one. */
+function GoalStepStandIn({
+  propertyId,
+  onAskingChange,
+}: Readonly<{ propertyId: string; onAskingChange: Parameters<GoalStep>[1] }>) {
+  useEffect(() => onAskingChange(true), [onAskingChange])
+  return <p>Rating goal step for {propertyId}</p>
+}
+
+const ratingGoalStep: GoalStep = (propertyId, onAskingChange) => (
+  <GoalStepStandIn propertyId={propertyId} onAskingChange={onAskingChange} />
+)
+
+/** The way on to the properties is filled only while the setup asks nothing. */
+const expectViewProperties = (canvasElement: HTMLElement, variant: string) =>
+  waitFor(() =>
+    expect(
+      within(canvasElement).getByRole('link', { name: 'View properties' }),
+    ).toHaveAttribute('data-variant', variant),
+  )
 
 const twoImported: ImportProgressDto = {
   ...completed,
@@ -189,7 +214,11 @@ export const SingleImportOffersTheRatingGoal: Story = {
     await expect(
       canvas.getByText(`Rating goal step for ${IMPORTED_PROPERTY_ID}`),
     ).toBeVisible()
-    await expect(args.ratingGoalStep).toHaveBeenCalledWith(IMPORTED_PROPERTY_ID)
+    await expect(args.ratingGoalStep).toHaveBeenCalledWith(
+      IMPORTED_PROPERTY_ID,
+      expect.any(Function),
+    )
+    await expectViewProperties(canvasElement, 'outline')
   },
 }
 
@@ -216,6 +245,7 @@ export const SeveralImportsSkipTheRatingGoal: Story = {
     ).resolves.toBeVisible()
     await expect(canvas.queryByText(/Rating goal step for/)).toBeNull()
     await expect(args.ratingGoalStep).not.toHaveBeenCalled()
+    await expectViewProperties(canvasElement, 'default')
   },
 }
 
@@ -259,6 +289,10 @@ export const DiscoveryListsAccounts: Story = {
     await expect(
       canvas.findByRole('button', { name: /north region/i }, { timeout: 5_000 }),
     ).resolves.toBeVisible()
+    // An account is already connected, so the button offers a second one.
+    await expect(
+      canvas.getByRole('button', { name: 'Connect another account' }),
+    ).toBeVisible()
     await expect(
       canvas.queryByText(/no accessible business profile accounts were found/i),
     ).toBeNull()
@@ -292,6 +326,102 @@ const confirmFns = {
   })),
 } as unknown as GoogleImportFns
 
+// How long the details of the next answer may be shown.
+let detailsLastMs = 0
+
+/**
+ * The details the page held are gone after a while. It says so and how to get them
+ * back, and keeps its words short: no number of hours, nothing about storage.
+ */
+export const ExpiredDetailsAreLoadedAgain: Story = {
+  args: {
+    importFns: {
+      ...discoveryFns,
+      listImportAccounts: fn(async () => ({
+        ...(await discoveryFns.listImportAccounts({} as never)),
+        contentExpiresAt: new Date(Date.now() + detailsLastMs).toISOString(),
+      })),
+    } as unknown as GoogleImportFns,
+    initialConnectionId: connection.id,
+  },
+  beforeEach: () => {
+    detailsLastMs = 200
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.findByText('Google location details expired', undefined, { timeout: 5_000 }),
+    ).resolves.toBeVisible()
+    await expect(
+      canvas.getByText('Rediscover locations to load them again.'),
+    ).toBeVisible()
+    await expect(canvasElement).not.toHaveTextContent(/hour|RepKey keeps/)
+    detailsLastMs = 60 * 60 * 1000
+    await userEvent.click(canvas.getByRole('button', { name: 'Rediscover locations' }))
+    await expect(
+      canvas.findByRole('button', { name: /north region/i }, { timeout: 5_000 }),
+    ).resolves.toBeVisible()
+  },
+}
+
+/** With one business account there is nothing to choose, so its locations load. */
+export const OneAccountOpensItself: Story = {
+  args: { importFns: confirmFns, initialConnectionId: connection.id },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.findAllByRole(
+        'checkbox',
+        { name: /select juniper street café/i },
+        { timeout: 5_000 },
+      ),
+    ).resolves.not.toHaveLength(0)
+    await expect(canvas.getByRole('button', { name: /north region/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+  },
+}
+
+const twoAccountFns = {
+  ...confirmFns,
+  listImportAccounts: fn(async () => ({
+    items: [
+      { accountRef: 'account.north', displayName: 'North region', role: 'primary_owner' },
+      { accountRef: 'account.west', displayName: 'West region', role: 'manager' },
+    ],
+    nextCursor: null,
+    contentExpiresAt: FUTURE,
+    authorizationLease: lease,
+    contentTtlSeconds: 86_400,
+  })),
+} as unknown as GoogleImportFns
+
+/** With two accounts the manager says which one: nothing is opened for them. */
+export const TwoAccountsWaitForAChoice: Story = {
+  args: { importFns: twoAccountFns, initialConnectionId: connection.id },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const north = await canvas.findByRole(
+      'button',
+      { name: /north region/i },
+      { timeout: 5_000 },
+    )
+    await expect(canvas.getByText('Choose a business account')).toBeVisible()
+    await expect(
+      canvas.queryByRole('checkbox', { name: /select juniper street café/i }),
+    ).toBeNull()
+    await userEvent.click(north)
+    await expect(
+      canvas.findAllByRole(
+        'checkbox',
+        { name: /select juniper street café/i },
+        { timeout: 5_000 },
+      ),
+    ).resolves.not.toHaveLength(0)
+  },
+}
+
 /**
  * The Google connection belongs to choosing the account and its locations. On
  * Confirm details it steps aside so the screen is only the chosen properties,
@@ -301,9 +431,6 @@ export const ConfirmDetailsHidesTheConnection: Story = {
   args: { importFns: confirmFns, initialConnectionId: connection.id },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await userEvent.click(
-      await canvas.findByRole('button', { name: /north region/i }, { timeout: 5_000 }),
-    )
     const [location] = await canvas.findAllByRole(
       'checkbox',
       { name: /select juniper street café/i },
@@ -352,4 +479,30 @@ export const CallbackWithoutBusinessProfileAccess: Story = {
     await expect(canvas.getAllByText(/didn’t give repkey access/i)).toHaveLength(1)
     await expect(canvas.queryByText('Import unavailable')).toBeNull()
   },
+}
+
+/** Connecting is the main step again, and the notice links to where accounts are kept. */
+async function expectConnectIsTheMainStep(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  await expect(canvas.getByRole('button', { name: 'Connect Google' })).toHaveAttribute(
+    'data-variant',
+    'default',
+  )
+  await expect(canvas.getByText('Reconnect Google to continue')).toBeVisible()
+  await expect(canvas.getByRole('link', { name: 'Google accounts' })).toHaveAttribute(
+    'href',
+    '/settings/integrations',
+  )
+}
+
+/** The one account needs the person's permission again, so none can be used. */
+export const OnlyAccountNeedsPermission: Story = {
+  args: { connections: [{ ...connection, status: 'reauth_required' }] },
+  play: async ({ canvasElement }) => expectConnectIsTheMainStep(canvasElement),
+}
+
+/** A disconnected account has no way back of its own: it is connected again here. */
+export const OnlyAccountDisconnected: Story = {
+  args: { connections: [{ ...connection, status: 'disconnected' }] },
+  play: async ({ canvasElement }) => expectConnectIsTheMainStep(canvasElement),
 }

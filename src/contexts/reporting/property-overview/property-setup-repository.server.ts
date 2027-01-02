@@ -13,8 +13,6 @@ import {
   properties,
   propertyRatingGoalDeferrals,
   propertyRatingGoals,
-  organizationReplyVoices,
-  propertyReplyVoices,
   propertyResponsibleManagers,
   reviewProviderSnapshotRuns,
 } from '#/shared/db/schema'
@@ -36,7 +34,6 @@ type FactRow = Readonly<{
   merchant_ai_state: unknown
   ai_decision_deferred: unknown
   responsible_manager_assigned: unknown
-  reply_voice_configured: unknown
   portal_published: unknown
   property_active: unknown
   google_review_count: unknown
@@ -101,7 +98,6 @@ function toFacts(row: FactRow): PropertySetupFacts {
     merchantAiState: readMerchantAiState(row),
     aiDecisionDeferred: readFlag(row, 'ai_decision_deferred'),
     responsibleManagerAssigned: readFlag(row, 'responsible_manager_assigned'),
-    replyVoiceConfigured: readFlag(row, 'reply_voice_configured'),
     portalPublished: readFlag(row, 'portal_published'),
     propertyActive,
     googleReviewCount: readGoogleReviewCount(row),
@@ -174,18 +170,6 @@ function propertyFactsSql(organizationId: OrganizationId, scope: SQL): SQL {
           AND manager.property_id = p.id
           AND manager.effective_to IS NULL
       ) AS responsible_manager_assigned,
-      EXISTS (
-        SELECT 1
-        FROM ${propertyReplyVoices} property_voice
-        WHERE property_voice.organization_id = ${organizationId}
-          AND property_voice.property_id = p.id
-      ) OR EXISTS (
-        SELECT 1
-        FROM ${organizationReplyVoices} organization_voice
-        WHERE organization_voice.organization_id = ${organizationId}
-          AND (cardinality(organization_voice.overridden_fields) > 0
-            OR organization_voice.localized <> '{}'::jsonb)
-      ) AS reply_voice_configured,
       EXISTS (
         SELECT 1
         FROM ${portals} portal

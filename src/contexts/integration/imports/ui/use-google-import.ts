@@ -211,6 +211,17 @@ export function useGoogleImport({
     })
   }, [connections, content.lifecycle, state.connectionId])
 
+  // One account is no choice, so its locations load at once. The list belongs to
+  // the current connection: changing it empties both the list and the selection.
+  const onlyAccountRef =
+    !content.accountsQuery.hasNextPage && content.accounts.length === 1
+      ? content.accounts[0]!.accountRef
+      : null
+  useEffect(() => {
+    if (onlyAccountRef === null || state.accountRef !== null) return
+    dispatch({ type: 'select_account', accountRef: onlyAccountRef })
+  }, [onlyAccountRef, state.accountRef])
+
   const changeConnection = async (connectionId: string) => {
     if (
       connectionId === state.connectionId ||
@@ -247,8 +258,7 @@ export function useGoogleImport({
     } catch {
       dispatch({
         type: 'select_all_error',
-        error:
-          'Not every Google location could be loaded. Your current selection was kept.',
+        error: 'Google didn’t return every location. Your selection was kept. Try again.',
       })
     } finally {
       dispatch({ type: 'select_all_pending', pending: false })

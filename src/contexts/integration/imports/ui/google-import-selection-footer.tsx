@@ -33,11 +33,13 @@ export function GoogleImportSelectionFooter({
     <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
       <div aria-live="polite" className="text-sm text-muted-foreground">
         <p>
-          {selectedCount} selected · {loadedCount} matching loaded
+          {selectedCount} selected · {loadedCount} shown
         </p>
-        <p className="mt-0.5 text-xs">
-          Select all eligible loads every remaining Google page first.
-        </p>
+        {hasMoreCandidates ? (
+          <p className="mt-0.5 text-xs">
+            “Select all” loads the remaining locations first.
+          </p>
+        ) : null}
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">
         <Button

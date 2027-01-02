@@ -34,12 +34,12 @@ export function PrivateFeedbackTargetSummary({
   analytics,
 }: Readonly<{ analytics: PrivateFeedbackTargetAnalytics }>) {
   const rows = [
-    ['Measured cycles', formatNumber(analytics.measuredCycleCount)],
+    ['Feedback counted', formatNumber(analytics.measuredCycleCount)],
     ['Currently open', formatNumber(analytics.activeCount)],
     ['Target time passed', formatNumber(analytics.currentOverdueCount)],
     ['Completed within target', formatNumber(analytics.handledOnTimeCount)],
     ['Completed after target', formatNumber(analytics.handledLateCount)],
-    ['Reopened cycles', formatNumber(analytics.reopenCount)],
+    ['Opened again', formatNumber(analytics.reopenCount)],
     [
       'Average time to first handling',
       formatAverage(analytics.averageTimeToFirstHandlingMinutes),
@@ -52,24 +52,21 @@ export function GoogleReviewTargetSummary({
   analytics,
 }: Readonly<{ analytics: GoogleReviewTargetAnalytics }>) {
   const rows = [
-    ['Measured cycles', formatNumber(analytics.measuredCycleCount)],
+    ['Reviews counted', formatNumber(analytics.measuredCycleCount)],
     ['Currently open', formatNumber(analytics.activeCount)],
     ['Target time passed', formatNumber(analytics.currentOverdueCount)],
     ['Responded within target', formatNumber(analytics.respondedOnTimeCount)],
     ['Responded after target', formatNumber(analytics.respondedLateCount)],
-    ['Reopened cycles', formatNumber(analytics.reopenCount)],
+    ['Opened again', formatNumber(analytics.reopenCount)],
     [
       'Average time until the response on Google',
       formatAverage(analytics.averageTimeToResponseMinutes),
     ],
     [
-      'Onboarding history excluded',
+      'Not counted: from before you connected Google',
       formatNumber(analytics.historicalOnboardingExcludedCount),
     ],
-    [
-      'Older records without timing proof',
-      formatNumber(analytics.legacyUnknownExcludedCount),
-    ],
+    ['Not counted: no saved time', formatNumber(analytics.legacyUnknownExcludedCount)],
   ] as const
   return <AnalyticsGrid name="Google review response targets" rows={rows} />
 }

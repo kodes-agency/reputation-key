@@ -79,7 +79,9 @@ function ImportProgressPage() {
         importFns={importFns}
         setupFns={importReplySetupFns}
         viewerUserId={user.id}
-        ratingGoalStep={(propertyId) => <ImportRatingGoalStep propertyId={propertyId} />}
+        ratingGoalStep={(propertyId, onAskingChange) => (
+          <ImportRatingGoalStep propertyId={propertyId} onAskingChange={onAskingChange} />
+        )}
       />
     </PageShell>
   )

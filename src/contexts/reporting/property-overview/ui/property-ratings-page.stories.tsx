@@ -81,7 +81,9 @@ export const CompareOff: Story = {
     expect(url.searchParams.get('since')).toBe('2026-11-04')
     expect(url.searchParams.get('until')).toBe('2026-12-01')
     expect(canvasElement.querySelector('[data-slot="metric-delta"]')).toBeNull()
-    expect(canvas.getByText('4.4★, up from 4.3★ on Nov 12')).toBeVisible()
+    expect(canvas.getByText('4.4★').closest('p')).toHaveTextContent(
+      '4.4★ up from 4.3★ on Nov 12',
+    )
     expect(canvas.getByText('Reviews through Dec 1')).toBeVisible()
     expect(
       canvas.getByText('Today so far: 1 new review (1★) · counted from tomorrow'),
@@ -303,6 +305,16 @@ export const QuietWithRating390: Story = {
     const heading = canvas.getByRole('heading', { name: 'Public Google rating' })
     expect(heading.getBoundingClientRect().top).toBeLessThan(600)
     expect(canvas.queryByText('Google shows')).toBeNull()
+    // The number people see is the largest in its section, in the text's own ink.
+    const figure = getComputedStyle(canvas.getByText('4.4★'))
+    expect(Number.parseFloat(figure.fontSize)).toBeGreaterThanOrEqual(28)
+    expect(figure.color).toBe(getComputedStyle(heading).color)
+    // With no chart and no comparison nothing is drawn under the sentence.
+    const section = heading.closest('section')!
+    const sentence = canvas.getByText(/^From 398 reviews on Google/)
+    expect(
+      section.getBoundingClientRect().bottom - sentence.getBoundingClientRect().bottom,
+    ).toBeLessThanOrEqual(1)
   },
 }
 

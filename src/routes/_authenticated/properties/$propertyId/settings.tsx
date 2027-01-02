@@ -16,7 +16,6 @@ import { PropertySetupStrip } from '#/components/features/property-setup/propert
 import { primeWithinGrace } from '#/routes/-queries/prime-within-grace'
 import { propertyQuery, propertySetupQuery } from '#/routes/-queries/route-queries'
 import { can } from '#/shared/domain/permissions'
-import { useRatingGoalNotNow } from './goals/-rating-goal-not-now'
 
 /**
  * How long the page waits for the setup strip once the property is in. A read that
@@ -61,7 +60,6 @@ function PropertySettingsLayout() {
   const { workspace } = partitionWorkspaceProperties(portfolio.properties)
   const { data } = useSuspenseQuery(propertyQuery(propertyId))
   const { data: setup } = useQuery(propertySetupQuery(propertyId))
-  const notNow = useRatingGoalNotNow(propertyId)
   // The section that is on screen, from the rendered leaf: while the next
   // section loads, the location is already the new one, and the header and the
   // nav would name a section whose page has not arrived.
@@ -88,11 +86,7 @@ function PropertySettingsLayout() {
         <div className="min-w-0">
           <PageShell tier="narrow" align="start">
             <PageHeader title={header.title} breadcrumbs={header.breadcrumbs} />
-            <PropertySetupStrip
-              propertyId={propertyId}
-              setup={setup}
-              ratingGoalNotNow={notNow}
-            />
+            <PropertySetupStrip propertyId={propertyId} setup={setup} section={active} />
             <Outlet />
           </PageShell>
         </div>

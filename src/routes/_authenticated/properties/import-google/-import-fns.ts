@@ -30,7 +30,6 @@ import type {
   GoogleImportFns,
   GoogleImportSetupFns,
 } from '#/contexts/integration/imports/ui/google-import-manager-contract'
-import { getPropertySetupFn } from '#/contexts/reporting/server/property-setup'
 import {
   getReplyLibraryFn,
   saveReplyVoiceFn,
@@ -61,7 +60,6 @@ export const importReplySetupFns: GoogleImportSetupFns = {
   updatePropertyResponsibleManagers,
   enableMerchantAiForProperties: enableMerchantAiForPropertiesFn,
   deferMerchantAiDecision: deferMerchantAiDecisionFn,
-  getPropertySetup: getPropertySetupFn,
   getReplyLibrary: getReplyLibraryFn,
   saveReplyVoice: saveReplyVoiceFn,
 }

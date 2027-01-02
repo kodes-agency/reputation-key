@@ -5,8 +5,10 @@ import type {
 import type { MerchantAiNoticeDto } from '#/contexts/identity/consent/merchant-ai-notice.contracts'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import { StatusBadge, type StatusMap } from '#/components/ui/status-badge'
-import { Sparkles } from 'lucide-react'
-import { MerchantAiSettingsActions } from './merchant-ai-settings-actions'
+import {
+  MerchantAiSettingsActions,
+  type MerchantAiNotNow,
+} from './merchant-ai-settings-actions'
 import { MerchantAiSettingsContent } from './merchant-ai-settings-content'
 
 const AI_STATE_STATUS: StatusMap<MerchantAiState> = {
@@ -29,6 +31,7 @@ type Props = Readonly<{
   canSubmit: boolean
   canSave: boolean
   selectionChanged: boolean
+  notNow: MerchantAiNotNow | null
   onToggleCapability: (capability: CurrentMerchantAiCapability, checked: boolean) => void
   onAcknowledgedChange: (acknowledged: boolean) => void
   onEnable: () => Promise<unknown>
@@ -40,13 +43,20 @@ type Props = Readonly<{
 export function MerchantAiAuthorizationCard(props: Props) {
   return (
     <section className="min-w-0 space-y-5" aria-label="AI authorization">
-      <p className="text-sm wrap-anywhere text-muted-foreground">
-        {props.paused
-          ? `AI is paused for ${props.propertyName}.`
-          : props.state === 'enabled'
-            ? `Manage how ${props.propertyName} uses AI.`
-            : `${props.propertyName} does not use AI.`}
-      </p>
+      <div className="flex items-start justify-between gap-2">
+        <p className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
+          {props.paused
+            ? `AI is paused for ${props.propertyName}.`
+            : props.state === 'enabled'
+              ? `Manage how ${props.propertyName} uses AI.`
+              : `${props.propertyName} does not use AI.`}
+        </p>
+        {props.paused ? (
+          <StatusBadge tone="warn" label="Paused" />
+        ) : (
+          <StatusBadge status={props.state} map={AI_STATE_STATUS} />
+        )}
+      </div>
       {props.paused ? (
         <Alert variant="warning">
           <AlertTitle wrap>Paused — needs attention</AlertTitle>
@@ -55,17 +65,6 @@ export function MerchantAiAuthorizationCard(props: Props) {
           ) : null}
         </Alert>
       ) : null}
-      <div className="flex items-center gap-3">
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent text-link">
-          <Sparkles className="size-4" aria-hidden="true" />
-        </span>
-        <span className="flex-1 text-sm font-medium">Property authorization</span>
-        {props.paused ? (
-          <StatusBadge tone="warn" label="Paused" />
-        ) : (
-          <StatusBadge status={props.state} map={AI_STATE_STATUS} />
-        )}
-      </div>
 
       <MerchantAiSettingsContent
         propertyName={props.propertyName}
@@ -89,7 +88,9 @@ export function MerchantAiAuthorizationCard(props: Props) {
         canEnable={props.canSubmit}
         canSave={props.canSave}
         selectionChanged={props.selectionChanged}
+        needsRenewal={props.paused ?? false}
         pending={props.pending}
+        notNow={props.notNow}
         onEnable={props.onEnable}
         onChange={props.onChange}
         onRevoke={props.onRevoke}

@@ -42,7 +42,8 @@ type Props = Readonly<{
  * decision 2, one at a time. A question only lists the properties that still
  * need it; one no property needs is not asked at all. Skipping leaves that step
  * pending on the property's setup checklist; a skipped name keeps the automatic
- * one, and a skipped Inbox start keeps the line of 30 days.
+ * one, a skipped reply voice follows the account, and a skipped Inbox start
+ * keeps the line of 30 days.
  */
 export function SetupQuestionnaire({
   facts,

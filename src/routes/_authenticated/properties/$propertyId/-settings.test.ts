@@ -13,10 +13,15 @@ import { Route } from './settings'
 import { Route as Google } from './settings/google'
 import { Route as SettingsIndex } from './settings/index'
 
-// The layout has no matched child here. Its Google section is rendered separately.
+const leaf = vi.hoisted(() => ({ pathname: '/' }))
+
+// The layout has no matched child here, so the leaf on screen is each test's to
+// name. Its Google section is rendered separately.
 vi.mock('@tanstack/react-router', async (load) => ({
   ...(await load<typeof import('@tanstack/react-router')>()),
   Outlet: () => null,
+  useMatches: ({ select }: { select: (matches: readonly unknown[]) => unknown }) =>
+    select([leaf]),
 }))
 vi.mock('#/components/layout/workspace-settings-nav', () => ({
   WorkspaceSettingsNav: ({
@@ -25,12 +30,9 @@ vi.mock('#/components/layout/workspace-settings-nav', () => ({
   }: Parameters<typeof WorkspaceSettingsNav>[0]) =>
     `sections:${property?.id ?? 'none'}:${property?.name ?? 'none'} count:${propertyCount}`,
 }))
-vi.mock('#/components/features/property-setup/property-setup-strip', () => ({
-  PropertySetupStrip: () => null,
-}))
-vi.mock('./goals/-rating-goal-not-now', () => ({ useRatingGoalNotNow: () => null }))
 
 afterEach(() => {
+  leaf.pathname = '/'
   vi.restoreAllMocks()
 })
 
@@ -165,6 +167,38 @@ it('shows where the Inbox starts once a property was linked, and the choice only
     'Inbox start',
   )
 })
+
+it.each([
+  ['replies', true],
+  ['profile', false],
+  ['danger', false],
+] as const)(
+  'names an open setup step only on the page that finishes it: %s',
+  async (section, shown) => {
+    const { provide, queryClient } = await createRouteHarness()
+    const property = { id: 'a', name: 'Harbor', lifecycleState: 'active' }
+    queryClient.setQueryData([...propertyQuery('a').queryKey], { property })
+    queryClient.setQueryData([...propertiesQuery.queryKey], { properties: [property] })
+    queryClient.setQueryData([...propertySetupQuery('a').queryKey], {
+      propertyId: 'a',
+      steps: [
+        { key: 'google_linked', status: 'complete', section: 'google' },
+        { key: 'reply_language', status: 'pending', section: 'replies' },
+      ],
+    })
+    leaf.pathname = `/properties/a/settings/${section}`
+    vi.spyOn(Route, 'useParams').mockReturnValue({ propertyId: 'a' })
+    const component = Route.options.component
+    if (!component) throw new Error('Missing property settings page')
+
+    const page = renderToStaticMarkup(provide(createElement(component)))
+
+    expect(page.includes('Finish setting up this property')).toBe(shown)
+    expect(page.includes('Choose a reply language')).toBe(shown)
+    // It is the only open step, so there are no others to go and see.
+    expect(page).not.toContain('open steps')
+  },
+)
 
 it.each(['active', 'archived', 'disconnected'])(
   'keeps the open property’s own sections in the menu while it is %s',

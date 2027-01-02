@@ -16,6 +16,7 @@ import type { RatingGoalWizardProps } from '#/contexts/reporting/rating-goals/ui
 import type { RatingGoalWizardIntent } from '#/contexts/reporting/rating-goals/ui/rating-goal-wizard-view'
 import { InlineLink } from '#/components/ui/inline-link'
 import { importRatingGoalOffer } from './setup-rating-goal-offer'
+import { useReportAsking, type OnAskingChange } from './use-report-asking'
 
 // The wizard is a chunk of its own, fetched only when it is offered.
 const RatingGoalWizard = lazy(() =>
@@ -38,6 +39,8 @@ export type SetupRatingGoalStepProps = Readonly<{
   onNotNow: () => Promise<unknown>
   /** After a goal is set: on to the Goals page. */
   onGoToGoals: () => void
+  /** The wizard is on the page: its button is the page's main one. */
+  onAskingChange?: OnAskingChange
 }>
 
 /** Said once, politely, when the step appears below the finished setup. */
@@ -70,6 +73,7 @@ export function SetupRatingGoalStep({
   changeRatingGoalFn,
   onNotNow,
   onGoToGoals,
+  onAskingChange,
 }: SetupRatingGoalStepProps) {
   const [stage, setStage] = useState<Stage>('offered')
   // Once offered, the wizard stays, on the intent it opened with, whatever the
@@ -77,6 +81,7 @@ export function SetupRatingGoalStep({
   const [intent, setIntent] = useState<RatingGoalWizardIntent | null>(null)
   const offer = importRatingGoalOffer(setup.data)
   if (intent === null && offer.kind === 'offer') setIntent(offer.intent)
+  useReportAsking(intent !== null && stage !== 'not_now', onAskingChange)
   const close = () => {
     if (stage === 'set') return onGoToGoals()
     void onNotNow()

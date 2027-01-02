@@ -151,7 +151,8 @@ Screens take other contexts' server-function signatures as types only.
   and starts a new lineage, so it shares only that commit.
 - A Merchant AI decision deferral ("not now") is a per-Property marker, not consent:
   it records no evidence, notice or epoch, is refused while AI is enabled, keeps the
-  first deferral on a repeat, and is deleted in the same transaction as an enable.
+  first deferral on a repeat, and is deleted in the same transaction as an enable. An
+  AccountAdmin gives it in the setup questions or in the Property's AI settings.
 
 ## Runtime seams
 

@@ -412,14 +412,15 @@ quota, ranking, incentive or employment input.
 - Property setup (`domain/property-setup.ts`): seven steps derived at read time (Google
   binding, first sync, reply language, AI decision, responsible manager, reply voice,
   published Portal) and an eighth, "Set a Google rating goal", on an active Property where
-  Google counts ten reviews and the viewer has `goal.create` while `goal.use` is on. It is
-  done once a manager decided it: a goal set (active, reached or ended by a manager; a
-  goal ended by location change or archive decided nothing) or "Not now". No milestone
-  history: a step that stops being true needs attention again. Where the Inbox starts is
-  asked in the questionnaire after an import but is no step here, because a skipped
-  question has an answer: 30 days.
+  Google counts ten reviews and the viewer has `goal.create` while `goal.use` is on. The
+  reply voice step is always done: a property has its own voice or follows the account's.
+  The goal step is done once a manager decided it: a goal set (active, reached or ended by
+  a manager; a goal ended by location change or archive decided nothing) or "Not now". No
+  milestone history: a step that stops being true needs attention again. Where the Inbox
+  starts is asked in the questionnaire after an import but is no step here, because a
+  skipped question has an answer: 30 days.
 - Setup & guides opens at `/setup` across properties or `/properties/$propertyId/setup`
-  for one property. The guided tasks reuse property setup questions for reply style,
+  for one property. The guided tasks reuse property setup questions for reply voice,
   review alerts and AI choices. They check existing decisions before writing. The owning
   pages handle Google, first replies, goals, invitations and Portal drafts. Opening a
   guide never publishes a reply or Portal, sends an invitation or enables AI.

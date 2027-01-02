@@ -15,6 +15,7 @@ import { GoogleImportRecoveryStatus } from './google-import-loading-rows'
 import {
   importedPropertiesForAi,
   isImportParentTerminal,
+  type ImportedPropertyForAi,
 } from './google-import-progress-model'
 import {
   connectionCallbackErrorMessage,
@@ -28,6 +29,30 @@ import { useGoogleImport } from './use-google-import'
 import { useGoogleImportProgress } from './use-google-import-progress'
 
 const IMPORT_RECOVERY_DELAYS_MS = [0, 250, 750] as const
+
+/** The wizard's last step: the setup questions, then a single Property's rating goal. */
+function ImportedPropertiesSetup({
+  properties,
+  setupFns,
+  viewerUserId,
+  ratingGoalStep,
+  onAskingChange,
+}: Pick<GoogleImportManagerProps, 'setupFns' | 'viewerUserId' | 'ratingGoalStep'> &
+  Readonly<{
+    properties: readonly ImportedPropertyForAi[]
+    onAskingChange: (isAsking: boolean) => void
+  }>) {
+  const goalProperty = ratingGoalImportProperty(properties)
+  return (
+    <SetupPropertiesStep
+      properties={properties}
+      fns={setupFns}
+      viewerUserId={viewerUserId}
+      then={goalProperty === null ? null : ratingGoalStep?.(goalProperty, onAskingChange)}
+      onAskingChange={onAskingChange}
+    />
+  )
+}
 
 export function GoogleImportManager({
   organizationId,
@@ -207,7 +232,6 @@ export function GoogleImportManager({
 
   if (discovery.step === 'progress' && progress.progress) {
     const importedProperties = importedPropertiesForAi(progress.progress)
-    const goalProperty = ratingGoalImportProperty(importedProperties)
     return (
       <SetupWizard
         step={importWizardStep({
@@ -224,14 +248,15 @@ export function GoogleImportManager({
           onRefresh={() => staleTab.tryAgain(() => void progress.refresh())}
           onRetry={(item) => void progress.retry(item)}
           onCancel={() => void progress.cancel()}
-          setupStep={
-            <SetupPropertiesStep
+          setupStep={(onAskingChange) => (
+            <ImportedPropertiesSetup
               properties={importedProperties}
-              fns={setupFns}
+              setupFns={setupFns}
               viewerUserId={viewerUserId}
-              then={goalProperty === null ? null : ratingGoalStep?.(goalProperty)}
+              ratingGoalStep={ratingGoalStep}
+              onAskingChange={onAskingChange}
             />
-          }
+          )}
         />
       </SetupWizard>
     )

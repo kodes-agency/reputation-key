@@ -3,7 +3,7 @@ import { Button } from '#/components/ui/button'
 import type { ConfigurableNotificationCategory } from '#/contexts/feed/public-api'
 import { namesInBrief, type SetDifferently } from './notification-apply-everywhere'
 
-// Every row repeats "In-app", "Email", "Cadence" and "Quiet from", so each
+// Every row repeats "In-app", "Email", "Email timing" and "Quiet from", so each
 // control's name carries the category: a screen-reader user tabbing through
 // otherwise cannot tell which category a control changes.
 export const named = (categoryLabel: string, control: string) =>

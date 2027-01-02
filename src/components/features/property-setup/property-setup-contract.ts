@@ -18,7 +18,6 @@ import type {
   getPropertyPortalExperience,
   savePropertyPublicDisplayName,
 } from '#/contexts/portal/server/portals'
-import type { getPropertySetupFn } from '#/contexts/reporting/server/property-setup'
 import type {
   getReplyLibraryFn,
   saveReplyVoiceFn,
@@ -45,7 +44,6 @@ export type PropertySetupFns = Readonly<{
   updatePropertyResponsibleManagers: typeof updatePropertyResponsibleManagers
   enableMerchantAiForProperties: typeof enableMerchantAiForPropertiesFn
   deferMerchantAiDecision: typeof deferMerchantAiDecisionFn
-  getPropertySetup: ServerCall<typeof getPropertySetupFn>
   getReplyLibrary: ServerCall<typeof getReplyLibraryFn>
   saveReplyVoice: ServerCall<typeof saveReplyVoiceFn>
 }>

@@ -1,4 +1,4 @@
-import { SearchX } from 'lucide-react'
+import { MapPinOff, SearchX } from 'lucide-react'
 import type { ImportCandidateDto } from '#/contexts/integration/public-api'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
 import { Button } from '#/components/ui/button'
@@ -12,6 +12,8 @@ type Props = Readonly<{
   selectedIds: ReadonlySet<string>
   isLoading: boolean
   error: string | null
+  /** Google has more pages of this account than the list shows. */
+  hasMore: boolean
   /** Restart discovery; null when a restart cannot clear the failure. */
   onRecover?: (() => void) | null
   /** Clears the search that emptied the list; null while there is none to clear. */
@@ -20,16 +22,39 @@ type Props = Readonly<{
   onToggleLoaded: (checked: boolean) => void
 }>
 
+/** Why no location is shown, and the next step that exists: a search to clear, a page to load. */
+function nothingToShow(isSearching: boolean, hasMore: boolean) {
+  if (isSearching) {
+    return {
+      title: 'No locations match',
+      description: hasMore
+        ? 'Clear the search or load more locations.'
+        : 'Clear the search.',
+    }
+  }
+  return hasMore
+    ? {
+        title: 'No locations so far',
+        description: 'Load more locations to see the rest.',
+      }
+    : {
+        title: 'No locations in this account',
+        description:
+          'Choose another business account, or connect the Google account that manages your business.',
+      }
+}
+
 /**
- * The four mutually exclusive states of the loaded-location region: provider
- * failure, first load, an empty result for the current search, and the list
- * itself. Kept as early returns so the branch order stays readable.
+ * The four mutually exclusive states of the location list: provider failure,
+ * first load, nothing to show, and the list itself. Kept as early returns so the
+ * branch order stays readable.
  */
 export function GoogleImportCandidateResults({
   candidates,
   selectedIds,
   isLoading,
   error,
+  hasMore,
   onRecover = null,
   onClearSearch = null,
   onToggleCandidate,
@@ -60,12 +85,11 @@ export function GoogleImportCandidateResults({
     return (
       <EmptyState
         size="compact"
-        icon={SearchX}
-        title="No matching loaded locations"
-        description="Clear the search or load another page."
+        icon={onClearSearch ? SearchX : MapPinOff}
+        {...nothingToShow(onClearSearch !== null, hasMore)}
         action={
           onClearSearch ? (
-            // The loaded list has a search and no filters: it says what it takes away.
+            // The list has a search and no filters: it says what it takes away.
             <ClearFiltersButton
               variant="outline"
               searching

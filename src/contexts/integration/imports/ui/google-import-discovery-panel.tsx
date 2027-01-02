@@ -68,23 +68,20 @@ export function GoogleImportDiscoveryPanel(props: Props) {
           <CardTitle as="h2">
             {selectedAccount ? selectedAccount.displayName : 'Locations'}
           </CardTitle>
-          <CardDescription>
-            Search and select locations. Large selections continue in resumable background
-            batches.
-          </CardDescription>
+          <CardDescription>Choose the locations to import.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           {!props.selectedAccountRef ? (
             <EmptyState
               icon={MapPin}
               title="Choose a business account"
-              description="Its locations will appear here. Provider identifiers stay hidden."
+              description="Its locations will appear here."
             />
           ) : (
             <>
               <SearchField
-                label="Search loaded Google locations"
-                placeholder="Search loaded names, addresses, or categories"
+                label="Search locations"
+                placeholder="Name or address"
                 value={props.search}
                 onValueChange={props.onSearchChange}
                 className="sm:w-full"
@@ -92,7 +89,7 @@ export function GoogleImportDiscoveryPanel(props: Props) {
 
               {props.selectAllError ? (
                 <Alert variant="warning">
-                  <AlertTitle>Some locations could not be loaded</AlertTitle>
+                  <AlertTitle>Some locations are missing</AlertTitle>
                   <AlertDescription>{props.selectAllError}</AlertDescription>
                 </Alert>
               ) : null}
@@ -102,6 +99,7 @@ export function GoogleImportDiscoveryPanel(props: Props) {
                 selectedIds={props.selectedIds}
                 isLoading={props.isLoadingCandidates}
                 error={props.candidatesError}
+                hasMore={props.hasMoreCandidates}
                 onRecover={props.onRecoverCandidates}
                 onClearSearch={
                   props.search.trim() === '' ? null : () => props.onSearchChange('')

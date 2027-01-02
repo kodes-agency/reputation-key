@@ -426,9 +426,9 @@ export const LanguageWithoutPropertyWording: Story = {
     await expect(
       bulgarian.getByRole('button', { name: /Property wording/ }),
     ).toHaveAttribute('aria-expanded', 'true')
-    await expect(
-      bulgarian.getByRole('button', { name: 'Save property wording' }),
-    ).toBeVisible()
+    const saveWording = bulgarian.getByRole('button', { name: 'Save property wording' })
+    await expect(saveWording).toBeVisible()
+    await expect(saveWording).toBeDisabled()
     const { propertyField, ownField } = bulgarianWelcomeFields(bulgarian)
     await expect(
       Boolean(

@@ -5,7 +5,7 @@ import type {
   GooglePerformanceWindow,
   PropertyGooglePerformanceReportV2,
 } from '#/shared/google-contracts/google-performance-report-contract'
-import { formatSignedPercent } from '#/shared/format/format'
+import { formatSignedPercent, plural } from '#/shared/format/format'
 import { lengthRule, type LengthRule } from '#/shared/domain/period/period-length-rule'
 import { planGooglePerformancePeriod } from '../contracts'
 import {
@@ -173,7 +173,7 @@ export function googlePerformanceTileBaseline(
 ): string {
   if (!change || report.comparison.status !== 'ready') return 'vs the 28 days before'
   return change.basis === 'matching_days'
-    ? `vs the ${change.matchingDays} days Google has for both`
+    ? `vs the same ${plural(change.matchingDays, 'day')} before`
     : 'vs the 28 days before'
 }
 
@@ -227,7 +227,7 @@ export function googlePerformanceViewsHint(
     return `${number(current)} in ${monthWords(report.period.current.startLocalDate, false)}’s ${now} days against ${number(comparison)} in ${googlePerformanceBaselineNoun(report)}’s ${before} days${tail}.${perDay}`
   }
   if (change.basis === 'matching_days')
-    return `${number(current)} against ${number(comparison)} on the ${change.matchingDays} days Google has for both${tail}.`
+    return `${number(current)} against ${number(comparison)} on the ${plural(change.matchingDays, 'day')} Google has for both${tail}.`
   return `${number(current)} against ${number(comparison)} ${googlePerformanceBeforeWords(report)}${tail}.`
 }
 

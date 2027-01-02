@@ -42,7 +42,7 @@ export function PropertyRemoveDialog({
       // Deliberately explicit that this is not destruction. Calling it "delete"
       // while a 30-day restore window is running would be a lie the operator
       // only discovers when they go looking for data they thought was gone.
-      description="The property moves to Removed and disconnects from Google. Guest pages and new Google work stop. You have 30 days to restore your settings and history. Your other properties stay connected."
+      description="The property moves to Removed and disconnects from Google. Customer pages and new Google work stop. You have 30 days to restore your settings and history. Your other properties stay connected."
       cancelLabel="Keep property"
       confirmLabel="Remove property"
       pendingLabel="Removing…"
@@ -75,7 +75,7 @@ export function PropertyArchiveDialog({
         </ConfirmationTrigger>
       }
       title={`Archive ${propertyName}?`}
-      description="Guest pages, publishing and new Google work pause. This keeps your settings, history and existing Google connection. You can restore the property from Removed within 30 days."
+      description="Customer pages, publishing and new Google work pause. This keeps your settings, history and existing Google connection. You can restore the property from Removed within 30 days."
       cancelLabel="Keep property active"
       confirmLabel="Archive property"
       pendingLabel="Archiving…"
@@ -95,7 +95,7 @@ export function PropertyArchiveDialog({
           id="property-archive-reason"
           value={reason}
           maxLength={500}
-          placeholder="For example: Property is temporarily closed"
+          placeholder="For example: Closed for renovation"
           onChange={(event) => setReason(event.target.value)}
           aria-describedby={describedByOf('property-archive-reason', ARCHIVE_NOTE_HELP)}
         />

@@ -22,7 +22,6 @@ import type { UpdateOrgSettingsInput } from '#/contexts/identity/organization/up
 type Props = Readonly<{
   organization: {
     name: string
-    slug: string
     contactEmail: string | null
   }
   onSubmit: (values: UpdateOrgSettingsInput) => Promise<void>
@@ -41,7 +40,6 @@ export function OrganizationSettingsForm({
   const form = useForm({
     defaultValues: {
       name: organization.name,
-      slug: organization.slug,
       contactEmail: organization.contactEmail ?? '',
     } as UpdateOrgSettingsInput,
     validators: {
@@ -57,16 +55,14 @@ export function OrganizationSettingsForm({
       <Card>
         <CardHeader>
           <CardTitle as="h2">Identity</CardTitle>
-          <CardDescription>
-            Organization name, slug, and contact information.
-          </CardDescription>
+          <CardDescription>Organization name and contact information.</CardDescription>
         </CardHeader>
         <CardContent>
           <OrgIdentityCard form={form} />
         </CardContent>
         <CardFooter>
           <FormActions form={form} error={error}>
-            <SubmitButton mutation={{ isPending, error }} form={form}>
+            <SubmitButton mutation={{ isPending, error }} form={form} requireChange>
               Save organization
             </SubmitButton>
           </FormActions>

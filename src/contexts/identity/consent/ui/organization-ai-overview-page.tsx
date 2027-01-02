@@ -53,7 +53,11 @@ function propertySummary(
     case 'turned_off':
       return 'AI features are turned off'
     case 'on':
-      return entry.capabilities.map(aiCapabilityLabel).join(' · ')
+      // Recorded consent keeps the name of a feature that no longer exists.
+      return entry.capabilities
+        .filter((capability) => capability !== 'property_trends')
+        .map(aiCapabilityLabel)
+        .join(' · ')
   }
 }
 
@@ -160,20 +164,19 @@ export function OrganizationAiOverviewPage({
           onSeen={onUpdateSeen}
         />
       )}
-      <section aria-label="AI summary" className="flex flex-col gap-4">
-        <MonthlySpend spend={spend} spendFailure={spendFailure} />
-        <MetricStrip aria-label="AI at a glance" variant="ruled">
-          <Metric label="AI on">
-            <MetricValue value={`${summary.on} of ${summary.total}`} />
-          </Metric>
-          <Metric label="Needs attention">
-            <MetricValue value={String(summary.reconsent)} />
-          </Metric>
+      <MetricStrip aria-label="AI at a glance" variant="ruled">
+        <Metric label="AI on">
+          <MetricValue value={`${summary.on} of ${summary.total}`} />
+        </Metric>
+        <Metric label="Needs attention">
+          <MetricValue value={String(summary.reconsent)} />
+        </Metric>
+        {summary.undecided > 0 ? (
           <Metric label="Not decided">
             <MetricValue value={String(summary.undecided)} />
           </Metric>
-        </MetricStrip>
-      </section>
+        ) : null}
+      </MetricStrip>
       <section aria-labelledby="ai-overview-properties">
         <h2 id="ai-overview-properties" className="sr-only">
           Properties
@@ -181,6 +184,8 @@ export function OrganizationAiOverviewPage({
         <ul className="divide-y border-b">
           {overview.properties.map((entry) => {
             const status = aiOverviewStatus(entry)
+            // Empty where the consent names only a feature that no longer exists.
+            const line = propertySummary(entry, status)
             return (
               <li key={entry.propertyId}>
                 <Link
@@ -199,9 +204,11 @@ export function OrganizationAiOverviewPage({
                       <span className="block text-sm font-medium">
                         {entry.propertyName}
                       </span>
-                      <span className="block text-xs text-muted-foreground">
-                        {propertySummary(entry, status)}
-                      </span>
+                      {line ? (
+                        <span className="block text-xs text-muted-foreground">
+                          {line}
+                        </span>
+                      ) : null}
                       {!entry.googleBindingActive &&
                       entry.pauseReason !== 'google_unbound' ? (
                         <StatusBadge tone="warn" label="Google not linked" />
@@ -226,6 +233,7 @@ export function OrganizationAiOverviewPage({
           })}
         </ul>
       </section>
+      <MonthlySpend spend={spend} spendFailure={spendFailure} />
     </div>
   )
 }

@@ -36,6 +36,9 @@ export type MerchantAiChangeInput = Readonly<{
   }
 }>
 
+/** "Not now" is no consent: it names the property alone. */
+export type MerchantAiDeferInput = Readonly<{ data: { propertyId: string } }>
+
 /**
  * The commands arrive as the caller's Actions, so their success toasts and cache
  * invalidation stay where they were built and in-flight state is read from them.
@@ -47,11 +50,15 @@ export type MerchantAiPropertyAuthorizationProps = Readonly<{
   enable: Action<MerchantAiEnableInput, MerchantAiSnapshot>
   change: Action<MerchantAiChangeInput, MerchantAiSnapshot>
   revoke: Action<MerchantAiRevokeInput, MerchantAiSnapshot>
+  defer: Action<
+    MerchantAiDeferInput,
+    Readonly<{ propertyId: string; decisionDeferredAt: string }>
+  >
 }>
 
 /**
  * One property's AI authorization: the capability choice, consent against the
- * served notice, and enable / change / turn off. Rendered by the property's own
+ * served notice, and enable / change / turn off / not now. Rendered by the property's own
  * AI settings section; the property is fixed by the caller.
  */
 export function MerchantAiPropertyAuthorization({
@@ -61,6 +68,7 @@ export function MerchantAiPropertyAuthorization({
   enable,
   change,
   revoke,
+  defer,
 }: MerchantAiPropertyAuthorizationProps) {
   const [snapshot, setSnapshot] = useState(initialSnapshot)
   const [acknowledged, setAcknowledged] = useState(false)
@@ -68,7 +76,8 @@ export function MerchantAiPropertyAuthorization({
   // caller owns them and keeps them across this section's state-version remount,
   // and an Action has no reset, so an old refusal would outlive a later success.
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
-  const pending = enable.isPending || change.isPending || revoke.isPending
+  const pending =
+    enable.isPending || change.isPending || revoke.isPending || defer.isPending
   const [selectedCapabilities, setSelectedCapabilities] = useState<
     ReadonlyArray<CurrentMerchantAiCapability>
   >(
@@ -147,6 +156,16 @@ export function MerchantAiPropertyAuthorization({
     }
   }
 
+  // A decision put off elsewhere leaves the state version as it was, so it reaches this
+  // section as a later read and not as a remount.
+  const decisionPutOff = Boolean(
+    snapshot.decisionDeferredAt ?? initialSnapshot.decisionDeferredAt,
+  )
+  const putOff = async () => ({
+    ...snapshot,
+    ...(await defer({ data: { propertyId: property.id } })),
+  })
+
   const canSubmit = Boolean(sourceActive && acknowledged && !pending)
 
   return (
@@ -172,6 +191,11 @@ export function MerchantAiPropertyAuthorization({
         selectedCapabilities.length > 0
       }
       selectionChanged={selectionChanged}
+      notNow={
+        decisionPutOff
+          ? null
+          : { choose: () => void run(putOff), pending: defer.isPending }
+      }
       onToggleCapability={toggleCapability}
       onAcknowledgedChange={setAcknowledged}
       onResetSelection={() => {

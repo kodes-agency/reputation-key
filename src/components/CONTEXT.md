@@ -20,7 +20,10 @@ and actions supply server state.
   restore, so its archive is `destructive`, in the menu too. A destructive
   confirm is started from a `ConfirmationTrigger` (a destructive Button), except
   beside an edit action on the same image (Replace), where the trigger is an outline
-  Button and the red stays in the confirmation. Only a
+  Button and the red stays in the confirmation, and
+  except Disconnect on a Google account, whose trigger is an outline Button: the red
+  stays in the confirmation, so the strongest button on the page is not the one that
+  stops every property. Only a
   low-blast action the person can undo on the spot skips the dialog (remove a
   language from a draft, delete an unsent reply draft, dismiss one notification);
   the Inbox's Reject opens its reason inline. `onConfirm` returns the action's promise: the dialog
@@ -286,10 +289,15 @@ and actions supply server state.
   hands the focus to the group's first
   field (its own button leaves with the edits; a row in a Card footer outside a form
   looks in the Card, and with no field at all the focus goes to another button of the
-  row, never to the page) and drops the refusal of the save it discarded. Save is not
-  gated on dirty: a group whose empty or default values are a valid save (the reply
-  profile) stays savable. Review catches a Cancel `Link` in a settings group, a `SubmitButton` outside a
-  `FormActions` row or a `DialogFooter`, and a hand-spelled Reset.
+  row, never to the page) and drops the refusal of the save it discarded. A settings
+  group's Save is disabled while nothing differs from what is saved (`SubmitButton
+  requireChange`, read from the form it receives; the reply voice, which has no form
+  object, asks `voiceSaveHasChanges`). An error of the last submit never disables it, and
+  `submitForm` forgets those errors first, so each Save judges the values as they are now.
+  One exception: a public display name that RepKey filled in and nobody confirmed can be
+  saved as it is (`requireChange={false}`, which ignores old errors too). Review catches
+  a Cancel `Link` in a settings group, a `SubmitButton` outside a `FormActions` row or a
+  `DialogFooter`, and a hand-spelled Reset.
   A choice is drawn by the shared controls, never a native one. One of a few named
   values is `FormSelectField` (the `ui/Select` in the field frame; no browser
   `<select>`, no raw `<input type="checkbox">`). "How low a rating" is
@@ -462,7 +470,8 @@ signatures as types only, and read other areas only through their public API.
   page). AI: `guest-voice/ui/`, `replay/ui/`. Feed: `preferences/ui/`.
 
 `features/property-setup/` is the one cross-area screen folder: the setup wizard,
-its questionnaire and results, and the setup strip on a Property's settings page.
+its questionnaire and results, and the setup strip: one line on Overview, and on a
+settings page a box that names only the open step of that page.
 One run reads Identity, AI, Portal, Property, Review and Reporting and writes them
 through one plan (`run-setup-plan.ts`).
 
@@ -586,7 +595,7 @@ An ordinary action in the same file still uses `Button` or `IconButton`.
 | Fields | `FormTextField` from `#/components/forms/form-text-field`<br>`FormTextarea` from `#/components/forms/form-textarea`<br>`FormNumberField` from `#/components/forms/form-number-field`<br>`FormFieldFrame` from `#/components/forms/form-field-frame`<br>`FormSelectField` from `#/components/forms/form-select-field` | A labelled control with `description`, `optional` and its error | | The Property look keeps its label-left rows | (field anatomy, no "(optional)"),  (no native control) |
 | Switches, inherited values, consent | `SettingSwitchRow` from `#/components/forms/setting-switch-row`<br>`InheritedSetting` from `#/components/forms/inherited-setting`<br>`ConsentCheckbox` from `#/components/forms/consent-checkbox`<br>`RatingThresholdField` from `#/components/forms/rating-threshold-field` | A boolean setting; "follow the parent or set my own"; a statement the person agrees to; "how low a rating" | `commit`: `immediate`, `deferred` | A `Checkbox` stays for choosing several things from a list | Review |
 | Image and Google | `ImageSetting` from `#/components/forms/image-setting`<br>`ConnectGoogleButton` from `#/contexts/integration/connections/ui/connect-google-button` | An avatar or a logo; every Google authorization | `label`, `request` | The Property look logo keeps its crop and focal-point dialog | Review |
-| Section titles | `CardTitle` from `#/components/ui/card`<br>`SectionTitle` from `#/components/ui/section-title` | The title of a section: `CardTitle as="h2"` in a Card, `SectionTitle` outside one | `level` 2 or 3; `StrongSectionTitle` from `ui/section-title-strong` for evidence sections | | Review |
+| Section titles | `CardTitle` from `#/components/ui/card`<br>`SectionTitle` from `#/components/ui/section-title` | The title of a section: `CardTitle as="h2"` in a Card, `SectionTitle` outside one | `level` 2 or 3, `scale={2}` for a part at a section's size (the steps of a setup list); `StrongSectionTitle` from `ui/section-title-strong` for evidence sections | | Review |
 
 ### Tokens, links, text and copy
 
@@ -597,7 +606,7 @@ An ordinary action in the same file still uses `Button` or `IconButton`.
 | Links | `InlineLink` from `#/components/ui/inline-link`<br>`NavLink` from `#/components/ui/nav-link` | A plain `<a>` or `Link` is a content link in the accent ink; a link with its own ink opts out by `data-slot` | | | `ui/link-ink.stories.tsx`, `src/shared/architecture/ui-stylesheet-rules.test.ts` |
 | Dates and numbers | `formatDate`, `formatNumber`, `formatZonedTimestamp` from `#/shared/format/format` | The one place a date or a number becomes text. A clock time printed on its own names its zone | | Notifications and the guest renderer honour a person's or a guest's own locale; the Inbox prints its own stamps on the reader's clock | `src/shared/format/format-usage.test.ts`, `reputation/inbox/ui/page/inbox-instants.test.ts` |
 | Goal measure names | `goalMetricLabel` from `#/contexts/reporting/monthly-goals/ui/goal-metric-label` | What a goal's measure is called, everywhere: "Scans", "Private ratings", "Average private rating" on the Goals page, in its results matrix, on a group's goal card, on a goal's own page and in its forms, and in a goal's name | | | Review |
-| Check-in section | `CheckInSection` from `#/components/ui/check-in-section` | Answer/evidence card; ReactNode icon, string answer, hint, tone, aside and footer. GuestVoiceSection maps its existing icons onto this primitive. | | One question and answer on the left, evidence on the right; stacks in narrow containers | Review |
+| Check-in section | `CheckInSection` from `#/components/ui/check-in-section` | Answer/evidence card; ReactNode icon, string answer, hint, tone, aside and footer; in a report also the one figure the section is about. GuestVoiceSection maps its existing icons onto this primitive. | | One question and answer on the left, evidence on the right; stacks in narrow containers | Review |
 | Guest voice check-in | `GuestVoiceSection`, `GuestVoiceDisclosure`, `GuestVoiceIssueTitle`, `GuestVoiceCoverage` and `GuestVoiceEvidence` under `#/contexts/ai/guest-voice/ui` | Keep dates and coverage visible on Overview, the page and details. Serious reports precede patterns even for small properties. Show ten groups on a computer and three on a phone, and reveal the rest locally. Use the existing answer, aside, tone and footer slots. Stack at phone width. | Whole rows open URL-backed details. Keep `RangeControl` in `PageHeader.actions` and the sheet mounted during rechecks. | Only permitted links with dates and stars. Label broader Inbox searches as searches. Team copy uses fixed topics, dates, counts and coverage. | `src/contexts/ai/guest-voice/ui/guest-voice-team-summary.test.ts`, `guest-voice-coverage.test.ts` and `guest-voice-evidence.test.ts` |
 | Responsive detail sheet | `SheetContent`, `SheetFooter` from `#/components/ui/sheet` | `layout={RESPONSIVE_DETAIL_SHEET}` from `ui/sheet-layouts` and `variant="safe-area-actions"`: `SheetDetailTitle` is the strong title variant from `ui/sheet-layouts`; one modal, side sheet on desktop, bottom sheet below md, bounded by the dynamic viewport. Header and safe-area footer stay outside the independently scrolling body; the footer is phone-only, desktop actions remain after evidence | | No feature width/position overrides. Back restores linked-sheet scroll/control focus; close restores the page opener | `src/contexts/ai/guest-voice/ui/guest-voice-detail-navigation.test.ts` |
 | Staff management | `StaffAccountsList`, `StaffPersonSheet`, `StaffAddForm` from `src/contexts/identity/staff/ui/accounts/` | Single account roster, shared responsive person sheet and resumable Add | Conditional filters and sequential Resend/group moves | No standalone profiles or person row menus | `src/contexts/identity/staff/ui/accounts/staff-accounts-ui.test.ts`, manager/Add/person stories |

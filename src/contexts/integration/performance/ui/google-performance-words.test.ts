@@ -524,7 +524,17 @@ describe('the Overview tile baseline', () => {
     const report = googlePerformanceReportFixture({ lateDays: 3 })
     const change = report.metrics.find((m) => m.key === 'views')?.change ?? null
     expect(googlePerformanceTileBaseline(report, change)).toBe(
-      'vs the 25 days Google has for both',
+      'vs the same 25 days before',
+    )
+  })
+
+  it('names a single shared day as one day', () => {
+    const report = googlePerformanceReportFixture({ lateDays: 27 })
+    const change = report.metrics.find((m) => m.key === 'views')?.change ?? null
+    expect(change?.matchingDays).toBe(1)
+    expect(googlePerformanceTileBaseline(report, change)).toBe('vs the same 1 day before')
+    expect(googlePerformanceViewsHint(report)).toMatch(
+      / on the 1 day Google has for both, /,
     )
   })
 

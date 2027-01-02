@@ -42,6 +42,9 @@ export function PortalPropertyContentForm({
     onSubmit: async ({ value }) => {
       const parsed = propertyContentFormSchema.parse(value)
       await action({ data: { propertyId, locale, ...parsed } })
+      // The saved wording is the trimmed one; a space left in a field would read as an edit.
+      form.setFieldValue('title', parsed.title)
+      form.setFieldValue('shortDescription', parsed.shortDescription)
     },
   })
   useExplicitDraftGuard(`content-${locale}`, form)
@@ -76,7 +79,7 @@ export function PortalPropertyContentForm({
       </FieldGroup>
       {!readOnly ? (
         <FormActions form={form} error={action.error}>
-          <SubmitButton mutation={action} form={form} variant="outline">
+          <SubmitButton mutation={action} form={form} variant="outline" requireChange>
             Save property wording
           </SubmitButton>
         </FormActions>

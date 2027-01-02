@@ -90,7 +90,10 @@ export type ReplyVoiceAnswer = Readonly<{
   greeting?: GreetingStyle
 }>
 
-/** A skipped question is null: its step stays pending on every property. */
+/**
+ * A skipped question is null: its step stays pending on every property, except
+ * the reply voice, which then follows the account.
+ */
 export type SetupAnswers = Readonly<{
   displayName: DisplayNameAnswer | null
   /** No step waits for this one: skipped, the 30 days of the import apply. */

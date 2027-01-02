@@ -106,13 +106,9 @@ function InboxStartForm({
         property={property}
         actions={
           <FormActions form={form} error={updateProperty.error}>
-            <form.Subscribe selector={(state) => state.isDefaultValue}>
-              {(unchanged) => (
-                <SubmitButton form={form} mutation={updateProperty} disabled={unchanged}>
-                  Save Inbox start
-                </SubmitButton>
-              )}
-            </form.Subscribe>
+            <SubmitButton mutation={updateProperty} form={form} requireChange>
+              Save Inbox start
+            </SubmitButton>
           </FormActions>
         }
       >

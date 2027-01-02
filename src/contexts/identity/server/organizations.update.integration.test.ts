@@ -106,17 +106,6 @@ describe('updateOrganization', () => {
     expect(await organizationRow(organization)).toMatchObject({ name: 'Harborline' })
   })
 
-  it('refuses an invalid slug before anything is saved', async () => {
-    const { organization, admin } = await hotel()
-    const before = await organizationRow(organization)
-
-    await expect(
-      harness.callAs(admin, () => updateOrganization({ data: { slug: 'Not A Slug!' } })),
-    ).rejects.toMatchObject({ status: 400 })
-
-    expect(await organizationRow(organization)).toEqual(before)
-  })
-
   it('refuses a malformed contact email and input the schema does not allow, saving nothing', async () => {
     const { organization, admin } = await hotel()
     await harness
@@ -167,23 +156,6 @@ describe('updateOrganization removing the logo', () => {
 
     expect((await organizationRow(organization)).logo).toBeNull()
     expect(await hasObject(key)).toBe(false)
-  })
-
-  it('keeps the object when the removal could not be saved', async () => {
-    const { organization, admin } = await hotel()
-    const key = await givenLogo(organization)
-    const taken = await harness.seedOrganization()
-
-    await expect(
-      harness.callAs(admin, () =>
-        updateOrganization({
-          data: { logo: null, slug: `h-${taken.id.replace(/-/g, '')}` },
-        }),
-      ),
-    ).rejects.toMatchObject({ status: 400 })
-
-    expect((await organizationRow(organization)).logo).toBe(identityAssetPath(key))
-    expect(await hasObject(key)).toBe(true)
   })
 
   it("never deletes another Organization's object, even if the stored address points at it", async () => {

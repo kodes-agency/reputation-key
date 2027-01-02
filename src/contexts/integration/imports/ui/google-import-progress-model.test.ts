@@ -100,9 +100,7 @@ describe('Google import progress presentation', () => {
     const total = GBP_IMPORT_ITEM_STATUSES.reduce((sum, s) => sum + counts[s], 0)
 
     // Any status dropped from — or double-counted across — the cards breaks this.
-    expect(
-      summary.completed + summary.alreadyLinked + summary.issues + summary.remaining,
-    ).toBe(total)
+    expect(Object.values(summary).reduce((sum, figure) => sum + figure, 0)).toBe(total)
   })
 
   it('reports an all-already-bound import as already linked, not as zero work', () => {
@@ -124,6 +122,7 @@ describe('Google import progress presentation', () => {
       completed: 0,
       alreadyLinked: 3,
       issues: 0,
+      cancelled: 0,
       remaining: 0,
     })
   })

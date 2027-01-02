@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { AuthedRouterDecorator } from '../../../../.storybook/AuthedRouterDecorator'
 import { replyLibraryFixture } from '../../../contexts/reputation/library/ui/reply-library.stories.fixtures'
 import { SetupPropertiesStep, SetupStepBody } from './setup-properties-step'
@@ -44,7 +44,7 @@ type Story = StoryObj<typeof meta>
  * ceremony whose acknowledgement lists every property. The button names none.
  */
 export const ThreePropertiesOneCeremony: Story = {
-  args: batchArgs(),
+  args: { ...batchArgs(), onAskingChange: fn() },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
     const fns = args.fns as ReturnType<typeof createSetupFnsFixture>
@@ -52,6 +52,7 @@ export const ThreePropertiesOneCeremony: Story = {
     await expect(
       canvas.findByRole('textbox', { name: 'Public display name for Casa Lisboa' }),
     ).resolves.toHaveValue('Casa Lisboa')
+    await expect(args.onAskingChange).toHaveBeenLastCalledWith(true)
     await expect(canvas.getByText('Question 1 of 4')).toBeVisible()
     await next(canvasElement)
 
@@ -79,10 +80,13 @@ export const ThreePropertiesOneCeremony: Story = {
       /^Hotel Berlin Mitte, Casa Lisboa, Athens Rooms\. Required to enable AI features/,
     )
     const readsBeforeSave = fns.listProperties.mock.calls.length
+    // The review is still the setup's turn; only its result hands the page back.
+    await expect(args.onAskingChange).toHaveBeenLastCalledWith(true)
     await userEvent.click(acknowledgement)
     await userEvent.click(cta)
 
     await expect(canvas.findByText('Setup saved')).resolves.toBeVisible()
+    await expect(args.onAskingChange).toHaveBeenLastCalledWith(false)
     await userEvent.click(canvas.getByText('Open Inbox or setup by property'))
     await expect(
       canvas.getByRole('link', { name: 'Open Inbox for Casa Lisboa' }),
