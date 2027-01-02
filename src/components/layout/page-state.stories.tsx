@@ -193,6 +193,9 @@ function listColumnEdges(canvasElement: HTMLElement) {
   return [borderLeftWidth, borderRightWidth]
 }
 
+const heightsOf = (elements: ArrayLike<Element>) =>
+  Array.from(elements, (element) => element.getBoundingClientRect().height)
+
 /** The Inbox loads as its queue rail, list and detail pane, the rail from `@min-[1022px]`. */
 export const LoadingInbox: Story = {
   args: { kind: 'loading', title: 'Inbox', fullBleed: true, shape: 'inbox' },
@@ -209,7 +212,8 @@ export const LoadingInbox: Story = {
     expect(title.parentElement!.children).toHaveLength(1)
     const rows = canvasElement.querySelectorAll('[data-inbox-row-placeholder]')
     expect(rows).toHaveLength(8)
-    for (const row of rows) expect(row.getBoundingClientRect().height).toBe(65)
+    // Reviews with two lines of text and with one, in turn.
+    expect(heightsOf(rows)).toEqual([83, 65, 83, 65, 83, 65, 83, 65])
     // Beside the rail the loading column needs no edges of its own.
     expect(listColumnEdges(canvasElement)).toEqual(['0px', '0px'])
   },
@@ -230,7 +234,7 @@ export const LoadingInboxOnAPhone: Story = {
     expect(card.top - inbox.getBoundingClientRect().top).toBe(60)
     expect(card.left).toBe(12)
     expect(card.right).toBe(window.innerWidth - 12)
-    for (const row of rows.children) expect(row.getBoundingClientRect().height).toBe(73)
+    expect(heightsOf(rows.children)).toEqual([93, 73, 93, 73, 93, 73, 93, 73])
     // The card stands out from the page's ground under it.
     const ground = getComputedStyle(pane.parentElement!.parentElement!).backgroundColor
     expect(ground).not.toBe('rgba(0, 0, 0, 0)')

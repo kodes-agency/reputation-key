@@ -206,6 +206,7 @@ export function PortalOverviewToolbar({
           icon={ListTree}
           value={search.groupBy ?? DEFAULT_PORTAL_OVERVIEW_GROUP_BY}
           options={GROUP_BY_OPTIONS}
+          shortOnPhone
           onChange={(next) => onChange({ groupBy: next })}
         />
       ) : null}

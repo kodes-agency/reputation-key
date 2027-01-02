@@ -7,6 +7,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
+  MENU_COLLISION_PADDING_PX,
 } from '#/components/ui/dropdown-menu'
 
 export type ListMenuOption<V extends string> = Readonly<{ value: V; label: string }>
@@ -22,18 +23,36 @@ export function listMenuValueText(
 
 /**
  * The trigger of every list menu: an outline button that reads "Label: value",
- * so the closed menu already answers "what is this list showing?".
+ * so the closed menu already answers "what is this list showing?". `shortOnPhone`
+ * shows the label alone on a phone, for a choice the list itself makes plain; its
+ * name stays whole.
  */
 export function ListMenuTrigger({
   icon: Icon,
   label,
   valueText,
-}: Readonly<{ icon: LucideIcon; label: string; valueText: string }>) {
+  shortOnPhone = false,
+}: Readonly<{
+  icon: LucideIcon
+  label: string
+  valueText: string
+  shortOnPhone?: boolean
+}>) {
   return (
     <DropdownMenuTrigger asChild>
-      <Button variant="outline">
+      <Button
+        variant="outline"
+        aria-label={shortOnPhone ? `${label}: ${valueText}` : undefined}
+      >
         <Icon aria-hidden="true" />
-        {`${label}: ${valueText}`}
+        {shortOnPhone ? (
+          <span>
+            {label}
+            <span className="max-md:hidden">{`: ${valueText}`}</span>
+          </span>
+        ) : (
+          `${label}: ${valueText}`
+        )}
       </Button>
     </DropdownMenuTrigger>
   )
@@ -55,6 +74,8 @@ type ChoiceProps<V extends string> = Readonly<{
   icon: LucideIcon
   value: V
   options: ReadonlyArray<ListMenuOption<V>>
+  /** See `ListMenuTrigger`. */
+  shortOnPhone?: boolean
   onChange: (value: V) => void
 }>
 
@@ -68,6 +89,7 @@ export function ListChoiceMenu<V extends string>({
   icon,
   value,
   options,
+  shortOnPhone,
   onChange,
 }: ChoiceProps<V>) {
   return (
@@ -76,8 +98,13 @@ export function ListChoiceMenu<V extends string>({
         icon={icon}
         label={label}
         valueText={listMenuValueText(options, value, value)}
+        shortOnPhone={shortOnPhone}
       />
-      <DropdownMenuContent align="start" className="min-w-52">
+      <DropdownMenuContent
+        align="start"
+        collisionPadding={MENU_COLLISION_PADDING_PX}
+        className="min-w-52"
+      >
         <DropdownMenuRadioGroup
           value={value}
           onValueChange={(next) => onChange(next as V)}
@@ -124,7 +151,11 @@ export function ListFilterMenu<V extends string>({
         label={label}
         valueText={listMenuValueText(options, value, 'All')}
       />
-      <DropdownMenuContent align="start" className="min-w-52">
+      <DropdownMenuContent
+        align="start"
+        collisionPadding={MENU_COLLISION_PADDING_PX}
+        className="min-w-52"
+      >
         <DropdownMenuRadioGroup
           value={value ?? NO_FILTER}
           onValueChange={(next) => onChange(next === NO_FILTER ? null : (next as V))}

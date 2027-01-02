@@ -7,6 +7,7 @@ import type {
   PortalGoalOfCard,
   PortalGoalRunningMonth,
 } from '#/contexts/reporting/monthly-goals/contracts'
+import { DotSeparated } from '#/components/ui/dot-separated'
 import { ProgressBar } from '#/components/ui/progress-bar'
 import { TouchInlineLink } from '#/components/ui/inline-touch-link'
 import { portalGoalRuler } from './portal-goal-ruler-view'
@@ -357,12 +358,18 @@ function summaryOf(month: PortalGoalRunningMonth, propertyId: string) {
           tone="info"
         />
         <p className="text-sm text-muted-foreground tabular-nums">
-          <span className="font-medium text-foreground">{words.figure}</span>
-          {expected?.value ? ' · ' + expected.value + ' expected by today' : null}
-          {' · ' +
-            (words.headline.kind === 'left'
-              ? words.headline.count + ' more needed'
-              : 'Goal passed')}
+          <DotSeparated
+            items={[
+              <span className="font-medium text-foreground">
+                {words.figure}
+                <span className="sr-only">,</span>
+              </span>,
+              expected?.value ? `${expected.value} expected by today` : null,
+              words.headline.kind === 'left'
+                ? `${words.headline.count} more needed`
+                : 'Goal passed',
+            ]}
+          />
         </p>
       </>
     ),

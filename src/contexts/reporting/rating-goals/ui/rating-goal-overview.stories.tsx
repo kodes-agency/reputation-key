@@ -100,7 +100,11 @@ export const ActiveGoal: Story = {
     await expect(
       card.getByRole('heading', { level: 2, name: 'Google rating goal' }),
     ).toBeVisible()
-    await expect(card.getByText('· 18 new reviews to go')).toBeVisible()
+    await expect(card.getByText('18 new reviews to go')).toBeVisible()
+    // One sentence, one baseline: both facts have the same letters.
+    const target = card.getByText('of 4.1').getBoundingClientRect()
+    const needed = card.getByText('18 new reviews to go').getBoundingClientRect()
+    expect(target.bottom).toBe(needed.bottom)
     await expectPlan(card)
     await expect(card.getByRole('link', { name: 'View details' })).toHaveAttribute(
       'href',
@@ -198,6 +202,37 @@ export const ActiveGoalPhone: Story = {
     const card = within(canvasElement)
     await expectPlan(card)
     await expect(card.getByRole('link', { name: 'View details' })).toBeVisible()
+  },
+}
+
+/**
+ * Where both facts do not fit, the second starts the next line without a loose dot. The
+ * frame has the app's gutters.
+ */
+export const ActiveGoalNarrow320: Story = {
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  decorators: [
+    (Story) => (
+      <div className="px-4">
+        <Story />
+      </div>
+    ),
+  ],
+  args: {
+    card: { ...CARD_HARBORLINE, stillNeeded: 1118, exactAverageSource: 'google' },
+  },
+  play: async ({ canvasElement }) => {
+    const card = within(canvasElement)
+    const figure = card.getByText('4.0')
+    const needed = card.getByText('About 1,118 new reviews to go')
+    expect(needed.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      figure.getBoundingClientRect().bottom,
+    )
+    // Both facts start at one edge, where a line's first dot is hidden.
+    const first = needed.parentElement!.firstElementChild!
+    expect(first).toContainElement(figure)
+    expect(needed.getBoundingClientRect().left).toBe(first.getBoundingClientRect().left)
+    expect(needed.closest('[data-slot="dot-separated"]')).not.toBeNull()
   },
 }
 

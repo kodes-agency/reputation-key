@@ -162,6 +162,23 @@ const playRunning: NonNullable<Story['play']> = async ({ canvasElement }) => {
 
 export const Running: Story = { play: playInThemes(playRunning) }
 
+/** The facts under the bar wrap as whole facts, so no line starts or ends with a dot. */
+export const RunningNarrow320: Story = {
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const facts = [
+      canvas.getByText('23 of 40'),
+      canvas.getByText('29 expected by today'),
+      canvas.getByText('17 more needed'),
+    ]
+    const line = facts[0]!.closest('[data-slot="dot-separated"]')
+    for (const fact of facts) expect(line).toContainElement(fact)
+    // A screen reader skips the dots: the comma keeps the two numbers apart.
+    expect(facts[0]).toHaveTextContent('23 of 40,')
+  },
+}
+
 /**
  * On Dec 1 another number is advised: the strip above the card, with no filled choice;
  * Keep is sent once.

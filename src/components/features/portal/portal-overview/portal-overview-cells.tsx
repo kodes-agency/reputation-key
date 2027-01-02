@@ -72,7 +72,7 @@ export function PortalMetaLine({
       </span>
       {item.row.skipPrivateRating ? <span>Skips rating</span> : null}
       <PortalLocaleChips locales={item.locales} />
-      {showGroup && groupName ? <span>· {groupName}</span> : null}
+      {showGroup && groupName ? <span>{groupName}</span> : null}
     </p>
   )
 }

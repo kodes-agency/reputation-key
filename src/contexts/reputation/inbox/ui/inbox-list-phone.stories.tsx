@@ -520,6 +520,16 @@ export const Loading: Story = {
   },
 }
 
+/** From a tablet up, who chose compact rows also waits for compact rows. */
+export const LoadingCompactOnADesktop: Story = {
+  args: { items: [], isLoading: true, compactRows: true },
+  parameters: { viewport: { defaultViewport: 'desktopManager' } },
+  play: async ({ canvasElement }) => {
+    const rows = [...canvasElement.querySelectorAll('[data-inbox-row-placeholder]')]
+    expect(rows.map((row) => boxOf(row).height)).toEqual(Array(8).fill(45))
+  },
+}
+
 /** A panel that explains has a frame of its own: no card is drawn, around it or without rows. */
 const expectPanelWithoutACard =
   (words: string): Play =>

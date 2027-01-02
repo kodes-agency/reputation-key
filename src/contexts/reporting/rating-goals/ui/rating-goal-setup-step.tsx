@@ -166,6 +166,7 @@ function Headline({ props, plan }: Readonly<{ props: Props; plan: Plan }>) {
         slot="rating-goal-status"
         parts={parts}
         small={small}
+        stack={small}
         onAction={onAction}
       />
     </div>

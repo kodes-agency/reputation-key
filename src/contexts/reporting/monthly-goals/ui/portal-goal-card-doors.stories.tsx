@@ -138,6 +138,21 @@ export const ScansOnlyPrivateRatings: Story = {
   },
 }
 
+/** The links under the number wrap on a narrow phone, with no dot left at a line's end. */
+export const ScansOnlyPrivateRatingsOnANarrowPhone: Story = {
+  args: { card: CARD_SCANS_ONLY },
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  play: async ({ canvasElement }) => {
+    const sheet = await openThrough(canvasElement, 'Set a private ratings number')
+    await userEvent.click(sheet.getByRole('button', { name: 'Count scans instead' }))
+    const links = sheet.getByRole('button', {
+      name: 'Count private ratings instead',
+    }).parentElement
+    expect(links).toHaveTextContent('How we worked this out')
+    expect(links).not.toHaveTextContent('·')
+  },
+}
+
 /** The first weeks: a number of their own, the box empty and Set waiting for it. */
 export const GettingReadyOwnNumber: Story = {
   args: { card: CARD_GETTING_READY },
