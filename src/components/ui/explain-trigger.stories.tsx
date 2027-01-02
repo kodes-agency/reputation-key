@@ -73,13 +73,17 @@ export const DefaultLight: Story = {
   parameters: { theme: 'light' },
 }
 
-/** Beside the edge of the window the explanation keeps a small gap to it. */
+/** Beside the edge of the window the explanation keeps a small gap to it, also one as wide as the phone. */
 export const KeepsOffTheEdge: Story = {
   render: () => (
     <div className="flex justify-end">
       <Popover>
-        <ExplainTrigger aria-label="What late means">late</ExplainTrigger>
-        <PopoverContent aria-label="Late">After the reply target.</PopoverContent>
+        <ExplainTrigger touch aria-label="What late means">
+          late
+        </ExplainTrigger>
+        <PopoverContent aria-label="Late" className="w-80">
+          After the reply target.
+        </PopoverContent>
       </Popover>
     </div>
   ),
