@@ -59,8 +59,12 @@ function drawnIn(row: Element, view: Element): readonly Box[] {
     const { currentNode: node } = words
     if (!node.textContent?.trim() || !node.parentElement) continue
     const range = document.createRange()
-    range.selectNodeContents(node)
-    for (const box of range.getClientRects()) add(box, node.parentElement)
+    // Word by word: the space a line breaks at may hang over the edge, and nobody sees it.
+    for (const { 0: word, index } of node.textContent.matchAll(/\S+/g)) {
+      range.setStart(node, index)
+      range.setEnd(node, index + word.length)
+      for (const box of range.getClientRects()) add(box, node.parentElement)
+    }
   }
   const boxes =
     'svg, textarea, button:is([data-variant="default"], [data-variant="outline"])'
