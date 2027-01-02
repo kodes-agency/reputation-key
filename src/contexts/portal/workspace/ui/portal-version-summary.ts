@@ -219,5 +219,8 @@ export function summarizeVersion(
 ): Phrase {
   if (!version.isFirst) return summarizeChanges(version.changes, options)
   const names = joinPhrases(version.languages.map((locale) => [nativeLanguage(locale)]))
-  return [plain(options.capitalised ? 'First version · ' : 'first version · '), ...names]
+  return [
+    plain(options.capitalised ? 'First version\u00a0· ' : 'first version\u00a0· '),
+    ...names,
+  ]
 }

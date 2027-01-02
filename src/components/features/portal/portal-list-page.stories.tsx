@@ -12,8 +12,11 @@ import {
   ControlledPage,
   baseArgs,
   newPortalData,
+  readyResults,
+  resultsControls,
   rows,
 } from './portal-list-page-stories-data'
+import { MIN_TARGET_PX } from '#/shared/testing/phone-width'
 import {
   AuthedRouterDecorator,
   withPermissions,
@@ -39,20 +42,15 @@ export const Default: Story = {
   },
 }
 
-/**
- * The header's New portal. The phone's bottom bar repeats it (board 11) and CSS
- * decides which one shows: at this width the bar is hidden, so both are looked
- * for, the header's first.
- */
+/** The page's one New portal, in its header at every width: a second one fails this. */
 function headerNewPortalButton(canvasElement: HTMLElement): HTMLElement {
-  const [header, phone] = within(canvasElement).getAllByRole('button', {
+  const button = within(canvasElement).getByRole('button', {
     name: 'New portal',
     hidden: true,
   })
-  if (header === undefined || phone?.closest('.sm\\:hidden') == null) {
-    throw new Error('expected New portal in the header and in the phone bar')
-  }
-  return header
+  expect(button.closest('[data-slot="page-header-actions"]')).not.toBeNull()
+  expect(button).toBeVisible()
+  return button
 }
 
 // "New portal" opens the dialog over the list (the page keeps it in the URL);
@@ -135,7 +133,8 @@ export const GroupedWithCounts: Story = {
     await expect(table.getByText(/3 portals/)).toBeInTheDocument()
     await expect(table.getByText('Front of house')).toBeInTheDocument()
     await expect(table.getByText('Not in a group')).toBeInTheDocument()
-    await expect(canvas.getByText('6 portals at Avela Resort')).toBeInTheDocument()
+    // The phone bar and the trail name the property, so the count line does not.
+    await expect(canvas.getByText('6 portals')).toBeInTheDocument()
   },
 }
 
@@ -145,6 +144,46 @@ export const ShowsPortalNames: Story = {
     const canvas = within(canvasElement)
     for (const name of rows.map((row) => row.name)) {
       await expect(canvas.getByRole('link', { name })).toBeInTheDocument()
+    }
+  },
+}
+
+/** On the table a row has the width to say which code the portal has. */
+export const TheTableNamesTheCode: Story = {
+  args: baseArgs,
+  parameters: { viewport: { defaultViewport: 'desktopManager' } },
+  play: async ({ canvasElement }) => {
+    const [channel] = within(canvasElement).getAllByText('QR and NFC')
+    await expect(channel).toBeVisible()
+  },
+}
+
+/** As a card a healthy portal says only what differs, in one line under its name. */
+export const AHealthyCardIsShortOnAPhone: Story = {
+  args: { ...baseArgs, results: resultsControls(readyResults) },
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  play: async ({ canvasElement }) => {
+    const name = within(canvasElement).getByRole('link', { name: 'Reception' })
+    const card = name.closest('tr')!
+    const inCard = within(card)
+    await expect(inCard.getByText('QR and NFC')).not.toBeVisible()
+
+    const summary = inCard.getByText(/scans ·/)
+    const languages = inCard.getByText('EN')
+    const middle = (node: Element) => {
+      const box = node.getBoundingClientRect()
+      return box.top + box.height / 2
+    }
+    await expect(Math.abs(middle(summary) - middle(languages))).toBeLessThanOrEqual(4)
+    await expect(card.getBoundingClientRect().height).toBeLessThanOrEqual(132)
+
+    const menu = inCard.getByRole('button', { name: 'More actions for Reception' })
+    await expect(Math.abs(middle(name) - middle(menu))).toBeLessThanOrEqual(4)
+    await expect(getComputedStyle(name, '::after').height).toBe(`${MIN_TARGET_PX}px`)
+    for (const action of ['Edit Reception', 'Share Reception']) {
+      await expect(
+        inCard.getByRole('link', { name: action }).getBoundingClientRect().height,
+      ).toBeGreaterThanOrEqual(MIN_TARGET_PX)
     }
   },
 }
@@ -167,7 +206,7 @@ export const StatusOnlyByException: Story = {
   args: baseArgs,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText(/2 changes not live/)).toBeInTheDocument()
+    await expect(canvas.getByText(/Changes not live/)).toBeInTheDocument()
     await expect(canvas.getByText(/draft · not published/i)).toBeInTheDocument()
     // A single issue is named in the row, not counted: "No one responsible", not "1 issue".
     await expect(
@@ -655,6 +694,55 @@ export const HeaderActionsAreOneMenuOnAPhone: Story = {
     await userEvent.click(menu.getByRole('menuitem', { name: 'New group…' }))
     const dialog = within(await screen.findByRole('dialog'))
     await expect(dialog.getByRole('heading', { name: 'New group' })).toBeInTheDocument()
+  },
+}
+
+// The bottom of the screen is the shell's: the page draws nothing over its last card.
+export const NewPortalStaysInTheHeaderOnAPhone: Story = {
+  args: baseArgs,
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  play: async ({ canvasElement }) => {
+    headerNewPortalButton(canvasElement)
+    const drawnOver = [...canvasElement.querySelectorAll('*')].filter(
+      (element) => getComputedStyle(element).position === 'fixed',
+    )
+    await expect(drawnOver).toEqual([])
+  },
+}
+
+/** The section head's disc shows initials only, so it carries the name for a screen reader. */
+export const OneStaffPortalNamesItsPerson: Story = {
+  args: {
+    ...baseArgs,
+    rows: [...rows, overviewRow('p-ana', { name: 'Ana Jones', kind: 'personal' })],
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('img', { name: 'Ana Jones' }),
+    ).toBeVisible()
+  },
+}
+
+/** A search leaves one row under a head with staff, so the head counts what is left. */
+export const SearchCountsAGroupWithStaff: Story = {
+  args: {
+    ...baseArgs,
+    rows: [
+      ...rows,
+      overviewRow('p-ana', {
+        name: 'Ana Jones',
+        kind: 'personal',
+        group: rows[0]!.group,
+      }),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const table = within(canvas.getByRole('table', { name: /portals at avela resort/i }))
+    await expect(table.getByText(/3 portals · 1 person/)).toBeInTheDocument()
+    await userEvent.type(canvas.getByLabelText(/search portals/i), 'Ana')
+    await expect(await table.findByText(/1 of 4/)).toBeInTheDocument()
+    await expect(table.queryByText(/3 portals · 1 person/)).toBeNull()
   },
 }
 

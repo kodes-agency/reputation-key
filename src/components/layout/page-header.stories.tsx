@@ -27,6 +27,11 @@ const meta: Meta<typeof PageHeader> = {
 export default meta
 type Story = StoryObj<typeof PageHeader>
 
+const middleOf = (element: Element): number => {
+  const { top, height } = element.getBoundingClientRect()
+  return top + height / 2
+}
+
 const WHERE = { propertyId: 'p1', propertyName: 'Hotel Aurora' } as const
 
 /** A list says how much it holds in meta, and its add action sits in the header. */
@@ -157,6 +162,9 @@ export const UnderThePhoneBar: Story = {
     )
     expect(metaLine).toBeVisible()
     expect(metaLine).toHaveTextContent(WHERE.propertyName)
-    expect(canvas.getByRole('link', { name: 'Add portal' })).toBeVisible()
+    const action = canvas.getByRole('link', { name: 'Add portal' })
+    expect(action).toBeVisible()
+    // The line that is left of the title stands level with the action.
+    expect(middleOf(metaLine!)).toBeCloseTo(middleOf(action), 0)
   },
 }

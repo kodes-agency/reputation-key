@@ -18,6 +18,7 @@ import {
 } from './portal-workspace/portal-link-issuance'
 import { PortalWorkspaceHeader } from './portal-workspace/portal-workspace-header'
 import { PortalOpenPageControl } from './portal-workspace/portal-open-page-control'
+import { PortalWorkspaceTabs } from './portal-workspace/portal-workspace-tabs'
 import { workspaceStatus } from './portal-workspace/portal-workspace-status'
 import type { PortalHistoryReads } from './portal-history-context'
 import { PortalHistorySection } from './portal-history-section'
@@ -348,6 +349,60 @@ export const PageTab: Story = {
     await expect(
       canvas.queryByRole('heading', { name: 'Publication history' }),
     ).not.toBeInTheDocument()
+  },
+}
+
+/** Where an element's words start, past any padding of its box. */
+function startOfWords(element: Element): number {
+  const words = document.createRange()
+  words.selectNodeContents(element)
+  return words.getBoundingClientRect().left
+}
+
+// On a phone the way back, the status, the first tab and the editor share one left edge.
+export const PhoneStartsOnOneEdge: Story = {
+  args: baseArgs,
+  globals: { viewport: { value: 'mobileStaff', isRotated: false } },
+  render: (args) => (
+    <>
+      <PortalWorkspaceHeader
+        mode="edit"
+        activeTab="page"
+        propertyId={portal.propertyId}
+        portalId={portal.id}
+        portalName={portal.name}
+        propertyName="Avela"
+        canReview
+        publishWaiting
+        statusLine="Live · version 1"
+        pendingNote="Changes not live"
+      />
+      <PortalWorkspaceTabs
+        propertyId={portal.propertyId}
+        portalId={portal.id}
+        activeTab="page"
+        hiddenTabs={[]}
+      />
+      <WorkspaceTab {...args} />
+    </>
+  ),
+  play: async ({ canvasElement }) => {
+    await expect(window.innerWidth).toBe(390)
+    const canvas = within(canvasElement)
+    const arrow = canvas
+      .getByRole('link', { name: 'Back to portals' })
+      .querySelector('svg')!
+    const starts = [
+      arrow.getBoundingClientRect().left,
+      startOfWords(canvas.getByText('Live · version 1')),
+      startOfWords(canvas.getByRole('link', { name: 'Page' })),
+      canvas.getByRole('navigation', { name: 'Editor sections' }).getBoundingClientRect()
+        .left,
+    ]
+    const gutter = 16
+    for (const start of starts) {
+      await expect(Math.abs(start - gutter)).toBeLessThanOrEqual(1)
+    }
   },
 }
 

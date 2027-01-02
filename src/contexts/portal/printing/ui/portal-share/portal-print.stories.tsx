@@ -148,8 +148,8 @@ export const PaperTentsOnLetter: Story = {
     await expect(canvas.queryByRole('heading', { name: 'Print kit' })).toBeNull()
     await expect(radio(canvas, /^Table tents/)).toBeChecked()
     await expect(
-      canvas.getByText('Tables and nightstands · 4.25 × 2.75 in faces · 4 per sheet'),
-    ).toBeVisible()
+      canvas.getByText('Tables and nightstands').closest('[data-slot="dot-separated"]'),
+    ).toHaveTextContent('Tables and nightstands · 4.25 × 2.75 in faces · 4 per sheet')
     await expect(radio(canvas, 'Wide')).toBeChecked()
     await expect(
       canvas.getByText(
@@ -163,6 +163,10 @@ export const PaperTentsOnLetter: Story = {
       'English, then Español',
     )
     await expect(canvas.getByText(/10 tents · wide · Letter · one side/)).toBeVisible()
+    // The summary says the sheets; beside the field they are read out, not drawn.
+    await expect(canvasElement.querySelector('#print-final-sheets')).toHaveClass(
+      'sr-only',
+    )
     await expect(
       await canvas.findByRole('img', { name: 'Your sheet, Letter · sheet 1 of 3' }),
     ).toBeVisible()

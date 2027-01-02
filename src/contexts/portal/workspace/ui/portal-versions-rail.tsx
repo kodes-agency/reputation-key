@@ -4,23 +4,25 @@
 // button: it is where the manager already is.
 
 import { ShieldCheck } from 'lucide-react'
+import { useState } from 'react'
 import type { PortalVersions } from '#/contexts/portal/application/portal-management-contracts'
 import { PAGE_GUTTER_X } from '#/components/layout/page-shell'
+import { Button } from '#/components/ui/button'
+import { DotSeparated } from '#/components/ui/dot-separated'
 import { RegionError } from '#/components/ui/region-error'
 import { Skeleton } from '#/components/ui/skeleton'
 import { cn } from '#/shared/class-names/utils'
 import { hasFailed, isRetrying } from '#/components/hooks/is-retrying'
 import { countPendingChanges } from './portal-detail-rules'
 import { usePortalHistory } from './portal-history-context'
+import { StateTag } from './portal-history-row'
 import { formatHistoryTime } from './portal-history-time'
 import { PhraseView } from './portal-phrase-view'
 import { summarizeVersion } from './portal-version-summary'
 import { useHistoryPublication, useHistoryVersions } from './use-portal-history-reads'
 
 const changesLine = (count: number): string =>
-  count === 0
-    ? 'No changes waiting'
-    : `${count} ${count === 1 ? 'change' : 'changes'} not live`
+  count === 0 ? 'No changes waiting' : 'Changes not live'
 
 function DraftTile({
   versions,
@@ -42,12 +44,8 @@ function DraftTile({
     <li className="rounded-md px-3 py-2.5">
       <div className="flex items-baseline justify-between gap-2">
         <span className="text-sm font-medium">Draft</span>
-        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-          <span
-            aria-hidden="true"
-            className="size-1.5 rounded-full border border-current"
-          />
-          {changesLine(pendingChangeCount)}
+        <span className="text-xs text-muted-foreground">
+          <StateTag filled={false}>{changesLine(pendingChangeCount)}</StateTag>
         </span>
       </div>
       <p className="mt-0.5 text-xs text-muted-foreground">
@@ -77,18 +75,21 @@ function VersionTile({
   now,
   timeZone,
   active,
+  folded,
   onSelect,
 }: Readonly<{
   item: PortalVersions['versions'][number]
   now: Date
   timeZone: string
   active: boolean
+  /** Below `lg`, left out until the whole list is asked for. */
+  folded: boolean
   onSelect: () => void
 }>) {
   const { date } = formatHistoryTime(item.publishedAt, now, timeZone)
   const by = item.publishedBy?.displayName ?? null
   return (
-    <li>
+    <li className={cn(folded && 'max-lg:hidden')}>
       <button
         data-slot="picker-tile"
         type="button"
@@ -102,15 +103,13 @@ function VersionTile({
         <span className="flex items-baseline justify-between gap-2">
           <span className="text-sm font-medium">Version {item.version}</span>
           {item.isLive ? (
-            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-              <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-              Live now
+            <span className="text-xs text-muted-foreground">
+              <StateTag filled>Live now</StateTag>
             </span>
           ) : null}
         </span>
         <span className="mt-0.5 block text-xs text-muted-foreground">
-          {date}
-          {by ? ` · ${by}` : ''}
+          <DotSeparated items={[date, by]} />
         </span>
         <span className="block text-xs text-muted-foreground">
           <PhraseView phrase={summarizeVersion(item, { capitalised: true })} />
@@ -132,6 +131,7 @@ function VersionList({
   now,
   timeZone,
   activeVersion,
+  showAll,
   onSelect,
   failure,
 }: Readonly<{
@@ -140,6 +140,7 @@ function VersionList({
   now: Date
   timeZone: string
   activeVersion: number | null
+  showAll: boolean
   onSelect: (version: number) => void
   failure: ReadFailure | null
 }>) {
@@ -175,6 +176,7 @@ function VersionList({
           now={now}
           timeZone={timeZone}
           active={item.version === activeVersion}
+          folded={!showAll && !item.isLive}
           onSelect={() => onSelect(item.version)}
         />
       ))}
@@ -182,8 +184,50 @@ function VersionList({
   )
 }
 
+/** Under the list: the way to the rest of it on a phone, and where the list is cut. */
+function VersionListNotes({
+  versions,
+  showAll,
+  onToggle,
+}: Readonly<{
+  versions: PortalVersions | null
+  showAll: boolean
+  onToggle: () => void
+}>) {
+  if (versions === null) return null
+  return (
+    <>
+      {versions.versions.some((item) => !item.isLive) ? (
+        <div className="px-3 lg:hidden">
+          <Button
+            type="button"
+            variant="link"
+            size="inline"
+            touch
+            aria-expanded={showAll}
+            onClick={onToggle}
+          >
+            {showAll ? 'Show fewer versions' : 'Show all versions'}
+          </Button>
+        </div>
+      ) : null}
+      {versions.truncated ? (
+        <p
+          className={cn(
+            'mt-2 px-3 text-xs text-muted-foreground',
+            !showAll && 'max-lg:hidden',
+          )}
+        >
+          Older versions are kept but not listed here.
+        </p>
+      ) : null}
+    </>
+  )
+}
+
 export function PortalVersionsRail() {
   const { now, timeZone, selection, select } = usePortalHistory()
+  const [showAll, setShowAll] = useState(false)
   const versionsRead = useHistoryVersions()
   const publication = useHistoryPublication()
   // The draft's tile needs both reads, so the rail waits for both.
@@ -214,7 +258,7 @@ export function PortalVersionsRail() {
       aria-labelledby="portal-versions-title"
       className={cn(
         PAGE_GUTTER_X,
-        'border-t py-5 lg:w-[22rem] lg:shrink-0 lg:border-t-0 lg:border-l',
+        'py-5 max-lg:order-first max-lg:border-b lg:w-[22rem] lg:shrink-0 lg:border-l',
       )}
     >
       <div className="flex items-baseline justify-between gap-2">
@@ -223,8 +267,12 @@ export function PortalVersionsRail() {
         </h2>
         {versions === null ? null : (
           <span className="text-xs text-muted-foreground">
-            {published}
-            {versions.truncated ? '+' : ''} published{hasDraft ? ' · 1 draft' : ''}
+            <DotSeparated
+              items={[
+                `${published}${versions.truncated ? '+' : ''} published`,
+                hasDraft ? '1 draft' : null,
+              ]}
+            />
           </span>
         )}
       </div>
@@ -234,15 +282,21 @@ export function PortalVersionsRail() {
         now={now}
         timeZone={timeZone}
         activeVersion={activeVersion}
+        showAll={showAll}
         onSelect={onSelect}
         failure={failure}
       />
-      {versions?.truncated ? (
-        <p className="mt-2 px-3 text-xs text-muted-foreground">
-          Older versions are kept but not listed here.
-        </p>
-      ) : null}
-      <p className="mt-4 flex items-start gap-2 border-t px-3 pt-4 text-xs text-muted-foreground">
+      <VersionListNotes
+        versions={versions}
+        showAll={showAll}
+        onToggle={() => setShowAll((open) => !open)}
+      />
+      <p
+        className={cn(
+          'mt-4 flex items-start gap-2 border-t px-3 pt-4 text-xs text-muted-foreground',
+          !showAll && 'max-lg:hidden',
+        )}
+      >
         <ShieldCheck aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
         <span>
           Making an earlier version live again keeps its number and deletes nothing. Your

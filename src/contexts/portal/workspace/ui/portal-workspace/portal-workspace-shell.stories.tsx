@@ -51,6 +51,8 @@ type FrameProps = Readonly<{
   activeSection?: PortalEditorSection
   hiddenTabs: ReadonlyArray<PortalDetailTab>
   openPageMode: 'reveal' | 'share' | 'hidden'
+  /** The autosave line is empty until something was saved. */
+  nothingSaved?: boolean
   /** Why nothing here can be changed, drawn under the tabs; none by default. */
   readOnly?: PortalReadOnlyReason
 }>
@@ -67,6 +69,7 @@ function Frame({
   activeSection,
   hiddenTabs,
   openPageMode,
+  nothingSaved = false,
   readOnly,
 }: FrameProps) {
   return (
@@ -87,7 +90,11 @@ function Frame({
             back={back}
             activeTab={activeTab}
             activeSection={activeSection}
-            saveStatus={<p className="text-xs text-muted-foreground">Draft saved</p>}
+            saveStatus={
+              nothingSaved ? null : (
+                <p className="text-xs text-muted-foreground">Draft saved</p>
+              )
+            }
             openPage={
               openPageMode === 'hidden' ? null : (
                 <PortalOpenPageButton
@@ -139,7 +146,7 @@ const meta: Meta<typeof Frame> = {
   args: {
     mode: 'edit',
     statusLine: 'Live · version 5',
-    pendingNote: '2 changes not live',
+    pendingNote: 'Changes not live',
     canReview: true,
     publishWaiting: true,
     activeTab: 'page',
@@ -162,7 +169,11 @@ export const LiveWithChangesWaiting: Story = {
       'href',
       `/properties/${PROPERTY_ID}/portals/${PORTAL_ID}/review?tab=page`,
     )
-    await expect(canvas.getByRole('link', { name: '2 changes not live' })).toBeVisible()
+    await expect(canvas.getByRole('link', { name: 'Review & publish' })).toHaveAttribute(
+      'data-variant',
+      'default',
+    )
+    await expect(canvas.getByRole('link', { name: 'Changes not live' })).toBeVisible()
     const tabs = within(canvas.getByRole('navigation', { name: 'Portal sections' }))
     await expect(tabs.getAllByRole('link').map((link) => link.textContent)).toEqual([
       'Page',
@@ -347,9 +358,15 @@ export const ReviewLinkKeepsTheTab: Story = {
       'href',
       review,
     )
-    await expect(
-      canvas.getByRole('link', { name: '2 changes not live' }),
-    ).toHaveAttribute('href', review)
+    // On Share the file download is the filled button.
+    await expect(canvas.getByRole('link', { name: 'Review & publish' })).toHaveAttribute(
+      'data-variant',
+      'outline',
+    )
+    await expect(canvas.getByRole('link', { name: 'Changes not live' })).toHaveAttribute(
+      'href',
+      review,
+    )
   },
 }
 
@@ -391,9 +408,9 @@ export const ViewerWhoCannotPublish: Story = {
       canvas.queryByRole('link', { name: 'Review & publish' }),
     ).not.toBeInTheDocument()
     // The note stays, as plain text: it is a fact, not a way in.
-    await expect(canvas.getByText('2 changes not live')).toBeInTheDocument()
+    await expect(canvas.getByText('Changes not live')).toBeInTheDocument()
     await expect(
-      canvas.queryByRole('link', { name: '2 changes not live' }),
+      canvas.queryByRole('link', { name: 'Changes not live' }),
     ).not.toBeInTheDocument()
   },
 }
@@ -408,7 +425,7 @@ export const OpenPageSitsBeforeReviewAndPublish: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const saved = canvas.getByText('Draft saved')
-    const note = canvas.getByRole('link', { name: '2 changes not live' })
+    const note = canvas.getByRole('link', { name: 'Changes not live' })
     const open = canvas.getByRole('button', { name: /^Open live page/ })
     const review = canvas.getByRole('link', { name: 'Review & publish' })
     await expect(precedes(saved, note)).toBe(true)
@@ -421,7 +438,7 @@ export const OpenPageSitsAfterTheNoteForAViewer: Story = {
   args: { canReview: false },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    const note = canvas.getByText('2 changes not live')
+    const note = canvas.getByText('Changes not live')
     await expect(
       precedes(note, canvas.getByRole('button', { name: /^Open live page/ })),
     ).toBe(true)
@@ -483,6 +500,75 @@ export const GetPageLinkLeadsToShare: Story = {
   },
 }
 
+const middleOf = (element: Element): number => {
+  const { top, height } = element.getBoundingClientRect()
+  return top + height / 2
+}
+
+// On a phone the portal's name and its actions share one row, the live page as an
+// icon, and what is live and what waits is one line under them.
+export const PhoneNameAndActionsShareARow: Story = {
+  args: { nothingSaved: true },
+  globals: { viewport: { value: 'mobileStaff', isRotated: false } },
+  play: async ({ canvasElement }) => {
+    await expect(window.innerWidth).toBe(390)
+    const canvas = within(canvasElement)
+    const title = canvas.getByRole('heading', { level: 1 })
+    const open = canvas.getByRole('button', { name: /^Open live page/ })
+    const row = [
+      canvas.getByRole('link', { name: 'Back to portals' }).querySelector('svg')!,
+      title,
+      open,
+      canvas.getByRole('link', { name: 'Review & publish' }),
+    ]
+    const middles = row.map(middleOf)
+    await expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(2)
+    await expect(open).toHaveAccessibleName('Open live page (opens in a new tab)')
+    await expect(open.getBoundingClientRect()).toMatchObject({ width: 44, height: 44 })
+    await expect(canvas.queryByRole('button', { name: 'More actions' })).toBeNull()
+
+    const status = canvas.getByText('Live · version 5')
+    await expect(within(status).getByText(/changes not live/)).toBeVisible()
+    await expect(status.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      Math.max(...row.map((element) => element.getBoundingClientRect().bottom)),
+    )
+    await expect(status.getBoundingClientRect().height).toBeLessThan(
+      2 * Number.parseFloat(getComputedStyle(status).lineHeight),
+    )
+    // The line above says it, so the longer note is not repeated under it.
+    await expect(canvas.queryByRole('link', { name: 'Changes not live' })).toBeNull()
+    await expect(
+      title.closest('header')!.getBoundingClientRect().height,
+    ).toBeLessThanOrEqual(86)
+  },
+}
+
+// The narrowest phone: the publish step takes a row of its own before the name is
+// cut to nothing.
+export const NarrowPhoneKeepsRoomForTheName: Story = {
+  args: PhoneNameAndActionsShareARow.args,
+  globals: { viewport: { value: 'mobileNarrow', isRotated: false } },
+  play: async ({ canvasElement }) => {
+    await expect(window.innerWidth).toBe(320)
+    const canvas = within(canvasElement)
+    const title = canvas.getByRole('heading', { level: 1 }).getBoundingClientRect()
+    await expect(title.width).toBeGreaterThanOrEqual(64)
+    await expect(
+      canvas.getByRole('link', { name: 'Review & publish' }).getBoundingClientRect().top,
+    ).toBeGreaterThanOrEqual(title.bottom)
+    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(320)
+  },
+}
+
+export const PhoneGetPageLinkIsAnIcon: Story = {
+  args: { openPageMode: 'share' },
+  globals: PhoneNameAndActionsShareARow.globals,
+  play: async ({ canvasElement }) => {
+    const link = within(canvasElement).getByRole('link', { name: 'Get page link' })
+    await expect(link.getBoundingClientRect()).toMatchObject({ width: 44, height: 44 })
+  },
+}
+
 export const ReviewMode: Story = {
   args: { mode: 'review', activeTab: 'share' },
   play: async ({ canvasElement }) => {
@@ -504,5 +590,26 @@ export const ReviewMode: Story = {
     // The review is a focused step; the page opens from the editor.
     await expect(canvas.queryByRole('button', { name: /^Open live page/ })).toBeNull()
     await expect(canvas.queryByRole('link', { name: 'Get page link' })).toBeNull()
+  },
+}
+
+// On a phone the title has a row of its own, so no line divides it from the way back,
+// which keeps its words.
+export const ReviewModeOnAPhone: Story = {
+  args: { mode: 'review' },
+  globals: PhoneNameAndActionsShareARow.globals,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const back = canvas.getByRole('link', { name: 'Back to editing' })
+    const title = canvas.getByRole('heading', { level: 1 })
+    await expect(window.innerWidth).toBe(390)
+    await expect(title.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      back.getBoundingClientRect().bottom,
+    )
+    await expect(
+      getComputedStyle(title.parentElement!.parentElement!).borderLeftWidth,
+    ).toBe('0px')
+    // The note is for the editor; this page is the step it points to.
+    await expect(canvas.queryByText(/changes not live/i)).toBeNull()
   },
 }

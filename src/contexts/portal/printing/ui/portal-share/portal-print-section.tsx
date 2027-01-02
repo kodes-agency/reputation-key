@@ -117,11 +117,8 @@ function DownloadRow({
 
 function Loading() {
   return (
-    <div
-      className="flex flex-col gap-3"
-      aria-busy="true"
-      aria-label="Loading print cards"
-    >
+    <div className="flex flex-col gap-3" aria-busy="true" aria-live="polite">
+      <span className="sr-only">Loading print cards…</span>
       <Skeleton className="h-21 w-full" />
       <Skeleton className="h-5 w-2/3" />
       <Skeleton className="h-20 w-full" />

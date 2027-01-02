@@ -324,6 +324,12 @@ export const WelcomeLinesPerLanguage: Story = {
     await expect(
       english.getByRole('button', { name: /Property wording/ }),
     ).toHaveAttribute('aria-expanded', 'false')
+    // The name only the team reads comes after the words guests read.
+    const lastLanguage = canvas.getByRole('group', { name: /Bulgarian/ })
+    await expect(
+      lastLanguage.compareDocumentPosition(canvas.getByLabelText('Name')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     await expect(canvas.queryByText(/url slug/i)).toBeNull()
     await expect(canvas.queryByRole('button', { name: /change slug/i })).toBeNull()
   },

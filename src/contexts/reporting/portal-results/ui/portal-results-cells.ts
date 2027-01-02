@@ -41,7 +41,11 @@ export type ResultsCell = Readonly<{
   detail: string | null
 }>
 
-type Options = Readonly<{ compare: boolean }>
+type Options = Readonly<{
+  compare: boolean
+  /** False where the caller says the compared days once beside the cells. */
+  nameComparedDays?: boolean
+}>
 type Count = PortalCountKPIValue
 type LocalDays = NonNullable<PortalAnalyticsData['localDays']>
 
@@ -111,7 +115,8 @@ function changeLine(kpi: Count, data: ResultsMeasuresInput, options: Options) {
       ? null
       : 'The period before predates this measure'
   }
-  return `${signed(kpi.value - kpi.priorValue)} vs ${priorName(data)}`
+  const change = signed(kpi.value - kpi.priorValue)
+  return options.nameComparedDays === false ? change : `${change} vs ${priorName(data)}`
 }
 
 function notReadyLine(

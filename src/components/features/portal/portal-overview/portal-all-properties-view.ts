@@ -23,6 +23,9 @@ import {
 import {
   PORTAL_OVERVIEW_PAGE_SIZE,
   buildPortalOverview,
+  countPortals,
+  describePortalCounts,
+  type PortalCounts,
   type PortalManagerName,
   type PortalOverviewItem,
   type PortalOverviewSection,
@@ -45,6 +48,8 @@ export type PortalPropertySection = Readonly<{
   googleNotice: string | null
   /** Every Portal in the Property, whatever the search left. */
   memberCount: number
+  /** The same Portals by kind, as the page's own count line names them. */
+  counts: PortalCounts
   /** The Portals of the Property the search keeps, on every page. */
   matchedCount: number
   /** The Property's groups (or one flat list) with the Portals on this page. */
@@ -149,6 +154,7 @@ export function buildAllPropertiesOverview(
         name,
         googleNotice: googleNoticeOf(info),
         memberCount: propertyRows.length,
+        counts: countPortals(propertyRows),
         matchedCount: inner.matched,
         sections: inner.sections,
         pressing: Math.max(
@@ -236,20 +242,21 @@ export function buildAllPropertiesOverview(
  * not see whole.
  */
 export function describeAllProperties(
-  counts: Readonly<{
+  listed: Readonly<{
     properties: number
-    portals: number
+    counts: PortalCounts
     known: number
     /** The reader's `property.read` scope is the whole Organization. */
     organizationWide: boolean
   }>,
   organizationName: string | undefined,
 ): readonly string[] | undefined {
-  if (counts.portals === 0) return undefined
-  const properties = plural(counts.properties, 'property', 'properties')
+  const portals = describePortalCounts(listed.counts)
+  if (portals === undefined) return undefined
+  const properties = plural(listed.properties, 'property', 'properties')
   const all =
-    counts.organizationWide && counts.properties > 1 && counts.properties === counts.known
+    listed.organizationWide && listed.properties > 1 && listed.properties === listed.known
   const scope = all ? `All ${properties}` : properties
   const where = organizationName ? ` in ${organizationName}` : ''
-  return [`${scope}${where}`, plural(counts.portals, 'portal', 'portals')]
+  return [`${scope}${where}`, portals]
 }

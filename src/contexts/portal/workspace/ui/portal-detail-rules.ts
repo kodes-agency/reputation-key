@@ -143,15 +143,12 @@ export function canReviewAndPublish(
 }
 
 /**
- * The header's "N changes not live" note, or null when the saved draft matches
- * what guests see. The count is the read's own; when it is zero the
- * note still says something is waiting, which is all the flag knows.
+ * The header's "Changes not live" note, or null when the saved draft matches
+ * what guests see. It gives no number: only the review folds several saves of
+ * one part into one change, so a count from this read would not match its list.
  */
 export function describePendingChanges(history: PortalPublicationHistory): string | null {
-  if (!history.hasPendingChanges) return null
-  const count = history.pendingChangeCount
-  if (count === 0) return 'Changes not live'
-  return count === 1 ? '1 change not live' : `${count} changes not live`
+  return history.hasPendingChanges ? 'Changes not live' : null
 }
 
 /**

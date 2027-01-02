@@ -10,6 +10,7 @@ import type { Meta, StoryObj } from '@storybook/react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { portalKeys } from '#/shared/queries/query-keys'
 import { AuthedRouterDecorator } from '../../../../../.storybook/AuthedRouterDecorator'
+import { expectWrappedLinesWithoutADot } from '../../../../../.storybook/expect-dot-lanes'
 import type { HistoryFilterKey } from './portal-history-rows'
 import {
   STORY_ENTRIES,
@@ -32,6 +33,13 @@ import {
 } from './portal-history-context'
 import { PortalHistoryView } from './portal-history-view'
 import { storyVersionPreview } from './__fixtures__/portal-version-preview-stories-data'
+
+/** Where the drawn words of a text node end, which an inline box does not tell. */
+function textBottom(node: Node): number {
+  const range = document.createRange()
+  range.selectNodeContents(node)
+  return range.getBoundingClientRect().bottom
+}
 
 type HarnessProps = Readonly<{
   entriesState?: 'loading' | 'error' | 'ready'
@@ -205,6 +213,9 @@ export const All: Story = {
     await expect(ledger.queryByText('‘Getting here’', { selector: 'b' })).toBeNull()
     await expect(ledger.getByText(/3 earlier versions/)).toBeInTheDocument()
     await expect(ledger.getByText(/Health:/)).toBeInTheDocument()
+    // A line's buttons are there without the pointer on it.
+    const actions = ledger.getByRole('button', { name: 'View version 5' }).parentElement!
+    await expect(getComputedStyle(actions).opacity).toBe('1')
   },
 }
 
@@ -232,6 +243,12 @@ export const PublishingFilter: Story = {
     await expect(ledger.getAllByText(/^version \d$/)).toHaveLength(5)
     await expect(ledger.queryByText(/created/)).toBeNull()
     await expect(ledger.queryByText(/earlier versions/)).toBeNull()
+    // A tag sits on the line of the words beside it.
+    const tag = ledger.getByText('Live now')
+    const time = tag.closest('[role="listitem"]')!.querySelector('time')!
+    await expect(
+      Math.abs(textBottom(tag.lastChild!) - textBottom(time.firstChild!)),
+    ).toBeLessThanOrEqual(1)
   },
 }
 
@@ -270,7 +287,7 @@ export const MakeLiveAgainOpen: Story = {
     ).toBeInTheDocument()
     await expect(confirmation.getByText('Printed codes keep working')).toBeInTheDocument()
     await expect(
-      confirmation.getByText('Your draft keeps its 2 changes'),
+      confirmation.getByText('Your draft keeps its changes'),
     ).toBeInTheDocument()
     await expect(
       confirmation.getByText(/makes it version 6 and brings back what version 5 added/),
@@ -567,7 +584,38 @@ export const EmptyFilter: Story = {
   },
 }
 
-// Phone: the rail stacks under the ledger, actions stay reachable without hover.
+// Phone: the versions come first, folded to what is live and what is coming,
+// and the buttons need no hover.
 export const Phone: Story = {
   parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const heading = canvas.getByRole('heading', { name: 'Versions' })
+    const ledger = canvas.getByRole('list', { name: /history, newest first/i })
+    await expect(heading.getBoundingClientRect().bottom).toBeLessThan(
+      within(ledger).getAllByRole('listitem')[0]!.getBoundingClientRect().top,
+    )
+    const rail = within(canvas.getByRole('complementary', { name: 'Versions' }))
+    await expect(rail.getByText('Draft')).toBeVisible()
+    await expect(rail.getByRole('button', { name: /^Version 5, live now/ })).toBeVisible()
+    const older = rail.getByRole('button', {
+      name: /^Version 4, published/,
+      hidden: true,
+    })
+    await expect(older).not.toBeVisible()
+    const opener = rail.getByRole('button', { name: 'Show all versions' })
+    await expect(opener).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(opener)
+    await expect(older).toBeVisible()
+    await expect(opener).toHaveAttribute('aria-expanded', 'true')
+    await expect(opener).toHaveAccessibleName('Show fewer versions')
+    await expect(opener).toHaveFocus()
+  },
+}
+
+export const PhoneNarrow: Story = {
+  parameters: { viewport: { defaultViewport: 'mobileNarrow' } },
+  play: async ({ canvasElement }) => {
+    expectWrappedLinesWithoutADot(canvasElement)
+  },
 }

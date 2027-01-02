@@ -127,6 +127,7 @@ describe('the History tab’s parts', () => {
     expect(markup).toContain(LEDGER_LIST)
     expect(markup).toContain('Version 5')
     expect(markup).toContain('Draft')
+    expect(markup).toContain('Changes not live')
   })
 
   it('keep a failed history in the ledger and the rail usable', async () => {
@@ -198,10 +199,10 @@ describe('the confirmation under a publish line', () => {
     expect(markup).toContain('What would change couldn’t be checked.')
   })
 
-  it('asks once both are read, and says how many changes the draft keeps', async () => {
+  it('asks once both are read, and says the draft keeps its changes', async () => {
     const markup = await render({}, { selection: restore })
 
     expect(markup).toContain('Make version 4 live again?')
-    expect(markup).toContain('Your draft keeps its 2 changes')
+    expect(markup).toContain('Your draft keeps its changes')
   })
 })

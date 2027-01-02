@@ -5,12 +5,16 @@ import type {
   PropertyLookMedia,
   PublishPortalsChangesResult,
 } from '#/contexts/portal/application/portal-management-contracts'
-import { PREVIEW_STORY_PHOTO } from '#/components/features/portal/portal-preview/__fixtures__/portal-preview-fixtures'
+import {
+  PREVIEW_STORY_PHOTO,
+  previewReader,
+} from '#/components/features/portal/portal-preview/__fixtures__/portal-preview-fixtures'
 import type { PortalImageUploader } from '#/contexts/portal/look/ui/portal-media/upload-portal-image'
 import type { AffectedPortalRow } from './property-look-rules'
 import type { PropertyLookProfile } from './property-look-types'
 import type { PropertyLookSaves } from './use-property-look-draft'
 import type { PortalReviewReader, PublishPortalsAction } from './use-property-look-batch'
+import type { PropertyLookPageProps } from './property-look-page'
 import type { PropertyLookMediaSaves } from './use-property-look-media'
 
 /** The two languages a Property starts with in these stories, whatever else is offered. */
@@ -85,6 +89,10 @@ export const AVELA_PORTALS: readonly AffectedPortalRow[] = [
   },
   { portalId: 'p-old', name: 'Old kiosk', publicationState: 'archived', group: null },
 ]
+
+/** "Avela Resort" with the named portals holding changes that are not live yet. */
+export const avelaPending = (counts: Readonly<Record<string, number>>) =>
+  AVELA_PORTALS.map((row) => ({ ...row, pendingChangeCount: counts[row.portalId] ?? 0 }))
 
 /** An action that answers with what it was given, as the server's Brand Profile. */
 export function savingLook(
@@ -355,3 +363,22 @@ export function publishingPortals(
     NOT_ANSWERABLE,
   ) as unknown as PublishPortalsAction
 }
+
+/** The page as the stories open it: an account admin at "Avela Resort". */
+export const propertyLookPageArgs = (): PropertyLookPageProps => ({
+  propertyId: 'prop-1',
+  propertyName: 'Avela Resort',
+  profile: AVELA_PROFILE,
+  canEdit: true,
+  rows: AVELA_PORTALS,
+  getPortalPreview: previewReader(),
+  getPortalReview: reviewingPortals(),
+  publishPortals: publishingPortals(),
+  canPublish: true,
+  saveLook: savingLook(),
+  saveLocales: savingLocales(),
+  saveHero: savingHero(),
+  saveLogo: savingLogo(),
+  media: AVELA_MEDIA,
+  photoDescriptions: { en: 'The colonnade pool at dusk' },
+})

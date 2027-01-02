@@ -69,7 +69,13 @@ export function PortalOverviewSectionRows({
       {headed ? (
         <PortalOverviewGroupHead
           propertyId={propertyId}
-          actions={<SectionActions section={section} groupActions={groupActions} />}
+          actions={
+            <SectionActions
+              section={section}
+              groupActions={groupActions}
+              nested={nested}
+            />
+          }
           section={section}
           figures={head.slot}
           readCount={head.memberCount}
@@ -88,6 +94,7 @@ export function PortalOverviewSectionRows({
               propertyId={propertyId}
               showGroup={showGroup ?? !headed}
               menuExtra={rowMenuExtra?.(item)}
+              depth={nested ? (headed ? 2 : 1) : headed ? 1 : 0}
               archiveMutation={archiveMutation}
               restoreMutation={restoreMutation}
               disableMutation={disableMutation}
@@ -101,9 +108,13 @@ export function PortalOverviewSectionRows({
 function SectionActions({
   section,
   groupActions,
-}: Pick<Props, 'section' | 'groupActions'>) {
+  nested,
+}: Pick<Props, 'section' | 'groupActions' | 'nested'>) {
   const accounts = useStaffAccounts()
   if (section.group && groupActions) return groupActions(section.group)
+  // A Property's own page and a group's page add staff from their page head; the
+  // page of all Properties has no such button.
+  if (!nested) return null
   if (!accounts?.canInvite || (!section.group && section.kind !== 'staff')) return null
   return (
     <Button

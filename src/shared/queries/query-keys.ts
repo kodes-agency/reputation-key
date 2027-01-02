@@ -203,7 +203,7 @@ export const portalKeys = {
   /**
    * The editor's live preview of the draft or the live version. It sits under
    * `publicationHistory` on purpose: every write that changes the working copy
-   * already invalidates that key (it is what the header's "N changes not live"
+   * already invalidates that key (it is what the header's "Changes not live"
    * note reads), so the preview refreshes with it instead of each writer
    * having to remember a second key.
    */

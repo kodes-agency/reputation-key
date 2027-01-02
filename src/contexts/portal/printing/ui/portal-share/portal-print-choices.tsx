@@ -7,6 +7,7 @@
 
 import { Printer, Store } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { DotSeparated } from '#/components/ui/dot-separated'
 import { Label } from '#/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '#/components/ui/radio-group'
 import { SegmentedControl } from '#/components/ui/segmented-control'
@@ -30,7 +31,7 @@ import {
   PRINT_PIECE_FACTS,
   PRINT_SHARE_PIECES,
   printLookFacts,
-  printPieceCardDetail,
+  printPieceCardFacts,
 } from '#/shared/domain/portal-print-share'
 import { printWhoLine, type PrintShopPrint } from '#/shared/domain/portal-print-shop-copy'
 import { printHasShopFile } from '#/shared/domain/portal-print-shop'
@@ -88,7 +89,7 @@ function PieceCard({
         >
           <span className="text-sm font-semibold">{PRINT_PIECE_FACTS[piece].title}</span>
           <span className="text-xs leading-4 font-normal text-pretty text-muted-foreground">
-            {printPieceCardDetail({ ...print, piece, orientation })}
+            <DotSeparated items={printPieceCardFacts({ ...print, piece, orientation })} />
           </span>
         </Label>
         <RadioGroupItem value={piece} id={id} disabled={held} />

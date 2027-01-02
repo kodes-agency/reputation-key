@@ -10,6 +10,7 @@
 // The router boots on `/`. A story whose component reads the location (a nav that
 // marks the page it is on) passes `{ at }`: the router then also answers any other
 // address with the story, so the component sees that address as the current one.
+// One that is about where a page is scrolled to passes `{ appScroll: true }` as well.
 //
 // This is a NEW, parallel router provider. The global RouterDecorator from
 // preview.ts still wraps every story (outermost); this decorator nests an
@@ -39,13 +40,22 @@ type AuthContext = Readonly<{
 type AuthedRouterOptions = Readonly<{
   /** The address the story is "on". Defaults to `/`. */
   at?: string
+  /** Keep and reset scroll positions as the app does. Off by default. */
+  appScroll?: boolean
 }>
+
+/** The app router's scroll settings (`src/router.tsx`; `src/router.test.ts` holds them equal). */
+export const APP_ROUTER_SCROLL = {
+  scrollRestoration: true,
+  scrollToTopSelectors: ['[data-scroll-restoration-id="portal-workspace-body"]'],
+}
 
 export function makeAuthedRouter(
   Story: () => ReactNode,
   role: Role,
   at = '/',
   authz = EMPTY_CLIENT_AUTHZ,
+  appScroll = false,
 ) {
   const rootRoute = createRootRouteWithContext<AuthContext>()({
     component: Outlet,
@@ -74,6 +84,7 @@ export function makeAuthedRouter(
   return createRouter({
     routeTree,
     history: createMemoryHistory({ initialEntries: [at] }),
+    ...(appScroll ? APP_ROUTER_SCROLL : {}),
     context: { role, authz, user: { id: 'user-1' }, activeOrganization: { id: 'org-1' } },
   })
 }
@@ -87,9 +98,12 @@ export function AuthedRouterDecorator(Story: () => ReactNode) {
 /** Build a decorator that renders as a specific role.
  *  `withRole('PropertyManager', { at: '/properties/1/settings/google' })` also puts the
  *  story on that address. */
-export function withRole(role: Role, { at }: AuthedRouterOptions = {}) {
+export function withRole(role: Role, { at, appScroll }: AuthedRouterOptions = {}) {
   return function AuthedRouterDecoratorForRole(Story: () => ReactNode) {
-    const router = useMemo(() => makeAuthedRouter(Story, role, at), [Story])
+    const router = useMemo(
+      () => makeAuthedRouter(Story, role, at, undefined, appScroll),
+      [Story],
+    )
     return <RouterProvider router={router} />
   }
 }

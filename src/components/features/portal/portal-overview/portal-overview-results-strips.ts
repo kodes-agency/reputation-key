@@ -8,7 +8,9 @@ import type {
 } from '#/contexts/reporting/public-api'
 import {
   measureCells,
+  priorName,
   type ResultsCell,
+  type ResultsMeasuresInput,
 } from '../../../../contexts/reporting/portal-results/ui/portal-results-cells'
 import {
   currentPeriodLabel,
@@ -25,11 +27,26 @@ export type OverviewStrip = Readonly<{
    * Organization: each Property reads its own days, so there is no one range.
    */
   caption: string | null
+  /** The days the change lines are against; null with compare off or nothing earlier. */
+  comparedWith: string | null
   /** "Last 30 days, Sofia time · an average needs 5 ratings". */
   footer: string
   /** The private ratings an average needs before it is shown. */
   averageMinSample: number
 }>
+
+/** The cells, whose change lines leave the compared days to the strip, and those days' name. */
+function stripFigures(input: ResultsMeasuresInput, compare: boolean) {
+  // The compared days are named only where some figure has something in them.
+  const { scans, ratings, googleOpens, feedback, avgRating } = input.kpis
+  const hasEarlier =
+    avgRating.comparison !== null ||
+    [scans, ratings, googleOpens, feedback].some((kpi) => kpi.priorValue !== null)
+  return {
+    cells: measureCells(input, { compare, nameComparedDays: false }),
+    comparedWith: compare && hasEarlier ? priorName(input) : null,
+  }
+}
 
 /** The strip of `measures` (a Property's, or one group's) in the window of `property`. */
 export function stripOf(
@@ -39,7 +56,7 @@ export function stripOf(
 ): OverviewStrip {
   const { localDays, timezone } = property
   return {
-    cells: measureCells(
+    ...stripFigures(
       {
         kpis: measures.kpis,
         thresholds,
@@ -47,7 +64,7 @@ export function stripOf(
         localDays,
         funnel: measures.engagementFunnel,
       },
-      { compare: property.comparePeriod !== null },
+      property.comparePeriod !== null,
     ),
     caption: windowCaption(localDays, timezone),
     footer: `${currentPeriodLabel(localDays)}, ${zoneTimeLabel(timezone)} · an average needs ${thresholds.averageMinSample} ratings`,
@@ -70,7 +87,7 @@ export function totalStripOf(
   const [onlyZone] = zones
   const floor = `an average needs ${thresholds.averageMinSample} ratings`
   return {
-    cells: measureCells(
+    ...stripFigures(
       {
         kpis: overview.total.kpis,
         thresholds,
@@ -83,10 +100,7 @@ export function totalStripOf(
           : undefined,
         funnel: overview.total.engagementFunnel,
       },
-      {
-        compare:
-          properties.length > 0 && properties.every((row) => row.comparePeriod !== null),
-      },
+      properties.length > 0 && properties.every((row) => row.comparePeriod !== null),
     ),
     caption: null,
     averageMinSample: thresholds.averageMinSample,

@@ -28,8 +28,9 @@ export function PortalEditorSectionFrame({
     <section aria-labelledby={headingId} className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="space-y-1">
-          {/* Focusable by script only: a click on the preview that opens this
-              section moves focus here (`revealEditorSection`). */}
+          {/* Focusable by script only: a click on the preview that opens this section
+              moves focus here (`revealEditorSection`), and so does its row on a phone
+              (`useFocusOpenedSection`). */}
           <h2
             id={headingId}
             tabIndex={-1}

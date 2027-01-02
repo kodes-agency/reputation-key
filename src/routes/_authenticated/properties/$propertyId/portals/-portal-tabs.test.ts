@@ -385,6 +385,16 @@ describe('Portal tab reads', () => {
         .find({ queryKey: portalKeys.responsibleManagers('portal-1') }),
     ).toBeUndefined()
   })
+  it('leaves the page where it is scrolled to when Results gets another period', () => {
+    const navigate = vi.fn()
+    vi.spyOn(Route, 'useNavigate').mockReturnValue(navigate)
+    screen.tab = 'results'
+    render(clientWithPortal())
+    screen.results.mock.lastCall?.[0].onSelectionChange({ period: '7d', compare: 'off' })
+    expect(navigate).toHaveBeenCalledWith(
+      expect.objectContaining({ replace: true, resetScroll: false }),
+    )
+  })
   it('opens the Page editor without waiting for its section reads', () => {
     const client = clientWithPortal()
     screen.tab = 'page'

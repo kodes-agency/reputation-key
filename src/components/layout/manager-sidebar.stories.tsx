@@ -161,6 +161,16 @@ function withRoleAt(role: Role, initialUrl: string) {
         path: '/properties/$propertyId/portals',
         component: StorySurface,
       })
+      const propertyPortal = createRoute({
+        getParentRoute: () => authed,
+        path: '/properties/$propertyId/portals/$portalId',
+        component: StorySurface,
+      })
+      const propertyLook = createRoute({
+        getParentRoute: () => authed,
+        path: '/properties/$propertyId/portals/look',
+        component: StorySurface,
+      })
       const propertyPeople = createRoute({
         getParentRoute: () => authed,
         path: '/properties/$propertyId/people',
@@ -200,6 +210,8 @@ function withRoleAt(role: Role, initialUrl: string) {
           portals,
           propertyList,
           propertyPortals,
+          propertyPortal,
+          propertyLook,
           propertyPeople,
           propertySettings,
           notifications,
@@ -704,6 +716,39 @@ export const MobileSinglePropertyNotifications: Story = {
   render: (args) => <PhoneShell {...args} />,
   play: ({ canvasElement }) => expectPhoneLinks(canvasElement),
 }
+
+/** Portals has no place of its own in the bar: More leads there, and says so. */
+export const MobilePortalsList: Story = {
+  args: PersonalPageWithOneProperty.args,
+  decorators: [withRoleAt('PropertyManager', `/properties/${acmeHotelId}/portals`)],
+  parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+  render: (args) => <PhoneShell {...args} />,
+  play: async ({ canvasElement }) => {
+    await expectPhoneLinks(canvasElement)
+    expect(within(canvasElement).getByRole('button', { name: 'More' })).toHaveAttribute(
+      'data-selected',
+      'true',
+    )
+  },
+}
+
+const withoutPhoneBar = (path: string): Story => ({
+  ...MobilePortalsList,
+  decorators: [withRoleAt('PropertyManager', `/properties/${acmeHotelId}${path}`)],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByTestId('story-location')).toHaveTextContent(path)
+    // The phone layout is in force once the sidebar has gone into its sheet.
+    await waitFor(() =>
+      expect(canvas.queryByRole('navigation', { name: 'Primary navigation' })).toBeNull(),
+    )
+    expect(canvas.queryByRole('navigation', { name: 'Quick navigation' })).toBeNull()
+  },
+})
+export const MobilePortalWorkspace = withoutPhoneBar(
+  '/portals/30000000-0000-4000-8000-000000000001',
+)
+export const MobilePropertyLook = withoutPhoneBar('/portals/look')
 
 export const MobileSettingsOpensTheList: Story = {
   ...phoneDrawer,

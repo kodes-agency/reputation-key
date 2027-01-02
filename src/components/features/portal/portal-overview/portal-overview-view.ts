@@ -96,6 +96,29 @@ export type PortalOverviewPage = Readonly<{
   to: number
 }>
 
+/** What a list of Portals holds, by kind: an archived one is no longer a Portal guests reach. */
+export type PortalCounts = Readonly<{ place: number; staff: number; archived: number }>
+
+export function countPortals(
+  rows: readonly Pick<PortalOverviewRow, 'kind' | 'publicationState'>[],
+): PortalCounts {
+  const staff = rows.filter((row) => row.kind === 'personal').length
+  const archived = rows.filter(
+    (row) => row.kind === 'place' && row.publicationState === 'archived',
+  ).length
+  return { place: rows.length - staff - archived, staff, archived }
+}
+
+/** "1 portal, 1 staff portal, 1 archived", without the kinds there are none of. */
+export function describePortalCounts(counts: PortalCounts): string | undefined {
+  const parts = [
+    counts.place > 0 ? plural(counts.place, 'portal', 'portals') : null,
+    counts.staff > 0 ? plural(counts.staff, 'staff portal', 'staff portals') : null,
+    counts.archived > 0 ? `${counts.archived} archived` : null,
+  ].filter((part) => part !== null)
+  return parts.length > 0 ? parts.join(', ') : undefined
+}
+
 export function channelLabel(token: PortalOverviewRow['token']): string {
   return token.hasActiveToken ? 'QR and NFC' : 'No code yet'
 }
@@ -153,6 +176,11 @@ export function describeGroupCount(members: number, matched: number): string {
   return matched === members
     ? plural(members, 'portal', 'portals')
     : `${matched} of ${plural(members, 'portal', 'portals')}`
+}
+
+/** A count beside a name: no line starts with the dot, and no number parts from its noun. */
+export function countBesideName(count: string | undefined): string {
+  return count === undefined ? '' : `\u00a0· ${count.replace(/(\d) /g, '$1\u00a0')}`
 }
 
 export function describeRange(

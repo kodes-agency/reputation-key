@@ -60,6 +60,10 @@ export function getRouter() {
     // TanStack Router and to RootDocument's theme initialization script.
     ssr: cspNonce ? { nonce: cspNonce } : undefined,
     scrollRestoration: true,
+    // The portal workspace's tabs and sections share one scrolling body, and the router
+    // would carry its position into the next one. A new view opens at its top; Back still
+    // restores. What changes a view in place passes `resetScroll: false`.
+    scrollToTopSelectors: ['[data-scroll-restoration-id="portal-workspace-body"]'],
     // ── Caching ─────────────────────────────────────────────────────────
     defaultPreloadStaleTime: 30_000,
     // Garbage-collect unused loader data after 30 minutes (TanStack default).

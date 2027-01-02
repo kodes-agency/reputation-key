@@ -57,6 +57,7 @@ function Row({
       {...(item.params ? { params: item.params } : {})}
       {...(item.search ? { search: item.search } : {})}
       current={current}
+      data-section-nav-item={item.key}
       className={cn(SECTION_NAV_ROW, SECTION_NAV_ROW_HEIGHT[frame])}
     >
       {Icon ? <Icon className={SECTION_NAV_ICON} aria-hidden="true" /> : null}

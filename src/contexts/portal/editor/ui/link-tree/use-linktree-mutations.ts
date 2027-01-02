@@ -26,7 +26,7 @@ export function useLinktreeMutations(propertyId: string, portalId: string) {
   const queryClient = useQueryClient()
   const [updateFailure, setUpdateFailure] = useState<LinkUpdateFailure | null>(null)
   const linktreeKey = portalKeys.linktree(portalId)
-  // Any link edit changes the working copy, so the header's "N changes not live"
+  // Any link edit changes the working copy, so the header's "Changes not live"
   // note (read from the publication history) and the editor's link count refresh
   // with the section.
   const invalidateKeys = [

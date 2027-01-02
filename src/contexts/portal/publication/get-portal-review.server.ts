@@ -62,6 +62,7 @@ import {
 } from '../domain/personal-portal-public-text'
 import {
   isImmersiveConfiguration,
+  type ImmersiveBrandProfile,
   type PortalPresentation,
   type PortalPublicationConfiguration,
 } from '../domain/portal-publication-snapshot'
@@ -71,7 +72,11 @@ import {
   type PortalPreviewOutcome,
 } from '../preview/portal-preview.server'
 import type { PortalLookSources } from '../domain/portal-look'
-import { resolvePortalPublication } from '../domain/portal-publication-source'
+import {
+  brandProfileOf,
+  resolvePortalPublication,
+  type PortalPublicationSource,
+} from '../domain/portal-publication-source'
 import type {
   PortalPageEditKind,
   PortalPageEditSubject,
@@ -150,6 +155,14 @@ export type PortalReview = Readonly<{
   presentation?: Readonly<{
     live: PortalPresentation | null
     draft: PortalPresentation | null
+  }>
+  /** Only the parts that differ between the live page and the draft. */
+  look?: Readonly<{
+    accentColour?: Readonly<{ live: string; draft: string }>
+    fieldColour?: Readonly<{ live: string; draft: string }>
+    wordmark?: Readonly<{ live: string | null; draft: string | null }>
+    logo?: 'added' | 'replaced' | 'removed'
+    photo?: 'added' | 'replaced' | 'removed' | 'moved'
   }>
   /**
    * No check is blocked, there is something to publish, and the viewer may
@@ -280,6 +293,66 @@ function presentationComparison(
   const live =
     configuration && 'presentation' in configuration ? configuration.presentation : null
   return live || draft ? { presentation: { live, draft } } : {}
+}
+
+type LookChange = NonNullable<PortalReview['look']>
+
+/** Stored colors can differ in case alone, which changes nothing for a guest. */
+function colourChange(live: string, draft: string): LookChange['accentColour'] {
+  const pair = { live: live.toUpperCase(), draft: draft.toUpperCase() }
+  return pair.live === pair.draft ? undefined : pair
+}
+
+/** A private staff name on either side leaves the whole pair out. */
+function wordmarkChange(
+  live: string | null,
+  draft: string | null,
+  safeText: (text: string | null) => string | null,
+): LookChange['wordmark'] {
+  if (live === draft) return undefined
+  const isPrivate = [live, draft].some((text) => text !== null && safeText(text) === null)
+  return isPrivate ? undefined : { live, draft }
+}
+
+function imageChange(
+  live: ImmersiveBrandProfile['logo'],
+  draft: ImmersiveBrandProfile['logo'],
+): LookChange['logo'] {
+  if (live === null) return draft === null ? undefined : 'added'
+  if (draft === null) return 'removed'
+  return live.assetId === draft.assetId ? undefined : 'replaced'
+}
+
+function photoChange(
+  live: ImmersiveBrandProfile['hero'],
+  draft: ImmersiveBrandProfile['hero'],
+): LookChange['photo'] {
+  const isMoved = live?.focalX !== draft?.focalX || live?.focalY !== draft?.focalY
+  return imageChange(live, draft) ?? (isMoved ? 'moved' : undefined)
+}
+
+/** The live page's look beside the draft's; a page of the earlier design has none to compare. */
+function lookComparison(
+  configuration: PortalPublicationConfiguration | undefined,
+  workingCopy: PortalPublicationSource,
+  safeText: (text: string | null) => string | null,
+): Pick<PortalReview, 'look'> {
+  if (!configuration || !isImmersiveConfiguration(configuration)) return {}
+  const live = configuration.brandProfile
+  const draft = brandProfileOf(workingCopy)
+  const accentColour = colourChange(live.accentColour, draft.accentColour)
+  const fieldColour = colourChange(live.fieldColour, draft.fieldColour)
+  const wordmark = wordmarkChange(live.wordmark, draft.wordmark, safeText)
+  const logo = imageChange(live.logo, draft.logo)
+  const photo = photoChange(live.hero, draft.hero)
+  const look: LookChange = {
+    ...(accentColour ? { accentColour } : {}),
+    ...(fieldColour ? { fieldColour } : {}),
+    ...(wordmark ? { wordmark } : {}),
+    ...(logo ? { logo } : {}),
+    ...(photo ? { photo } : {}),
+  }
+  return Object.keys(look).length > 0 ? { look } : {}
 }
 
 export const getPortalReview =
@@ -417,6 +490,7 @@ export const getPortalReview =
         liveRecord?.snapshot.configuration,
         workingCopy.presentation,
       ),
+      ...lookComparison(liveRecord?.snapshot.configuration, workingCopy, safeText),
       canPublish:
         checks.canPublish &&
         action !== 'none' &&

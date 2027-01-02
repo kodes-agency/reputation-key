@@ -4,12 +4,17 @@
 // portal, and the publish action records what it is asked, so the plays prove
 // who is offered a tick, what is sent, and what each outcome reads.
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { useState } from 'react'
+import { useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { expect, fn, mocked, userEvent, waitFor, within } from 'storybook/test'
+import { useActionMutation } from '#/components/hooks/use-action-mutation'
 import { ServerFunctionError } from '#/shared/auth/server-function-error'
 import { AuthedRouterDecorator } from '../../../../../.storybook/AuthedRouterDecorator'
+import { PageGutterDecorator } from '../../../../../.storybook/PageGutterDecorator'
 import { previewReader } from '#/components/features/portal/portal-preview/__fixtures__/portal-preview-fixtures'
 import {
   allPublished,
+  avelaPending,
   AVELA_MEDIA,
   AVELA_PORTALS,
   AVELA_PROFILE,
@@ -26,8 +31,12 @@ import {
   savingLogo,
   savingLook,
 } from './property-look-page-fixtures'
-import { AVELA_MIXED_PORTALS, ownLookReview } from './property-look-mixed-fixtures'
-import { PropertyLookPage } from './property-look-page'
+import {
+  AVELA_MIXED_PORTALS,
+  ownLookReview,
+  TWO_PORTALS_ONE_OWN_PHOTO,
+} from './property-look-mixed-fixtures'
+import { PropertyLookPage, type PropertyLookPageProps } from './property-look-page'
 
 const WAIT = { timeout: 5000 }
 
@@ -35,7 +44,7 @@ const meta = {
   title: 'Portal/PropertyLook/BatchPublish',
   component: PropertyLookPage,
   parameters: { layout: 'fullscreen' },
-  decorators: [AuthedRouterDecorator],
+  decorators: [PageGutterDecorator, AuthedRouterDecorator],
   args: {
     propertyId: 'prop-1',
     propertyName: 'Avela Resort',
@@ -65,12 +74,10 @@ const body = (canvasElement: HTMLElement) => within(canvasElement.ownerDocument.
 
 async function openReview(canvasElement: HTMLElement, count = 5) {
   await userEvent.click(
-    within(canvasElement).getByRole('button', {
-      name: `Review & publish ${count} portals`,
-    }),
+    within(canvasElement).getByRole('button', { name: /^Review & publish/ }),
   )
   const dialog = await body(canvasElement).findByRole('dialog', {
-    name: `Review & publish ${count} portals`,
+    name: `Review & publish ${count === 1 ? '1 portal' : `${count} portals`}`,
   })
   // The dialog fades in over 200 ms from opacity 0, which `toBeVisible` reads as
   // hidden, and the reviews answer in a few ms: wait the fade out (as Patterns/
@@ -81,22 +88,148 @@ async function openReview(canvasElement: HTMLElement, count = 5) {
   return dialog
 }
 
-/** The button is the board's: it counts the live portals the look reaches, not the draft. */
+/** Where the page does not know what is waiting, the button names no number. */
 export const ButtonCountsTheLivePortals: Story = {
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).getByRole('button', { name: 'Review & publish 5 portals' }),
+      within(canvasElement).getByRole('button', { name: 'Review & publish' }),
     ).toBeEnabled()
   },
 }
 
-/** Without the right to publish, or with nothing live, there is no button to refuse. */
-export const NoButtonWithoutTheRightToPublish: Story = {
-  args: { canPublish: false },
+/** A publish here also clears the counts, as the page's refetch does. */
+function PublishingClearsTheCount(props: PropertyLookPageProps) {
+  const [rows, setRows] = useState(props.rows)
+  const publishPortals = Object.assign(
+    async (input: Parameters<PropertyLookPageProps['publishPortals']>[0]) => {
+      const outcomes = await props.publishPortals(input)
+      setRows(avelaPending({}))
+      return outcomes
+    },
+    { isPending: false, error: null, isSuccess: false, data: null },
+  ) as unknown as PropertyLookPageProps['publishPortals']
+  return <PropertyLookPage {...props} rows={rows} publishPortals={publishPortals} />
+}
+
+/** One of five has something waiting: the button and the review hold that one only. */
+export const OnlyPortalsWithChangesWaiting: Story = {
+  args: { rows: avelaPending({ 'p-reception': 2 }) },
+  render: (args) => <PublishingClearsTheCount {...args} />,
   play: async ({ canvasElement }) => {
     await expect(
-      within(canvasElement).queryByRole('button', { name: /Review & publish/ }),
-    ).toBeNull()
+      within(canvasElement).getByRole('button', { name: 'Review & publish 1 portal' }),
+    ).toBeEnabled()
+    const dialog = await openReview(canvasElement, 1)
+    await expect(within(dialog).getAllByRole('checkbox')).toHaveLength(1)
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Publish 1 portal' }),
+    )
+    await expect(await within(dialog).findByRole('status', {}, WAIT)).toHaveTextContent(
+      '1 published',
+    )
+    // Nothing is left to publish, so the button goes; what happened stays on screen.
+    await waitFor(() =>
+      expect(
+        within(canvasElement).queryByRole('button', {
+          name: /Review & publish/,
+          hidden: true,
+        }),
+      ).toBeNull(),
+    )
+    await expect(dialog).toBeVisible()
+  },
+}
+
+const ROWS_KEY = ['rows-of-the-story']
+
+/** The rows come from a query that every saved look edit reads again, as on the route. */
+function RowsReadAgainAfterASave({
+  readAgain,
+  ...props
+}: PropertyLookPageProps &
+  Readonly<{ readAgain: () => Promise<PropertyLookPageProps['rows']> }>) {
+  const client = useQueryClient()
+  const { data: rows, isRefetchError } = useSuspenseQuery({
+    queryKey: ROWS_KEY,
+    queryFn: readAgain,
+    initialData: props.rows,
+  })
+  const saveLook = useActionMutation(props.saveLook, {
+    onSuccess: () => client.invalidateQueries({ queryKey: ROWS_KEY }),
+  })
+  return (
+    <PropertyLookPage
+      {...props}
+      rows={rows}
+      rowsOutdated={isRefetchError}
+      saveLook={saveLook}
+    />
+  )
+}
+
+/** One of five waits until the click saves the last edit, which then waits on all five. */
+export const ReviewHoldsWhatTheClickSaved: Story = {
+  args: { rows: avelaPending({ 'p-reception': 2 }), getPortalReview: reviewingPortals() },
+  render: (args) => (
+    <RowsReadAgainAfterASave
+      {...args}
+      readAgain={async () =>
+        avelaPending(Object.fromEntries(args.rows.map((row) => [row.portalId, 2])))
+      }
+    />
+  ),
+  play: async ({ canvasElement, args }) => {
+    await userEvent.type(within(canvasElement).getByLabelText('Wordmark'), 'X')
+    const dialog = await openReview(canvasElement, 5)
+    await expect(args.saveLook).toHaveBeenCalledTimes(1)
+    await expect(within(dialog).getAllByRole('checkbox')).toHaveLength(5)
+  },
+}
+
+/** The edit was saved but the rows could not be read again: no live portal is left out. */
+export const ReviewHoldsEveryPortalWhenTheCountsAreLost: Story = {
+  args: { rows: avelaPending({ 'p-reception': 2 }), getPortalReview: reviewingPortals() },
+  render: (args) => (
+    <RowsReadAgainAfterASave
+      {...args}
+      readAgain={() => Promise.reject(new Error('offline'))}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await userEvent.type(within(canvasElement).getByLabelText('Wordmark'), 'X')
+    await openReview(canvasElement, 5)
+    // The counts on the page are older than the save, so it stops naming a number.
+    await expect(
+      within(canvasElement).getByRole('button', {
+        name: 'Review & publish',
+        hidden: true,
+      }),
+    ).toBeVisible()
+  },
+}
+
+/**
+ * Without the right to publish, or with nothing live, there is no button to
+ * refuse, and a line too long for the bar leaves no empty space under it.
+ */
+export const NoButtonWithoutTheRightToPublish: Story = {
+  args: {
+    canPublish: false,
+    rows: TWO_PORTALS_ONE_OWN_PHOTO.map((row) =>
+      row.portalId === 'p-spa'
+        ? { ...row, name: `Spa, thermal pools ${'and garden terrace '.repeat(6)}` }
+        : row,
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.queryByRole('button', { name: /Review & publish/ })).toBeNull()
+    const line = canvas.getByText(/2 live portals use this look/).closest('p')
+    const bar = line?.parentElement
+    if (!line || !bar) throw new Error('the status bar is missing')
+    const text = line.getBoundingClientRect()
+    const box = bar.getBoundingClientRect()
+    await expect(box.bottom - text.bottom).toBeCloseTo(text.top - box.top, 0)
   },
 }
 
@@ -225,14 +358,13 @@ export const OwnersAndFollowersInOneReview: Story = {
     getPortalReview: reviewingPortals({
       'p-spa': ownLookReview('p-spa'),
       'p-olive': nothingNewReview('p-olive'),
-      'p-annex': nothingNewReview('p-annex'),
     }),
   },
   play: async ({ canvasElement, args }) => {
-    // The button counts every live portal, owners too: the review says what each has to publish.
-    const dialog = await openReview(canvasElement, 6)
+    // A portal with a full look of its own is not in this review.
+    const dialog = await openReview(canvasElement, 5)
     const list = within(within(dialog).getByRole('list', { name: 'Live portals' }))
-    await expect(list.getAllByText('Nothing new to publish')).toHaveLength(2)
+    await expect(list.getAllByText('Nothing new to publish')).toHaveLength(1)
     await expect(
       list.getAllByText('Publishes as version 4 · the look only'),
     ).toHaveLength(3)
@@ -245,7 +377,7 @@ export const OwnersAndFollowersInOneReview: Story = {
     ).toBeVisible()
     await expect(
       within(dialog).getByText(
-        '3 to publish · 1 with other draft edits, unticked · 2 with nothing new',
+        '3 to publish · 1 with other draft edits, unticked · 1 with nothing new',
       ),
     ).toBeVisible()
 

@@ -55,7 +55,8 @@ test.describe('Navigation', () => {
     await nav.getByRole('button', { name: 'More' }).click()
     await menu.getByRole('link', { name: 'Portals' }).click()
     await expect(page).toHaveURL(new RegExp(`/properties/${propertyId}/portals`))
-    await expect(nav).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'New portal' })).toBeVisible()
+    await expect(nav).toBeVisible()
   })
 
   test('the phone bar names the page and holds the one way up', async ({ page }) => {

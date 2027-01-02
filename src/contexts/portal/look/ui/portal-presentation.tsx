@@ -83,7 +83,7 @@ export function PortalLayoutChoice(
             ? LAYOUT_NAMES[inherited]
             : props.property.ratingQuestion || props.own.ratingQuestion
               ? 'Heritage'
-              : 'original layout'
+              : 'original design'
         }
         commit="deferred"
         overridden={!follows}
