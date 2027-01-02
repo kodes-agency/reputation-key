@@ -110,16 +110,22 @@ function harness(reply: SavedReply | null = savedReply()) {
   }
 }
 
-/** Starts a save of `text` and keeps its answer back until `finish`. */
-function heldSave(h: ReturnType<typeof harness>, text: string) {
+/** Keeps the answer to the next save back until the returned call. */
+function holdNextSave(h: ReturnType<typeof harness>) {
   const answer = h.send.getMockImplementation()!
   const gate = Promise.withResolvers<void>()
   h.send.mockImplementationOnce(async (command) => {
     await gate.promise
     return answer(command)
   })
+  return gate.resolve
+}
+
+/** Starts a save of `text` and keeps its answer back until `finish`. */
+function heldSave(h: ReturnType<typeof harness>, text: string) {
+  const finish = holdNextSave(h)
   h.store.type(text)
-  return { saving: h.store.flush(), finish: gate.resolve }
+  return { saving: h.store.flush(), finish }
 }
 describe('one acknowledged editor', () => {
   beforeEach(() => vi.useFakeTimers())
@@ -154,6 +160,72 @@ describe('one acknowledged editor', () => {
     finish()
     await Promise.all([saving, undoing])
     expect(h.read()).toMatchObject({ text: 'Newer words.', dirty: true, problem: null })
+  })
+  it('sends the newest words once when Send is pressed during a save', async () => {
+    const h = harness()
+    const { saving, finish } = heldSave(h, 'Words being saved.')
+    h.store.type('The newest words.')
+    // Leaving the field saves too, so the press is not the only one that waits.
+    const leaving = h.store.flush()
+    const pressed = [h.store.submit(), h.store.submit()]
+    finish()
+    await Promise.all([saving, leaving])
+    expect(await Promise.all(pressed)).toEqual([true, false])
+    expect(h.send.mock.calls.map(([command]) => command)).toMatchObject([
+      { kind: 'text', text: 'Words being saved.' },
+      { kind: 'text', text: 'The newest words.' },
+    ])
+    expect(h.actions.submit).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ expectedReply: { ...pair, stateRevision: 9 } }),
+    )
+  })
+  it('sends nothing when words were typed after Send was pressed during a save', async () => {
+    const h = harness()
+    const { saving, finish } = heldSave(h, 'Words on the screen.')
+    const sending = h.store.submit()
+    h.store.type('Words on the')
+    finish()
+    await saving
+    expect(await sending).toBe(false)
+    expect(h.actions.submit).not.toHaveBeenCalled()
+    expect(h.read()).toMatchObject({ text: 'Words on the', problem: null, busy: null })
+  })
+  it('lets everyone who waits for a save go on with the newest words saved', async () => {
+    const h = harness()
+    const { saving, finish } = heldSave(h, 'Words being saved.')
+    h.store.type('The newest words.')
+    const waiting = [h.store.flush(), h.store.flush()]
+    finish()
+    expect(await Promise.all([saving, ...waiting])).toEqual([true, true, true])
+    expect(h.send).toHaveBeenCalledTimes(2)
+    expect(h.read()).toMatchObject({ text: 'The newest words.', dirty: false })
+  })
+  it('sends once when Send is pressed while a failed save is tried again', async () => {
+    const h = harness()
+    h.send.mockRejectedValueOnce(Error('connection'))
+    h.store.type('Words nobody confirmed.')
+    await h.store.flush()
+    expect(h.read().problem).toBe('retry')
+    const finish = holdNextSave(h)
+    const retrying = h.store.retry()
+    const sending = h.store.submit()
+    expect(h.read().busy).toBe('save')
+    finish()
+    expect(await Promise.all([retrying, sending])).toEqual([true, true])
+    expect(h.send).toHaveBeenCalledTimes(2)
+    expect(h.actions.submit).toHaveBeenCalledOnce()
+  })
+  it('sends nothing when the save it waited for fails', async () => {
+    const h = harness()
+    h.send.mockRejectedValueOnce(Error('connection'))
+    h.store.type('Words nobody confirmed.')
+    await h.store.flush()
+    h.send.mockRejectedValueOnce(Error('connection'))
+    const retrying = h.store.retry()
+    expect(await h.store.submit()).toBe(false)
+    expect(await retrying).toBe(false)
+    expect(h.actions.submit).not.toHaveBeenCalled()
+    expect(h.read()).toMatchObject({ problem: 'retry', busy: null })
   })
   it('flushes pending text before submission and uses the save pair and reviewed guest only', async () => {
     const h = harness(null)

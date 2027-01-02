@@ -12,7 +12,7 @@ import {
   MENU_COLLISION_PADDING_PX,
 } from '#/components/ui/dropdown-menu'
 import { ExplainInfo } from '#/components/ui/explain-trigger'
-import { IconButton } from '#/components/ui/icon-button'
+import { useIsWritingView } from './composer-presentation'
 import {
   hasPropertyDefaultOption,
   replyLanguageMenuEntries,
@@ -26,6 +26,7 @@ import {
 } from './reply-assist-menu-parts'
 import type { ReviewLanguageReadiness } from './reply-language-options'
 import type { ReplyLanguageChoices } from '#/contexts/reputation/replies/ui/use-reply-composer'
+import type { ReplySuggestionFixTarget } from './reply-suggestion-contract'
 import type { ReplyTone } from '#/contexts/reputation/replies/ui/use-reply-suggestion'
 
 export type ReplyAiMenuProps = Readonly<{
@@ -47,6 +48,13 @@ export type ReplyAiMenuProps = Readonly<{
   unavailableReasonId?: string
   /** Actions on the adopted AI draft, drawn first in the menu. */
   draftItems?: ReactNode
+  /** The box holds words. In a phone's writing view `Draft with AI` is then in the menu. */
+  hasText?: boolean
+  /** Set where a message outside opens the menu too. */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  /** The last request was refused until a setting changes. */
+  errorFixTarget?: ReplySuggestionFixTarget | null
   isGenerating: boolean
   propertyId: string
   /**
@@ -87,6 +95,140 @@ export function AiUnavailableReason({
   )
 }
 
+/** `Draft with AI`. In a phone's writing view it is there only while the box is empty. */
+function DraftButton({
+  buttonRef,
+  variant,
+  describedBy,
+  ...props
+}: ReplyAiMenuProps &
+  Readonly<{
+    buttonRef?: React.Ref<HTMLButtonElement>
+    variant: 'default' | 'outline'
+    describedBy: string | undefined
+  }>) {
+  return (
+    <Button
+      ref={buttonRef}
+      type="button"
+      size="sm"
+      variant={variant}
+      // Blocked-with-a-reason is `aria-disabled`, not `disabled`: a natively
+      // disabled button leaves the tab order and takes its
+      // `aria-describedby` with it, so the one sentence saying why this
+      // tool is unavailable could never be reached — the rule the Submit
+      // primary (`reply-composer-footer.tsx`) and the reply actions follow.
+      // `disabled` stays for an in-flight write, which has nothing to say,
+      // and for a block that somehow arrives without its sentence.
+      disabled={props.disabled || (props.aiDisabled && !props.aiUnavailableReason)}
+      aria-disabled={props.aiDisabled || props.isGenerating || undefined}
+      title={props.isPrimary ? props.primaryExplanation : undefined}
+      aria-describedby={
+        [describedBy, props.draftDescriptionId].filter(Boolean).join(' ') || undefined
+      }
+      onClick={() => {
+        if (props.aiDisabled || props.isGenerating) return
+        void props.onRequestAi(undefined, 'draft')
+      }}
+    >
+      <Sparkles aria-hidden="true" />
+      <span>{props.isGenerating ? 'Drafting…' : 'Draft with AI'}</span>
+    </Button>
+  )
+}
+
+/** The (i) beside what sends the review to AI, described by the same words under `id`. */
+export function DraftNotice({ id }: Readonly<{ id: string }>) {
+  return (
+    <ExplainInfo label={DRAFT_NOTICE_LABEL} descriptionId={id}>
+      {DRAFT_NOTICE}
+    </ExplainInfo>
+  )
+}
+
+function AiMenuContent({
+  entries,
+  offersDraftItem,
+  ...props
+}: ReplyAiMenuProps &
+  Readonly<{
+    entries: ReturnType<typeof replyLanguageMenuEntries>
+    /** The button is not there, so the menu starts a draft too. */
+    offersDraftItem: boolean
+  }>) {
+  const toneLabelId = useId()
+  const writeInLabelId = useId()
+  const { languageChoices } = props
+  return (
+    <DropdownMenuContent
+      align="start"
+      collisionPadding={MENU_COLLISION_PADDING_PX}
+      className="w-72 max-w-[calc(100vw-1rem)]"
+    >
+      {offersDraftItem || props.draftItems ? (
+        <>
+          <DropdownMenuGroup>
+            {offersDraftItem && (
+              <DropdownMenuItem
+                aria-describedby={props.draftDescriptionId}
+                onSelect={() => void props.onRequestAi(undefined, 'draft')}
+              >
+                Draft with AI
+              </DropdownMenuItem>
+            )}
+            {props.draftItems}
+          </DropdownMenuGroup>
+          <DropdownMenuSeparator />
+        </>
+      ) : null}
+      <DropdownMenuGroup aria-labelledby={toneLabelId}>
+        <AssistSectionLabel id={toneLabelId}>Tone</AssistSectionLabel>
+        {TONES.map((tone) => (
+          <DropdownMenuItem
+            key={tone}
+            aria-current={tone === props.tone ? 'true' : undefined}
+            onSelect={() => props.onToneChange(tone)}
+          >
+            {TONE_LABEL[tone]}
+            {tone === props.tone && <SelectedMark className="ml-auto" />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+      <DropdownMenuGroup aria-labelledby={writeInLabelId}>
+        <AssistSectionLabel id={writeInLabelId}>Write in</AssistSectionLabel>
+        {entries.map((entry) => (
+          <LanguageRow
+            key={entry.tag}
+            entry={entry}
+            updateLanguage={(tag) => languageChoices.updateLanguage(tag)}
+          />
+        ))}
+        {!hasPropertyDefaultOption(languageChoices.options) && (
+          <PropertyLanguageMissingItem
+            propertyId={props.propertyId}
+            reviewLanguageReadiness={props.reviewLanguageReadiness}
+            isAutoDetecting={languageChoices.isAutoDetecting}
+          />
+        )}
+      </DropdownMenuGroup>
+    </DropdownMenuContent>
+  )
+}
+
+/**
+ * Filled only where a press sends the review to AI, which is what the notice explains. After
+ * a refusal that a setting has to fix, the strongest button must not ask for it again.
+ */
+function sendsReview(props: ReplyAiMenuProps): boolean {
+  return (
+    !props.aiDisabled &&
+    !props.aiUnavailableReason &&
+    !props.errorFixTarget &&
+    props.draftDescriptionId !== undefined
+  )
+}
+
 /**
  * `Draft with AI ▾` (plan v2.1 row 17). The dropdown holds the actions on the
  * adopted draft and everything a draft is made WITH: the `Tone` group, then — below a separator — the
@@ -102,11 +244,18 @@ export function AiUnavailableReason({
  * (`reply-editor-compose.tsx`, `aiUnavailableReason`), and the language is now
  * inside this menu: a chevron disabled by that reason would lock the only door
  * to its fix. The primary half carries `aiDisabled` and its reason.
+ *
+ * In a phone's writing view this is the filled tool while the box is empty. Once it holds
+ * words the chevron alone is left, as `AI ▾`. It is the same button in every state, so an
+ * open menu stays open and its focus has somewhere to return to.
  */
 export function ReplyAiMenu({ draftButtonRef, ...props }: ReplyAiMenuProps) {
+  const isWriting = useIsWritingView()
+  const isMenuOnly = isWriting && props.hasText === true
+  const isFilled = isWriting && !isMenuOnly && sendsReview(props)
+  const variant = isFilled ? 'default' : 'outline'
+  const offersDraftItem = isMenuOnly && !props.aiDisabled
   const reasonId = useId()
-  const toneLabelId = useId()
-  const writeInLabelId = useId()
   const { languageChoices } = props
   const entries = replyLanguageMenuEntries(
     languageChoices.options,
@@ -119,99 +268,43 @@ export function ReplyAiMenu({ draftButtonRef, ...props }: ReplyAiMenuProps) {
   return (
     <>
       <div className="inline-flex items-center gap-1">
-        <ButtonGroup>
-          <Button
-            ref={draftButtonRef}
-            type="button"
-            size="sm"
-            variant="outline"
-            // Blocked-with-a-reason is `aria-disabled`, not `disabled`: a natively
-            // disabled button leaves the tab order and takes its
-            // `aria-describedby` with it, so the one sentence saying why this
-            // tool is unavailable could never be reached — the rule the Submit
-            // primary (`reply-composer-footer.tsx`) and the reply actions follow.
-            // `disabled` stays for an in-flight write, which has nothing to say,
-            // and for a block that somehow arrives without its sentence.
-            disabled={props.disabled || (props.aiDisabled && !props.aiUnavailableReason)}
-            aria-disabled={props.aiDisabled || props.isGenerating || undefined}
-            title={props.isPrimary ? props.primaryExplanation : undefined}
-            aria-describedby={
-              [describedBy, props.draftDescriptionId].filter(Boolean).join(' ') ||
-              undefined
-            }
-            onClick={() => {
-              if (props.aiDisabled || props.isGenerating) return
-              void props.onRequestAi(undefined, 'draft')
-            }}
-          >
-            <Sparkles aria-hidden="true" />
-            <span>{props.isGenerating ? 'Drafting…' : 'Draft with AI'}</span>
-          </Button>
-          <DropdownMenu>
+        <ButtonGroup filled={isFilled}>
+          {!isMenuOnly && (
+            <DraftButton
+              {...props}
+              buttonRef={draftButtonRef}
+              variant={variant}
+              describedBy={describedBy}
+            />
+          )}
+          <DropdownMenu open={props.open} onOpenChange={props.onOpenChange}>
             <DropdownMenuTrigger asChild>
-              <IconButton
-                size="icon-sm"
-                variant="outline"
+              <Button
+                type="button"
+                size={isMenuOnly ? 'sm' : 'icon-sm'}
+                variant={variant}
+                iconBelow={isMenuOnly ? '@tight' : undefined}
                 disabled={props.disabled}
-                label={`AI tone and language: ${TONE_LABEL[props.tone]}${languageName ? `, ${languageName}` : ''}`}
+                aria-label={`AI tone and language: ${TONE_LABEL[props.tone]}${languageName ? `, ${languageName}` : ''}`}
                 aria-describedby={describedBy}
               >
-                <ChevronDown aria-hidden="true" />
-              </IconButton>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="start"
-              collisionPadding={MENU_COLLISION_PADDING_PX}
-              className="w-72 max-w-[calc(100vw-1rem)]"
-            >
-              {props.draftItems ? (
-                <>
-                  <DropdownMenuGroup>{props.draftItems}</DropdownMenuGroup>
-                  <DropdownMenuSeparator />
-                </>
-              ) : null}
-              <DropdownMenuGroup aria-labelledby={toneLabelId}>
-                <AssistSectionLabel id={toneLabelId}>Tone</AssistSectionLabel>
-                {TONES.map((tone) => (
-                  <DropdownMenuItem
-                    key={tone}
-                    aria-current={tone === props.tone ? 'true' : undefined}
-                    onSelect={() => props.onToneChange(tone)}
-                  >
-                    {TONE_LABEL[tone]}
-                    {tone === props.tone && <SelectedMark className="ml-auto" />}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup aria-labelledby={writeInLabelId}>
-                <AssistSectionLabel id={writeInLabelId}>Write in</AssistSectionLabel>
-                {entries.map((entry) => (
-                  <LanguageRow
-                    key={entry.tag}
-                    entry={entry}
-                    updateLanguage={(tag) => languageChoices.updateLanguage(tag)}
-                  />
-                ))}
-                {!hasPropertyDefaultOption(languageChoices.options) && (
-                  <PropertyLanguageMissingItem
-                    propertyId={props.propertyId}
-                    reviewLanguageReadiness={props.reviewLanguageReadiness}
-                    isAutoDetecting={languageChoices.isAutoDetecting}
-                  />
+                {isMenuOnly && (
+                  <>
+                    <Sparkles aria-hidden="true" />
+                    <span className="@max-[22.5rem]:hidden">AI</span>
+                  </>
                 )}
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
+                <ChevronDown aria-hidden="true" />
+              </Button>
+            </DropdownMenuTrigger>
+            <AiMenuContent
+              {...props}
+              entries={entries}
+              offersDraftItem={offersDraftItem}
+            />
           </DropdownMenu>
         </ButtonGroup>
-        {props.draftDescriptionId && (
-          <ExplainInfo
-            label={DRAFT_NOTICE_LABEL}
-            descriptionId={props.draftDescriptionId}
-          >
-            {DRAFT_NOTICE}
-          </ExplainInfo>
-        )}
+        {props.draftDescriptionId && <DraftNotice id={props.draftDescriptionId} />}
       </div>
       {props.isGenerating && (
         <span id={reasonId} className="sr-only">

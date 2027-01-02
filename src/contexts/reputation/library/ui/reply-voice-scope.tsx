@@ -1,4 +1,5 @@
 import { useBlocker } from '@tanstack/react-router'
+import { useRef } from 'react'
 import { ConfirmationDialog } from '#/components/ui/confirmation-dialog'
 import { LinkTab, LinkTabs } from '#/components/ui/link-tabs'
 
@@ -23,11 +24,20 @@ export function ReplyVoiceScope({
   )
 }
 
-/** Switching reply scopes or changing property should never silently discard edits. */
-export function ReplyVoiceLeavePrompt({ dirty }: Readonly<{ dirty: boolean }>) {
+/** Switching reply scopes, property or review should never silently discard edits. */
+export function ReplyVoiceLeavePrompt({
+  dirty,
+  description = 'Your changes to reply voice will be lost.',
+}: Readonly<{ dirty: boolean; description?: string }>) {
+  // A confirmed leave can turn into a full page load with the editor still open; the
+  // browser must not ask the same question again.
+  const leaving = useRef(false)
   const blocker = useBlocker({
-    shouldBlockFn: () => dirty,
-    enableBeforeUnload: dirty,
+    shouldBlockFn: () => {
+      leaving.current = false
+      return dirty
+    },
+    enableBeforeUnload: () => dirty && !leaving.current,
     withResolver: true,
   })
   return (
@@ -37,11 +47,14 @@ export function ReplyVoiceLeavePrompt({ dirty }: Readonly<{ dirty: boolean }>) {
         if (!open) blocker.reset?.()
       }}
       title="Leave without saving?"
-      description="Your changes to reply voice will be lost."
+      description={description}
       tone="destructive"
       cancelLabel="Keep editing"
       confirmLabel="Leave and discard"
-      onConfirm={() => blocker.proceed?.()}
+      onConfirm={() => {
+        leaving.current = true
+        blocker.proceed?.()
+      }}
     />
   )
 }

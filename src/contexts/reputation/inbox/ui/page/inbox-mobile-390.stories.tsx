@@ -108,7 +108,6 @@ const NOTE_BAR = 'Add a note…'
 const REPLY_BAR = 'Reply…'
 const REPLY_FIELD = 'Public reply'
 const MARK_HANDLED = 'Mark as handled'
-const EDITING_BAND = 'Editing a live reply · republishes to Google'
 
 const REVIEW_TEXT = 'The room was spotless and the late checkout saved our flight.'
 const FEEDBACK_COMMENT = 'The shower in room 402 ran cold for two mornings.'
@@ -1000,31 +999,6 @@ export const ComposerNoteMode: Story = {
 }
 
 /**
- * Row 9's live edit, opened from the thread at 390 px: the band appears, and
- * the other surface refuses the switch while it is open.
- *
- * `aria-disabled`, never the native attribute — a locked segment has something
- * to explain, and a natively disabled control leaves the tab order and takes
- * its `aria-describedby` with it, so the one line saying why would be reachable
- * by no keyboard and no reader. That distinction is assertable here; the 44 px
- * the same control carries is not.
- */
-export const ComposerEditingALiveReply: Story = {
-  args: {
-    detailState: makeDetailState({ detail: reviewDetail({ reply: publishedReply }) }),
-  },
-  play: async () => {
-    const canvas = pane()
-    expectTheMobileFrame(canvas)
-    await userEvent.click(canvas.getByRole('button', { name: 'Edit reply' }))
-    await waitFor(() => expect(canvas.getByText(EDITING_BAND)).toBeVisible())
-    const noteTab = canvas.getByRole('tab', { name: NOTE_TAB })
-    await expect(noteTab).toHaveAttribute('aria-disabled', 'true')
-    await expect(noteTab).toHaveAttribute('aria-describedby')
-  },
-}
-
-/**
  * Row 15's headline behaviour, now that it reaches this surface.
  *
  * This story was written as a tripwire — it asserted the gap, because
@@ -1063,8 +1037,7 @@ export const MobileBarOpensTheComposer: Story = {
     await waitFor(() =>
       expect(canvas.getByRole('textbox', { name: REPLY_FIELD })).toBeVisible(),
     )
-    // One-way: there is no control that collapses it again, which is why the
-    // bar is the only disclosure and carries `aria-expanded="false"`.
+    // The bar leaves with the tap; `Back to review` brings it back over an empty box.
     await expect(canvas.queryByRole('button', { name: REPLY_BAR })).toBeNull()
   },
 }

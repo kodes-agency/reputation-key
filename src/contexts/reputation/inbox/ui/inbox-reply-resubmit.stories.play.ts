@@ -85,8 +85,15 @@ export function resubmitAfterFailure(
     )
     expect(await canvas.findByText('Saved')).toBeVisible()
     const expectedReply = { id: reply.id, stateRevision: reply.stateRevision }
+    const phone = failure === 'retry'
+    const toReview = { name: 'Back to review' }
+    if (phone) expect(canvas.getByRole('button', toReview)).toBeVisible()
     await click(submit)
     expect(await canvas.findByRole('button', { name: 'Reject' })).toBeEnabled()
+    if (phone) {
+      expect(canvas.getByRole('button', { name: 'Back to list' })).toBeVisible()
+      expect(canvas.queryByRole('button', toReview)).toBeNull()
+    }
     expect(submits.at(-1)).toMatchObject({ data: { expectedReply } })
     const review = await canvas.findByRole('button', { name: 'Review & publish' })
     await waitFor(() => expect(review).toHaveFocus())

@@ -1,5 +1,9 @@
 import { stopReplyDraft } from './reply-ai-menu'
-import { ReplyDraftWaiting, draftStepText } from './reply-draft-waiting'
+import {
+  DraftWaitingLines,
+  ReplyDraftWaiting,
+  draftStepText,
+} from './reply-draft-waiting'
 import { replyBodyWords, shorterReplyMaxWords } from '#/shared/domain/reply-frame'
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import {
@@ -11,8 +15,18 @@ import { staleTab } from '#/shared/stale-tab/stale-tab'
 import { Textarea } from '#/components/ui/textarea'
 import type { ReplyTemplateListResultDto as ReplyTemplateListResult } from '#/contexts/reputation/library/contracts'
 import { cn } from '#/shared/class-names/utils'
-import { DOCK_TEXT_ROW_CLASS, DOCK_TEXTAREA_CLASS } from './composer-dock-rows'
+import {
+  useDockTextareaClass,
+  useDockTextRowClass,
+  WRITING_FIELD_UNDER_LABEL_CLASS,
+} from './composer-dock-rows'
 import { useComposerSaveStateReport } from './composer-mode-row'
+import { useIsWritingView } from './composer-presentation'
+import {
+  hasPropertyDefaultOption,
+  languageAction,
+  unresolvedLanguageSubmitReason,
+} from './reply-assist-language'
 import { ReplyComposerFooter, useReplyPreview } from './reply-composer-footer'
 import { ReplyDraftOriginTag } from './reply-draft-origin-tag'
 import type {
@@ -25,7 +39,11 @@ import {
   ReplySuggestionTool,
   type ReplySuggestionProps,
 } from './reply-suggestion-controls'
-import { ReplySuggestionPreview } from './reply-suggestion-preview'
+import { ReplySuggestionPreview, templateInsteadReason } from './reply-suggestion-preview'
+import { useAssistMessages } from './writing-assist-messages'
+import type { WayOut } from './writing-foot'
+import { MessageAction } from './writing-messages'
+import { returnCaretAfterWait } from './writing-touch'
 import { useReplyComposer } from '#/contexts/reputation/replies/ui/use-reply-composer'
 import type {
   LoadedReplyTemplateDraft,
@@ -125,6 +143,17 @@ function explainsDrafting(
   return readiness === 'detectable' && canGenerate && draftingOn
 }
 
+/** What takes the place of the tools in a phone's writing view. */
+function draftWayOut(
+  ai: ReturnType<typeof useReplyComposer>['ai'],
+  isDrafting: boolean,
+  disabled: boolean,
+): WayOut | null {
+  const words = ai.stream.state.slow ? undefined : draftStepText(ai.stream.state)
+  if (isDrafting) return { label: 'Stop', run: ai.stop, words }
+  return ai.suggestion ? { label: 'Dismiss', run: () => ai.dismiss(), disabled } : null
+}
+
 // The dock's TEXT and FOOT rows, and the borderless textarea, live in
 // `composer-dock-rows.ts`: every writing surface in the dock — this one, the
 // note form and the published-reply editor — draws the same two rows, so the
@@ -177,6 +206,7 @@ export function ReplyCompose(props: ReplyComposeProps) {
   // preview, and `Use draft` with it, so nothing moves.
   const draftButton = useRef<HTMLButtonElement>(null)
   const textarea = useRef<HTMLTextAreaElement>(null)
+  const box = useRef<HTMLDivElement>(null)
   const remember = recovery?.remember
   // A fallback template saves as ordinary text before the field updates.
   // A personalized suggestion must only be accepted with its provenance.
@@ -212,23 +242,40 @@ export function ReplyCompose(props: ReplyComposeProps) {
     if (open) state.templates.prepareMenu()
     setMoreOpen(open)
   }
+  const [aiMenuOpen, setAiMenuOpen] = useState(false)
   const unavailableReasonId = useId()
   const { isAdopting, suggestion } = state.ai
+  const adopt = () => {
+    returnCaretAfterAdopt.current = true
+    void state.ai.adopt()
+  }
   useEffect(() => {
     if (!returnCaretAfterAdopt.current || isAdopting) return
     returnCaretAfterAdopt.current = false
-    if (suggestion === null) textarea.current?.focus()
+    if (suggestion === null) returnCaretAfterWait(textarea.current, box.current)
   }, [isAdopting, suggestion])
   const busy = props.isSaving || state.ai.isAdopting || state.templates.isLoading
   // The mounted status announces progress without duplicating the head's save state.
   const waiting = state.ai.isWaiting
+  const isWriting = useIsWritingView()
+  /** In the same tap as the request: the draft is read without the keyboard. */
+  const closeKeyboard = () => {
+    if (isWriting) textarea.current?.blur()
+  }
   const bodyWords = replyBodyWords(state.draft.text, state.draft.bodyFrame)
-  const requestShorter = () =>
+  const requestShorter = () => {
     void state.ai.request(undefined, false, undefined, 'shorter', {
       length: 'short',
       maxWords: Math.min(80, shorterReplyMaxWords(bodyWords)),
     })
+    closeKeyboard()
+  }
   const usesTemplatePath = props.reviewLanguageReadiness !== 'detectable'
+  const isDrafting = waiting || (state.ai.isGenerating && !usesTemplatePath)
+  const hasText = state.draft.text.trim() !== ''
+  const wayOut = draftWayOut(state.ai, isDrafting, busy)
+  /** In the writing view a suggestion stands where the text stands. */
+  const isReplaced = isWriting && suggestion !== null
   // Without an AI button nothing else shows that the safe template's preview is
   // on its way; a draft session draws its own waiting box.
   const isLoadingTemplate =
@@ -279,11 +326,15 @@ export function ReplyCompose(props: ReplyComposeProps) {
     isListingTemplates: state.templates.isListing,
     hasTarget: state.target !== null,
     hasAiDraft: state.hasAiDraft,
+    hasText,
     aiError: state.ai.error,
     aiBusyUntil: state.ai.busyUntil,
     onRetryAi: state.ai.retry,
     aiOffersTemplate: state.ai.offersTemplate,
-    onUseTemplateInstead: () => void state.ai.requestTemplate(),
+    onUseTemplateInstead: () => {
+      void state.ai.requestTemplate()
+      closeKeyboard()
+    },
     bodyWordCount: bodyWords,
     onShorter: requestShorter,
     templateError: state.templates.error,
@@ -296,12 +347,46 @@ export function ReplyCompose(props: ReplyComposeProps) {
     languageChoices,
     reviewLanguageReadiness: props.reviewLanguageReadiness,
     onToneChange: state.ai.changeTone,
-    onRequestAi: state.ai.requestAi,
+    onRequestAi: (tone, trigger) => {
+      const request = state.ai.requestAi(tone, trigger)
+      closeKeyboard()
+      return request
+    },
     onPrepareTemplateMenu: state.templates.prepareMenu,
     onLoadRecommended: state.templates.loadRecommended,
     onLoadTemplate: state.templates.load,
     onLoadLocalSafe: state.templates.loadLocalSafe,
   }
+  // The language is chosen in whichever menu this review has. A preview has neither, so it
+  // makes room for them first.
+  const chooseLanguage = () => {
+    preview.hide()
+    if (usesTemplatePath) changeMoreOpen(true)
+    else setAiMenuOpen(true)
+  }
+  const needsLanguage =
+    languageChoices.isAutoDetecting &&
+    state.submitBlockedReason ===
+      unresolvedLanguageSubmitReason(hasPropertyDefaultOption(languageChoices.options))
+  const assistMessages = useAssistMessages({
+    ...suggestionProps,
+    text: state.draft.text,
+    unavailableReasonId,
+    hasSuggestion: suggestion !== null,
+    toolsComeNext: !hasText && !wayOut && !preview.open,
+    slowDraft:
+      isDrafting && state.ai.stream.state.slow
+        ? draftStepText(state.ai.stream.state)
+        : null,
+    templateInstead: templateInsteadReason(
+      suggestion,
+      props.propertyDefaultReplyLanguage,
+    ),
+    onChooseLanguage: chooseLanguage,
+    onOpenTemplates: () => changeMoreOpen(true),
+  })
+  const textClass = useDockTextareaClass()
+  const textRowClass = useDockTextRowClass()
 
   return (
     // The slot's column, transparent to the region's bound: `min-h-0 grow
@@ -325,12 +410,13 @@ export function ReplyCompose(props: ReplyComposeProps) {
     // stops autosave and Submit. The menus keep the selection available, the
     // preview names the language it was drafted in, and Submit is described by
     // why it is refused while the language is unresolved (`submitBlockedReason`).
-    <div className="flex min-h-0 grow basis-auto flex-col">
-      <div data-reload-safe={state.autosave.reloadSafe} className={DOCK_TEXT_ROW_CLASS}>
+    <div ref={box} className="flex min-h-0 grow basis-auto flex-col">
+      <div data-reload-safe={state.autosave.reloadSafe} className={textRowClass}>
         <p role="status" className="sr-only">
-          {waiting ? draftStepText(state.ai.stream.state) : ''}
+          {(isWriting ? isDrafting : waiting) ? draftStepText(state.ai.stream.state) : ''}
         </p>
-        {waiting && (
+        {isWriting && isDrafting && !hasText && <DraftWaitingLines />}
+        {waiting && !isWriting && (
           <div className="px-3 pt-2.5">
             <ReplyDraftWaiting
               state={state.ai.stream.state}
@@ -342,23 +428,22 @@ export function ReplyCompose(props: ReplyComposeProps) {
         {state.ai.suggestion && (
           // The preview's own box stays: it is a proposal ABOUT the text, not
           // the text, and the dashed/solid vocabulary of the dock does not
-          // apply to it. Inset to the text's 12 px so the two line up.
-          <div className="px-3 pt-2.5">
+          // apply to it. Inset to the text's 12 px so the two line up. In the writing
+          // view it takes the place of the text instead.
+          <div className={isWriting ? 'contents' : 'px-3 pt-2.5'}>
             <ReplySuggestionPreview
               suggestion={state.ai.suggestion}
               frame={state.ai.stream.state.frame}
               propertyLanguage={props.propertyDefaultReplyLanguage}
               disabled={busy}
               isAdopting={state.ai.isAdopting}
-              onAdopt={() => {
-                returnCaretAfterAdopt.current = true
-                void state.ai.adopt()
-              }}
+              replaces={hasText}
+              onAdopt={adopt}
               onDismiss={state.ai.dismiss}
             />
           </div>
         )}
-        {draftOrigin && (
+        {draftOrigin && !isReplaced && (
           <ReplyDraftOriginTag
             origin={draftOrigin}
             languageChoices={languageChoices}
@@ -382,10 +467,15 @@ export function ReplyCompose(props: ReplyComposeProps) {
         </p>
         {preview.body}
         <Textarea
-          hidden={preview.open}
+          hidden={preview.open || isReplaced}
           ref={textarea}
           aria-label="Public reply"
-          className={cn(DOCK_TEXTAREA_CLASS, draftOrigin && 'pt-1')}
+          dir="auto"
+          className={cn(
+            textClass,
+            draftOrigin && (isWriting ? WRITING_FIELD_UNDER_LABEL_CLASS : 'pt-1'),
+            isWriting && isDrafting && 'placeholder:text-transparent',
+          )}
           placeholder="Write a reply…"
           value={state.draft.text}
           rows={9}
@@ -394,8 +484,8 @@ export function ReplyCompose(props: ReplyComposeProps) {
           onChange={(event) => state.updateText(event.target.value)}
           onBlur={state.flushOnBlur}
         />
-        {state.draftChecks ? (
-          <div className="flex flex-col gap-2 px-3 pb-2">
+        {state.draftChecks && !isReplaced ? (
+          <div className={cn('flex flex-col gap-2 pb-2', isWriting ? 'px-4' : 'px-3')}>
             <ReplyDraftCheckAlerts checks={state.draftChecks} />
           </div>
         ) : null}
@@ -414,6 +504,8 @@ export function ReplyCompose(props: ReplyComposeProps) {
           <ReplySuggestionTool
             {...suggestionProps}
             unavailableReasonId={unavailableReasonId}
+            open={aiMenuOpen}
+            onOpenChange={setAiMenuOpen}
           />
         }
         moreItems={<ReplySuggestionMoreItems {...suggestionProps} />}
@@ -428,6 +520,18 @@ export function ReplyCompose(props: ReplyComposeProps) {
         onMoreOpenChange={changeMoreOpen}
         undo={state.historyCount > 0 ? { run: state.undo, opensDialog: false } : null}
         onDelete={props.onDelete ? () => state.deleteDraft(props.onDelete!) : undefined}
+        writing={{
+          blockedReason: state.textProblem,
+          blockedAction: needsLanguage && (
+            <MessageAction onPress={chooseLanguage}>
+              {languageAction(languageChoices.options)}
+            </MessageAction>
+          ),
+          messages: assistMessages,
+          wayOut,
+          isDrafting,
+          adopt: suggestion && { run: adopt, pending: isAdopting, disabled: busy },
+        }}
       />
     </div>
   )

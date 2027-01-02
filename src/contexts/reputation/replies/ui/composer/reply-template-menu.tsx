@@ -2,6 +2,7 @@ import { useId } from 'react'
 import { LayoutTemplate } from 'lucide-react'
 import { Button } from '#/components/ui/button'
 import { DropdownMenuGroup, DropdownMenuItem } from '#/components/ui/dropdown-menu'
+import { useIsWritingView } from './composer-presentation'
 import {
   hasPropertyDefaultOption,
   offersTemplateSwitch,
@@ -35,6 +36,8 @@ export type ReplyTemplateButtonProps = Readonly<{
   /** The visible line that says `templateUnavailableReason`; the caller draws it. */
   unavailableReasonId: string
   isLoadingTemplate: boolean
+  /** The box holds words: in a phone's writing view the filled button is then `Send`. */
+  hasText?: boolean
   onLoadRecommended: () => Promise<void>
 }>
 
@@ -240,11 +243,13 @@ export function ReplyTemplateMenuItems(props: ReplyTemplateMenuItemsProps) {
  * text, or too little of it, for an AI draft.
  */
 export function ReplyTemplateButton(props: ReplyTemplateButtonProps) {
+  const isWriting = useIsWritingView()
+  const isFilled = isWriting && !props.hasText && !props.templateDisabled
   return (
     <Button
       type="button"
       size="sm"
-      variant="outline"
+      variant={isFilled ? 'default' : 'outline'}
       // Blocked-with-a-reason is `aria-disabled`, not `disabled`: a natively
       // disabled button leaves the tab order and takes its
       // `aria-describedby` with it, so the one sentence saying why this
@@ -265,7 +270,10 @@ export function ReplyTemplateButton(props: ReplyTemplateButtonProps) {
         void props.onLoadRecommended()
       }}
     >
-      <LayoutTemplate aria-hidden="true" />
+      <LayoutTemplate
+        aria-hidden="true"
+        className={isWriting && props.hasText ? '@max-[22.5rem]:hidden' : undefined}
+      />
       {props.isLoadingTemplate ? 'Loading…' : 'Template'}
     </Button>
   )

@@ -11,8 +11,9 @@
 // `useMutation` sets would give them two independent `isSaving` flags — a write
 // started in one surface leaving the other's buttons live on the same reply.
 
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, type ComponentProps } from 'react'
 import type { InboxItemDetailResult } from '#/contexts/reputation/public-api'
+import { useIsWritingView } from './composer-presentation'
 import { ReplyStatusView, resolveReplyView } from './reply-status-view'
 import type { ReplyData, ReplyEditTarget } from './reply-status-view'
 import type { ReplyActions } from '../../../../../components/inbox/use-reply-actions'
@@ -70,6 +71,17 @@ function generateForReview(
   }
 }
 
+/** A line in the place of the box. In a phone's writing view it stands where the text will. */
+function BoxLine({ className, ...line }: ComponentProps<'p'>) {
+  const isWriting = useIsWritingView()
+  return (
+    <p
+      {...line}
+      className={isWriting ? 'mx-4 my-2.5 text-sm text-muted-foreground' : className}
+    />
+  )
+}
+
 function showsReviewedEditor(
   reply: ReplyEditorProps['reply'],
   editTarget: ReplyEditorProps['editTarget'],
@@ -99,15 +111,15 @@ export function ReplyEditor({
   if (loading) {
     // No `border-t` any more: this placeholder sits inside region 4, which
     // draws the rule that used to separate the composer from the thread.
-    return <p className="text-sm text-muted-foreground">Loading reply...</p>
+    return <BoxLine className="text-sm text-muted-foreground">Loading reply...</BoxLine>
   }
 
   if (reviewedDetail?.replyEditor || actions.reviewed) {
     if (!reviewedDetail || !actions.reviewed)
-      return <p role="status">Refresh the review before drafting a reply.</p>
+      return <BoxLine role="status">Refresh the review before drafting a reply.</BoxLine>
     if (!showsReviewedEditor(reply, editTarget)) return null
     return (
-      <Suspense fallback={<p role="status">Loading reply…</p>}>
+      <Suspense fallback={<BoxLine role="status">Loading reply…</BoxLine>}>
         <ReviewedReplyView
           detail={reviewedDetail}
           actions={actions.reviewed}

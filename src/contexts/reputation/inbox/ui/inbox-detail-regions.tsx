@@ -11,9 +11,12 @@ import type {
 } from '#/contexts/reputation/replies/ui/composer/composer-policy'
 import { InboxNotesThread } from './inbox-notes-thread'
 import { InboxThread } from './inbox-thread'
+import { replyRecipient } from './guest-message'
+import { ReplyWritingReview } from './reply-writing-review'
 import type { ThreadReplyActions } from './inbox-thread'
 import { reviewLanguageReadiness } from '#/contexts/reputation/replies/ui/composer/reply-language-options'
 import { ReplyComposer } from '#/contexts/reputation/replies/ui/composer/reply-composer'
+import type { ComposerPresentation } from '#/contexts/reputation/replies/ui/composer/composer-presentation'
 import type { ComposerMode } from '#/contexts/reputation/replies/ui/composer/reply-composer'
 import { ReplyEditor } from '#/contexts/reputation/replies/ui/composer/reply-form'
 import { resolveReplyView } from '#/contexts/reputation/replies/ui/composer/reply-status-view'
@@ -147,77 +150,52 @@ function detailNoteSlot(props: DetailComposerSharedProps): ReactNode {
   )
 }
 
-export function DetailComposerRegion({
-  currentItem,
-  detail,
-  detailFns,
-  modes,
-  mode,
-  setMode,
-  editTarget,
-  reopen,
-  replyView,
-  replyActions,
-  noteDraft,
-  setNoteDraft,
-  setFocusedNote,
-  addInboxNote,
-  canAddNotes,
-  feedbackPrimary,
-  focusComposer,
-  caretFor,
-  onEditDone,
-}: DetailComposerSharedProps &
+type DetailComposerRegionProps = DetailComposerSharedProps &
   Readonly<{
     modes: readonly ComposerMode[]
     mode: ComposerMode
     setMode: Dispatch<SetStateAction<ComposerMode>>
     reopen: ReopenState
     replyView: ReturnType<typeof resolveReplyView>
+    showReplyEditor: boolean
+    presentation: ComposerPresentation
+    onWritingChange: ((writing: boolean) => void) | undefined
     feedbackPrimary: ReactNode
     focusComposer: (mode: ComposerMode) => void
-  }>): ReactNode {
+  }>
+
+export function DetailComposerRegion(props: DetailComposerRegionProps): ReactNode {
+  const { currentItem, modes, reopen, replyView, showReplyEditor } = props
   if (modes.length === 0) return null
-  const showReplyEditor = replyView.kind === 'compose' || editTarget !== null
-  const sharedProps: DetailComposerSharedProps = {
-    currentItem,
-    detail,
-    detailFns,
-    editTarget,
-    replyActions,
-    noteDraft,
-    setNoteDraft,
-    setFocusedNote,
-    addInboxNote,
-    canAddNotes,
-    caretFor,
-    onEditDone,
-  }
 
   return (
     <ReplyComposer
-      mode={mode}
-      onModeChange={setMode}
+      presentation={props.presentation}
+      recipient={replyRecipient(currentItem, props.detail?.reviewContentStatus)}
+      reviewSlot={<ReplyWritingReview detail={props.detail} />}
+      onWritingChange={props.onWritingChange}
+      mode={props.mode}
+      onModeChange={props.setMode}
       modes={modes}
       // Not while a reopen is on its way: the note would open where the reply is about to.
       hideUnavailableModesOnMobile={!showReplyEditor && reopen !== 'pending'}
       googleReplyAbsent={
         replyView.kind === 'published' && !!replyView.reply.googleReplyAbsent
       }
-      editTarget={editTarget}
+      editTarget={props.editTarget}
       collapse={{
         itemId: currentItem.id,
         hasPendingWork: hasPendingComposerWork({
           itemId: currentItem.id,
           replyView,
-          noteDraft,
+          noteDraft: props.noteDraft,
           reopen,
         }),
-        onExpand: focusComposer,
+        onExpand: props.focusComposer,
       }}
-      replySlot={detailReplySlot(sharedProps, showReplyEditor)}
-      noteSlot={detailNoteSlot(sharedProps)}
-      singleModePrimarySlot={feedbackPrimary}
+      replySlot={detailReplySlot(props, showReplyEditor)}
+      noteSlot={detailNoteSlot(props)}
+      singleModePrimarySlot={props.feedbackPrimary}
     />
   )
 }

@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, userEvent, within, waitFor } from 'storybook/test'
 import { openAiMenu } from './reply-tools.stories.play'
+import type { ComposerPresentation } from './composer-presentation'
 import { ReplyCompose } from './reply-editor-compose'
+import { shownMessages, WIDE_PHONE, WritingFrame } from './writing-frame-story'
 import { draftReviewTextDigest } from '#/contexts/reputation/replies/ui/reply-draft-session'
 import { ReplyDraftSessionProvider } from '#/contexts/reputation/replies/ui/reply-draft-session-context'
 import { ReviewProse } from '../../../inbox/ui/review-prose'
@@ -52,8 +54,10 @@ function Harness({
   stage,
   reducedMotion = false,
   reviewLanguage = 'en-Latn',
+  presentation = 'dock',
 }: {
   stage: Stage
+  presentation?: ComposerPresentation
   reducedMotion?: boolean
   reviewLanguage?: string
 }) {
@@ -115,6 +119,7 @@ function Harness({
     },
     [stage, reviewLanguage],
   )
+  const Frame = presentation === 'writing' ? WritingFrame : Fragment
   return (
     <ReplyDraftSessionProvider item={fixtureItem} detail={detail} stream={stream}>
       <div
@@ -134,28 +139,30 @@ function Harness({
           Toggle editor
         </Button>
         {!collapsed && (
-          <ReplyCompose
-            propertyId={fixtureItem.propertyId}
-            initialText=""
-            initialLanguageTag={null}
-            initialAiGenerated={false}
-            propertyDefaultReplyLanguage="en-Latn"
-            reviewReplyLanguage={reviewLanguage}
-            reviewLanguageReadiness="detectable"
-            isSaving={false}
-            isSubmitting={false}
-            onSaveDraft={save}
-            onSubmit={submit}
-            onListTemplates={async () => ({
-              groups: [],
-              recommendedTemplateId: null,
-              recommendedReason: null,
-            })}
-            onLoadTemplate={async () => ({
-              text: 'A template reply.',
-              replyLanguageTag: 'en-Latn',
-            })}
-          />
+          <Frame>
+            <ReplyCompose
+              propertyId={fixtureItem.propertyId}
+              initialText=""
+              initialLanguageTag={null}
+              initialAiGenerated={false}
+              propertyDefaultReplyLanguage="en-Latn"
+              reviewReplyLanguage={reviewLanguage}
+              reviewLanguageReadiness="detectable"
+              isSaving={false}
+              isSubmitting={false}
+              onSaveDraft={save}
+              onSubmit={submit}
+              onListTemplates={async () => ({
+                groups: [],
+                recommendedTemplateId: null,
+                recommendedReason: null,
+              })}
+              onLoadTemplate={async () => ({
+                text: 'A template reply.',
+                replyLanguageTag: 'en-Latn',
+              })}
+            />
+          </Frame>
         )}
       </div>
     </ReplyDraftSessionProvider>
@@ -215,6 +222,33 @@ export const Slow: Story = {
       getComputedStyle(link.parentElement!).fontSize,
     )
     await userEvent.click(link)
+    await within(document.body).findByRole('menu')
+  },
+}
+/** In a phone's writing view the steps stand beside Stop, and a long wait in the message. */
+export const SlowInTheWritingView: Story = {
+  args: { stage: 'slow', presentation: 'writing' },
+  parameters: WIDE_PHONE,
+  play: async ({ canvasElement }) => {
+    const c = within(canvasElement)
+    await userEvent.click(c.getByRole('button', { name: 'Draft with AI' }))
+    const row = (await c.findByRole('button', { name: 'Stop' })).parentElement!
+    await waitFor(() => expect(row).toHaveTextContent('Answering the'))
+    await expect(shownMessages(canvasElement)).toEqual([])
+    const more = c.getByRole('button', { name: 'More actions for this reply' })
+    const place = more.getBoundingClientRect().right
+    await expect(place).toBeCloseTo(row.getBoundingClientRect().right - 4, 0)
+    await waitFor(
+      () =>
+        expect(shownMessages(canvasElement)).toEqual([
+          expect.stringMatching(/^Taking longer than usual/),
+        ]),
+      { timeout: 12_000 },
+    )
+    await expect(row).not.toHaveTextContent('Answering the')
+    // The button must not run away from a finger when the words go.
+    await expect(more.getBoundingClientRect().right).toBe(place)
+    await userEvent.click(c.getByRole('button', { name: 'Use a template' }))
     await within(document.body).findByRole('menu')
   },
 }

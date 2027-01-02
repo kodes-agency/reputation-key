@@ -30,10 +30,12 @@ import {
   LoaderCircle,
   Lock,
   Globe2,
+  PenLine,
   Reply,
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react'
+import { BackIconButton } from '#/components/ui/back-icon-button'
 import { Button } from '#/components/ui/button'
 import { Kbd } from '#/components/ui/kbd'
 import { TabsList, TabsTrigger } from '#/components/ui/tabs'
@@ -50,6 +52,25 @@ import type { ReactNode } from 'react'
  * at the region and the pane that owns the state.
  */
 export type ComposerMode = 'reply' | 'note'
+
+/**
+ * Which mode is actually on screen.
+ *
+ * `mode` is the pane's, and the pane keeps one for the whole session, so it can
+ * arrive pointing at a mode this composer does not offer — a feedback item is
+ * note-only (row 10) and the previous selection may well have left `mode` on
+ * `reply`. A live edit outranks both: row 9's editor is in the reply slot, and
+ * nothing else may be shown while it is open.
+ */
+export function resolveMode(
+  mode: ComposerMode,
+  modes: readonly ComposerMode[],
+  lockedTo: ComposerMode | undefined,
+): ComposerMode {
+  if (lockedTo !== undefined && modes.includes(lockedTo)) return lockedTo
+  if (modes.includes(mode)) return mode
+  return modes.includes('reply') ? 'reply' : 'note'
+}
 
 /**
  * The ACCESSIBLE names — pinned copy, not decoration. Three e2e specs address
@@ -233,6 +254,10 @@ const KBD_CLASS =
 const HEAD_CLASS =
   'flex min-h-12 min-w-0 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b py-1 pr-3 pl-1.5'
 
+/** The head as the title bar of a phone's writing view. The review under it ends it. */
+const WRITING_HEAD_CLASS =
+  'flex min-h-13 min-w-0 shrink-0 items-center gap-1 px-4 py-1 in-data-[view-height=very-low]:min-h-11 in-data-[view-height=very-low]:py-0'
+
 /**
  * The bar itself: 44 px, taking the row's free width. With a reply to write it
  * is the region's one filled button, so answering reads as the next step.
@@ -398,11 +423,19 @@ function SaveStateGlyph({ status }: Readonly<{ status: ReplyAutosaveStatus }>) {
  * `Add a note…`. So the words stay, and the head wraps to fit them at 320.
  * The warn ink is the thread's `Internal note` label's (4.62:1 light, 9.16:1
  * dark on `--warn-muted`), so the two say private in the same voice.
+ *
+ * `reserved` keeps the widest state's room while there is nothing to say, so that the
+ * title beside it is not cut anew with every save.
  */
 function ComposerHeadState({
   mode,
   saveState,
-}: Readonly<{ mode: ComposerMode; saveState: ReplyAutosaveStatus | null }>): ReactNode {
+  reserved,
+}: Readonly<{
+  mode: ComposerMode
+  saveState: ReplyAutosaveStatus | null
+  reserved: boolean
+}>): ReactNode {
   if (mode === 'note') {
     return <p className="ml-auto text-xs font-medium text-warn">{NOTE_HEAD_STATE}</p>
   }
@@ -411,7 +444,8 @@ function ComposerHeadState({
     <p
       aria-live="polite"
       className={cn(
-        'flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground empty:sr-only',
+        'flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground',
+        reserved ? 'min-w-20 shrink-0 justify-end' : 'empty:sr-only',
         saveState === 'error' && 'text-negative',
       )}
     >
@@ -516,6 +550,12 @@ type ComposerModeRowProps = Readonly<{
   saveState: ReplyAutosaveStatus | null
   lockedTo?: ComposerMode
   lockedById?: string
+  /**
+   * Set in a phone's writing view, where the way back to the review and the title take the
+   * segment's place: a note is written beside the thread, not over it.
+   */
+  onBack?: () => void
+  title: ReactNode
 }>
 
 /**
@@ -532,10 +572,23 @@ export function ComposerModeRow({
   saveState,
   lockedTo,
   lockedById,
+  onBack,
+  title,
 }: ComposerModeRowProps): ReactNode {
   return (
-    <div className={cn(HEAD_CLASS, active === 'note' && 'border-warn-line')}>
-      {modes.length > 1 ? (
+    <div
+      className={
+        onBack
+          ? WRITING_HEAD_CLASS
+          : cn(HEAD_CLASS, active === 'note' && 'border-warn-line')
+      }
+    >
+      {onBack ? (
+        <>
+          <BackIconButton flush label="Back to review" onClick={onBack} />
+          {title}
+        </>
+      ) : modes.length > 1 ? (
         <ComposerSegment
           modes={modes}
           active={active}
@@ -543,14 +596,41 @@ export function ComposerModeRow({
           lockedById={lockedById}
         />
       ) : null}
-      {active === 'reply' && saveState !== null && (
+      {!onBack && active === 'reply' && saveState !== null && (
         <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
           <Globe2 aria-hidden="true" className="size-3.5" />
           Public on Google
         </span>
       )}
-      <ComposerHeadState mode={active} saveState={saveState} />
+      {/* An edit of a live reply saves nothing until it is confirmed. */}
+      <ComposerHeadState
+        mode={active}
+        saveState={saveState}
+        reserved={onBack !== undefined && lockedTo === undefined}
+      />
     </div>
+  )
+}
+
+/**
+ * Row 9's band. One line, and deliberately not a heading: the editor in the
+ * slot below titles itself, and a second `h2` saying the same thing would read
+ * as two sections. One text node, because the sentence is pinned copy.
+ */
+export function EditingBand({
+  id,
+  googleReplyAbsent,
+}: Readonly<{ id: string; googleReplyAbsent: boolean }>): ReactNode {
+  return (
+    <p
+      id={id}
+      className="flex shrink-0 items-center gap-2 rounded-md bg-muted px-3 py-2 text-xs font-medium"
+    >
+      <PenLine aria-hidden="true" className="size-3.5 shrink-0 text-primary" />
+      {googleReplyAbsent
+        ? 'Editing a removed reply · republishes to Google'
+        : 'Editing a live reply · republishes to Google'}
+    </p>
   )
 }
 
@@ -583,7 +663,7 @@ export type ComposerCollapsedRowProps = Readonly<{
  * locked: row 9's edit target forces the region open, so a collapsed composer
  * is by construction one with no edit in it. It carries no state slot either:
  * the bar is not the dock, and a collapsed composer has nothing in flight a
- * manager could have typed (the region latches open on the first focus).
+ * manager could have typed (words keep the region open, saved or not).
  *
  * Expanding from the segment IS wired here, per trigger and on `click` — the
  * bar's own pattern, one line above. It used to travel through the region's
@@ -624,11 +704,9 @@ export function ComposerCollapsedRow({
         type="button"
         variant={isReply ? 'default' : 'outline'}
         aria-label={isReply ? MODE_PLACEHOLDER.reply : undefined}
-        // The bar is the disclosure, and it is the only one: there is no
-        // control that collapses the region again, because a composer that
-        // could shut over a half-written reply is the defect row 15's bar is
-        // supposed to avoid, not a feature. So this is always `false` — the
-        // expanded region simply does not render it.
+        // Always `false`: the expanded region does not render the bar. Only
+        // `Back to review` folds the region again, and only over an empty box,
+        // so the bar never stands over a half-written reply.
         aria-expanded={false}
         data-private={isPrivate ? '' : undefined}
         onClick={() => onExpand(mode)}

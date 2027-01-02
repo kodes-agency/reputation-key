@@ -83,3 +83,21 @@ export function ReplyDraftWaiting({
     </section>
   )
 }
+
+/**
+ * The same three lines in a phone's writing view, over the empty field and in its place.
+ * They take no room and no press, so the manager can still start to write. The first one
+ * stands where the first line of the reply will.
+ */
+export function DraftWaitingLines() {
+  return (
+    <div className="pointer-events-none relative h-0 shrink-0">
+      <Skeleton
+        variant="reply-body"
+        role="img"
+        aria-label="Reply body is being written"
+        className="absolute inset-x-4 top-3.5 in-data-view-height:top-2"
+      />
+    </div>
+  )
+}

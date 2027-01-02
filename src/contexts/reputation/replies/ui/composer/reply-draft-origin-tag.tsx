@@ -6,6 +6,9 @@ import {
   DropdownMenuTrigger,
   MENU_COLLISION_PADDING_PX,
 } from '#/components/ui/dropdown-menu'
+import { cn } from '#/shared/class-names/utils'
+import { WRITING_LABEL_CLASS, WRITING_LABEL_GLYPH_CLASS } from './composer-dock-rows'
+import { useIsWritingView } from './composer-presentation'
 import { replyLanguageMenuEntries } from './reply-assist-language'
 import type { ReplyDraftOrigin } from './reply-draft-origin'
 import {
@@ -16,6 +19,7 @@ import {
 import type { ReplyLanguageChoices } from '#/contexts/reputation/replies/ui/use-reply-composer'
 import { Button } from '#/components/ui/button'
 import { ConfirmationDialog } from '#/components/ui/confirmation-dialog'
+import { PHONE_TOUCH_PAD } from '#/components/ui/touch-pad'
 
 type Props = Readonly<{
   origin: ReplyDraftOrigin
@@ -52,6 +56,14 @@ type Props = Readonly<{
 const TAG_CLASS =
   'inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 self-start px-3 pt-2.5 text-xs font-medium'
 
+/** A phone's writing view has the height for one line of it, on the 16 px edge. */
+const WRITING_TAG_CLASS = `inline-flex max-w-full min-w-0 items-start self-start pl-4 ${WRITING_LABEL_CLASS}`
+
+const TRIGGER_CLASS =
+  'rounded-sm text-(--accent) hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset focus-visible:outline-1 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-50'
+/** The line may not grow in the writing view, so the tap area is drawn around it. */
+const TRIGGER_SIZE = { dock: 'pb-0.5 max-md:min-h-11', writing: PHONE_TOUCH_PAD }
+
 function QuietPart({ text }: Readonly<{ text: string | null }>) {
   if (text === null) return null
   return (
@@ -63,8 +75,9 @@ function QuietPart({ text }: Readonly<{ text: string | null }>) {
 }
 
 function TagWords({ parts }: Readonly<{ parts: ReplyDraftOriginParts }>) {
+  const isWriting = useIsWritingView()
   return (
-    <span className="min-w-0 wrap-anywhere">
+    <span className={isWriting ? 'min-w-0 truncate' : 'min-w-0 wrap-anywhere'}>
       {parts.kind}
       <QuietPart text={parts.title} />
       <QuietPart text={parts.language} />
@@ -98,13 +111,15 @@ function TagWords({ parts }: Readonly<{ parts: ReplyDraftOriginParts }>) {
  * scroller, whose `overflow` clips anything drawn outside it, so an outer ring
  * lost its top and left edges (measured: a 3 px ring at the scrollport edge).
  *
- * Mobile: the trigger gets `max-md:min-h-11` so the one tappable thing
- * on this line is a 44 px target, and the menu's rows are 44 px like every
- * other assist menu row.
+ * Mobile: the one tappable thing on this line is a 44 px target (`TRIGGER_SIZE`), and the
+ * menu's rows are 44 px like every other assist menu row.
  */
 export function ReplyDraftOriginTag(props: Props) {
   const parts = replyDraftOriginParts(props.origin)
   const { languageChoices } = props
+  const isWriting = useIsWritingView()
+  const tagClass = isWriting ? WRITING_TAG_CLASS : TAG_CLASS
+  const glyphClass = isWriting ? WRITING_LABEL_GLYPH_CLASS : 'size-3.5 shrink-0'
   const choices = regenerateChoices(
     replyLanguageMenuEntries(languageChoices.options, languageChoices.selectedTag),
     props.origin.languageTag,
@@ -115,9 +130,9 @@ export function ReplyDraftOriginTag(props: Props) {
 
   if (!isMenu) {
     return (
-      <div className="flex flex-wrap items-center gap-2">
-        <p className={`${TAG_CLASS} text-foreground`}>
-          <Glyph aria-hidden="true" className="size-3.5 shrink-0" />
+      <div className={cn('flex items-center gap-2', isWriting ? 'pr-2' : 'flex-wrap')}>
+        <p className={cn(tagClass, 'text-foreground', isWriting && 'self-center')}>
+          <Glyph aria-hidden="true" className={glyphClass} />
           <TagWords parts={parts} />
         </p>
         {props.origin.kind === 'template' &&
@@ -159,11 +174,14 @@ export function ReplyDraftOriginTag(props: Props) {
       <DropdownMenuTrigger
         type="button"
         disabled={props.disabled}
-        className={`${TAG_CLASS} rounded-sm pb-0.5 text-(--accent) hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset focus-visible:outline-1 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-50 max-md:min-h-11`}
+        className={`${tagClass} ${TRIGGER_CLASS} ${TRIGGER_SIZE[isWriting ? 'writing' : 'dock']}`}
       >
-        <Glyph aria-hidden="true" className="size-3.5 shrink-0" />
+        <Glyph aria-hidden="true" className={glyphClass} />
         <TagWords parts={parts} />
-        <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
+        <ChevronDown
+          aria-hidden="true"
+          className={cn('size-3.5 shrink-0', isWriting && 'mt-0.5')}
+        />
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"

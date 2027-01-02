@@ -13,6 +13,7 @@ import {
   expectNeutralCounterAtTheByteLimit,
   openConfirmation,
 } from './reply-editor.stories.play'
+import { expectLeavingAsksFirst, LeaveTheReview, OPEN_REVIEW } from './leave-edit-story'
 import { withRole } from '../../../../../../.storybook/AuthedRouterDecorator'
 
 const onSave = fn(async (_text: string, _expectedRemovalRevision?: number) => undefined)
@@ -288,4 +289,22 @@ export const PublishedEditTrailingLineFeedOverTheLimit: Story = {
   play: async ({ canvas }) => {
     await expectBlockedOverTheByteLimit(canvas, '4097/4096')
   },
+}
+
+/** These words live only in the editor, so every way out of the review asks first. */
+export const LeavingAnEditAsksFirst: Story = {
+  decorators: [withRole('PropertyManager', { at: OPEN_REVIEW })],
+  args: {
+    reply: byteLimitReply('Thank you for staying with us.'),
+    isSaving: false,
+    onSave,
+    onCancel,
+  },
+  render: (args) => (
+    <>
+      <ReviewReplyPublishedEditor {...args} />
+      <LeaveTheReview />
+    </>
+  ),
+  play: ({ canvasElement }) => expectLeavingAsksFirst(canvasElement),
 }

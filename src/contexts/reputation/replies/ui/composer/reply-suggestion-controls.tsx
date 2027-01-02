@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { DropdownMenuItem } from '#/components/ui/dropdown-menu'
 import { Link } from '@tanstack/react-router'
 import { FileText, RotateCcw } from 'lucide-react'
@@ -23,7 +24,7 @@ type SuggestionMode = 'ai' | 'template'
  */
 export type ReplySuggestionProps = Omit<
   ReplyAiMenuProps & ReplyTemplateButtonProps & ReplyTemplateMenuItemsProps,
-  'isPrimary' | 'draftItems' | 'unavailableReasonId'
+  'isPrimary' | 'draftItems' | 'unavailableReasonId' | 'open' | 'onOpenChange'
 > &
   Readonly<{
     primaryMode: SuggestionMode
@@ -68,7 +69,9 @@ function DraftActionItems(props: ReplySuggestionProps) {
  * button to grey out.
  */
 export function ReplySuggestionTool(
-  props: ReplySuggestionProps & Readonly<{ unavailableReasonId: string }>,
+  props: ReplySuggestionProps &
+    Pick<ReplyAiMenuProps, 'open' | 'onOpenChange'> &
+    Readonly<{ unavailableReasonId: string }>,
 ) {
   if (props.primaryMode === 'template') return <ReplyTemplateButton {...props} />
   // On an adopted AI draft a tone rewrites it at once; elsewhere it only sets
@@ -91,6 +94,21 @@ export function ReplySuggestionMoreItems(props: ReplySuggestionProps) {
   return <ReplyTemplateMenuItems {...props} />
 }
 
+/** Why the first tool cannot be used, or why it is not AI. */
+export function unavailableToolReason(
+  props: Pick<
+    ReplySuggestionProps,
+    'primaryMode' | 'templateUnavailableReason' | 'aiUnavailableReason'
+  >,
+): string | null {
+  // Where the template is the first tool, what stops IT comes before why AI is
+  // not offered: it is the one the manager can do something about.
+  return (
+    (props.primaryMode === 'template' ? props.templateUnavailableReason : null) ??
+    props.aiUnavailableReason
+  )
+}
+
 /**
  * The lines under the row: why the first tool cannot be used or why it is not
  * AI, that a template is loading, and what went wrong with the last draft or
@@ -100,11 +118,7 @@ export function ReplySuggestionNotices(
   props: ReplySuggestionProps &
     Readonly<{ unavailableReasonId: string; showUnavailableReason: boolean }>,
 ) {
-  // Where the template is the first tool, what stops IT comes before why AI is
-  // not offered: it is the one the manager can do something about.
-  const reason =
-    (props.primaryMode === 'template' ? props.templateUnavailableReason : null) ??
-    props.aiUnavailableReason
+  const reason = unavailableToolReason(props)
   return (
     <>
       {props.showUnavailableReason && reason && (
@@ -138,23 +152,50 @@ export function ReplySuggestionNotices(
 }
 
 /**
- * The fixes made on the Property's AI settings page: what an account admin is
- * offered, and what anyone else is told to ask for.
+ * The settings that stop a draft: what someone who can change one is offered, and what
+ * anyone else is told to ask for.
  */
-const AI_SETTINGS_FIX: Readonly<
-  Record<
-    Exclude<ReplySuggestionFixTarget, 'public_display_name'>,
-    Readonly<{ action: string; askAdmin: string }>
-  >
-> = {
+const SUGGESTION_FIX = {
+  public_display_name: {
+    permission: 'portal.admin',
+    to: '/properties/$propertyId/settings/profile',
+    action: 'Set the public display name',
+    askAdmin: 'Ask an account admin to set this property’s public display name.',
+  },
   ai_settings: {
+    permission: 'ai.manage',
+    to: '/properties/$propertyId/settings/ai',
     action: 'Turn on AI replies',
     askAdmin: 'Ask an account admin to enable AI reply drafting for this property.',
   },
   ai_notice: {
+    permission: 'ai.manage',
+    to: '/properties/$propertyId/settings/ai',
     action: 'Review the AI notice',
-    askAdmin: 'Ask an account admin to confirm the updated AI notice.',
+    askAdmin: 'Ask an account admin to confirm it.',
   },
+} as const satisfies Record<ReplySuggestionFixTarget, unknown>
+
+/** The link to the setting, or whom to ask for it. */
+export function useSuggestionFix({
+  errorFixTarget,
+  propertyId,
+}: Pick<ReplySuggestionProps, 'errorFixTarget' | 'propertyId'>): Readonly<{
+  link: ReactNode
+  askAdmin: string | null
+}> {
+  const { can } = usePermissions()
+  if (errorFixTarget == null) return { link: null, askAdmin: null }
+  const fix = SUGGESTION_FIX[errorFixTarget]
+  if (!can(fix.permission)) return { link: null, askAdmin: fix.askAdmin }
+  return {
+    link: (
+      <Link to={fix.to} params={{ propertyId }}>
+        {fix.action}
+      </Link>
+    ),
+    askAdmin: null,
+  }
 }
 
 type SuggestionErrorLineProps = Pick<
@@ -174,18 +215,10 @@ type SuggestionErrorLineProps = Pick<
 
 /**
  * The row's error line: what went wrong, the choices a refusal leaves, and the
- * fix. It reads the two permissions itself because only the fix links need
- * them — a manager who cannot reach the setting is told who can. It is the
- * CONTENT of the row's status region, which stays mounted without it.
+ * fix. It is the CONTENT of the row's status region, which stays mounted without it.
  */
 function SuggestionErrorLine(props: SuggestionErrorLineProps) {
-  const { can } = usePermissions()
-  const canManagePortalBrand = can('portal.admin')
-  const canManageAi = can('ai.manage')
-  const aiSettingsFix =
-    props.errorFixTarget == null || props.errorFixTarget === 'public_display_name'
-      ? null
-      : AI_SETTINGS_FIX[props.errorFixTarget]
+  const { link, askAdmin } = useSuggestionFix(props)
   return (
     <>
       {props.templateError && <p>{props.templateError}</p>}
@@ -220,32 +253,12 @@ function SuggestionErrorLine(props: SuggestionErrorLineProps) {
           )}
         </div>
       )}
-      {props.errorFixTarget === 'public_display_name' &&
-        (canManagePortalBrand ? (
-          <Button asChild size="xs" touch variant="link">
-            <Link
-              to="/properties/$propertyId/settings/profile"
-              params={{ propertyId: props.propertyId }}
-            >
-              Set the public display name
-            </Link>
-          </Button>
-        ) : (
-          <p>Ask an account admin to set this property&rsquo;s public display name.</p>
-        ))}
-      {aiSettingsFix &&
-        (canManageAi ? (
-          <Button asChild size="xs" touch variant="link">
-            <Link
-              to="/properties/$propertyId/settings/ai"
-              params={{ propertyId: props.propertyId }}
-            >
-              {aiSettingsFix.action}
-            </Link>
-          </Button>
-        ) : (
-          <p>{aiSettingsFix.askAdmin}</p>
-        ))}
+      {link && (
+        <Button asChild size="xs" touch variant="link">
+          {link}
+        </Button>
+      )}
+      {askAdmin && <p>{askAdmin}</p>}
     </>
   )
 }

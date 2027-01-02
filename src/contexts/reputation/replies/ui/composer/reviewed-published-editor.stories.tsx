@@ -15,6 +15,8 @@ import {
   type PublishedEditPreview,
 } from './reviewed-published-editor'
 import type { PreviewReplyEdit } from './reviewed-published-editor-state'
+import { expectLeavingAsksFirst, LeaveTheReview, OPEN_REVIEW } from './leave-edit-story'
+import { Button } from '#/components/ui/button'
 import { withRole } from '../../../../../../.storybook/AuthedRouterDecorator'
 
 const SCREEN: ReviewedCycle = {
@@ -384,6 +386,32 @@ export const RefusedReviewShowsWhy: Story = story(
   },
 )
 
+let lateAnswer = Promise.withResolvers<never>()
+const answeredLate = mocks(() => lateAnswer.promise)
+
+/** A manager who moved on while the comparison ran keeps the focus where it is. */
+export const ALateRefusalLeavesTheFocusAlone: Story = {
+  ...story(answeredLate, async ({ canvasElement }) => {
+    await writeAndReview(canvasElement)
+    const elsewhere = within(canvasElement).getByRole('button', { name: 'Elsewhere' })
+    await userEvent.click(elsewhere)
+    lateAnswer.reject(new Error('refused'))
+    await waitFor(() => expect(reviewButton(canvasElement)).toBeEnabled())
+    // The focus is given back after the button is drawn.
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+    await expect(elsewhere).toHaveFocus()
+  }),
+  beforeEach: () => {
+    lateAnswer = Promise.withResolvers<never>()
+  },
+  render: (args) => (
+    <>
+      <ReviewedPublishedEditor {...args} />
+      <Button>Elsewhere</Button>
+    </>
+  ),
+}
+
 const mismatched = mocks((input) => ({
   ...ready([], EDITED)(input),
   expectedReply: { ...input.expectedReply, stateRevision: 6 },
@@ -495,3 +523,17 @@ export const UnfilledPlaceholderIsExplained: Story = story(
   },
   { text: 'Thank you, {guest_name}.' },
 )
+
+/** These words live only in the editor, so every way out of the review asks first. */
+export const LeavingAnEditAsksFirst: Story = {
+  ...story(mocks(ready([], EDITED)), ({ canvasElement }) =>
+    expectLeavingAsksFirst(canvasElement),
+  ),
+  decorators: [withRole('PropertyManager', { at: OPEN_REVIEW })],
+  render: (args) => (
+    <>
+      <ReviewedPublishedEditor {...args} />
+      <LeaveTheReview />
+    </>
+  ),
+}

@@ -62,6 +62,18 @@ export const Default: Story = {
   },
 }
 
+/** One star and the number, for a row with no room for five. It is heard as the scale is. */
+export const Compact: Story = {
+  args: { value: 3.5, compact: true, tone: 'rating' },
+  play: async ({ canvasElement }) => {
+    const glyphs = glyphClasses(canvasElement)
+    expect(glyphs).toHaveLength(1)
+    expect(glyphs[0]).toEqual(expect.arrayContaining(['fill-current', 'text-rating']))
+    expect(within(canvasElement).getByText('3.5')).toBeVisible()
+    expect(canvasElement).toHaveTextContent('3.5out of 5 stars')
+  },
+}
+
 /** 13 px glyphs — the thread's fact scale (plan row 10). Same sentence. */
 export const Small: Story = {
   args: { size: 'sm' },

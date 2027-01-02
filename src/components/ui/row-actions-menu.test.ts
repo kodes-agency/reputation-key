@@ -99,6 +99,21 @@ describe('RowActionsMenu trigger', () => {
     expect(html).not.toContain('lucide-ellipsis')
   })
 
+  it('falls back to the three dots where its bar has no room for the word', () => {
+    const html = render({
+      name: 'this reply',
+      triggerLabel: 'More',
+      iconBelow: '@narrow',
+    })
+
+    expect(html).toMatch(
+      /<svg[^>]*class="[^"]*lucide-ellipsis[^"]* hidden @max-\[23\.75rem\]:block"/u,
+    )
+    expect(html).toContain('<span class="@max-[23.75rem]:hidden">More</span>')
+    expect(html).toContain('@max-[23.75rem]:w-(--control-touch)')
+    expect(html).toContain('aria-label="More actions for this reply"')
+  })
+
   it('cannot be built without a name', () => {
     // @ts-expect-error the name is required: it is the trigger's accessible name
     const nameless: Props = { children: null }

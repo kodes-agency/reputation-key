@@ -1,19 +1,23 @@
 import { useId, type ReactNode } from 'react'
-import { ChevronDown, ShieldCheck, Sparkles } from 'lucide-react'
+import { ChevronDown, Languages, ShieldCheck, Sparkles } from 'lucide-react'
 import { Button } from '#/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu'
+import { useIsWritingView } from './composer-presentation'
 import { AssistSectionLabel } from './reply-assist-menu-parts'
+import { DraftWaitingLines } from './reply-draft-waiting'
 import { SITUATION_LABEL } from '../../../library/ui/reply-scenario-situations'
 import { languageDisplayName } from './reply-language-options'
 import type { PreviewState } from './reviewed-preview-session'
 import type { ReviewedSession } from './use-reviewed-editor'
 import type { ReviewedSuggestions } from './use-reviewed-suggestions'
+import { WritingSuggestion } from './writing-suggestion'
 
 type Controls = Readonly<{
   live: ReviewedSession
@@ -57,16 +61,47 @@ const inLanguage = (assist: ReviewedSuggestions, tag: Language) => () =>
 
 /**
  * Where a language must be chosen first nothing else on the screen asks for it,
- * so this stays a button in the tool row.
+ * so this stays a button in the tool row. In a phone's writing view it is the filled one
+ * while the box is empty, and a glyph once there are words; where nothing has to be chosen
+ * `Preview reply` takes its place. Over an emptied reply neither is filled: that one waits
+ * for the manager.
  */
-export function LocalReplyControl({ live, assist, disabled }: Controls) {
+export function LocalReplyControl({
+  live,
+  assist,
+  disabled,
+  hasText,
+  cleared,
+}: Controls & Readonly<{ hasText: boolean; cleared: boolean }>) {
+  const isWriting = useIsWritingView()
   const screen = localScreen(live)
-  if (!screen?.localReason || screen.targets.length === 0) return null
+  if (!screen) return null
+  const variant = isWriting && !hasText && !cleared ? 'default' : 'outline'
+  if (!screen.localReason)
+    return isWriting && !hasText ? (
+      <Button
+        type="button"
+        size="sm"
+        variant={variant}
+        disabled={disabled}
+        onClick={() => void assist.request()}
+      >
+        Preview reply
+      </Button>
+    ) : null
+  if (screen.targets.length === 0) return null
+  const isGlyph = isWriting && hasText
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" size="sm" variant="outline" disabled={disabled}>
-          Choose language
+        <Button
+          type="button"
+          size="sm"
+          variant={variant}
+          disabled={disabled}
+          aria-label={isGlyph ? 'Choose language' : undefined}
+        >
+          {isGlyph ? <Languages aria-hidden="true" /> : 'Choose language'}
           <ChevronDown aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
@@ -82,15 +117,23 @@ export function LocalReplyControl({ live, assist, disabled }: Controls) {
 }
 
 /** `Preview reply` and `Preview in`, in the reply's More menu. */
-export function LocalReplyItems({ live, assist, disabled }: Controls) {
+export function LocalReplyItems({
+  live,
+  assist,
+  disabled,
+  hasText,
+}: Controls & Readonly<{ hasText: boolean }>) {
+  const isButton = useIsWritingView() && !hasText
   const labelId = useId()
   const screen = localScreen(live)
   if (!screen || screen.localReason) return null
   return (
     <>
-      <DropdownMenuItem disabled={disabled} onSelect={() => void assist.request()}>
-        Preview reply
-      </DropdownMenuItem>
+      {!isButton && (
+        <DropdownMenuItem disabled={disabled} onSelect={() => void assist.request()}>
+          Preview reply
+        </DropdownMenuItem>
+      )}
       {screen.targets.length > 0 && (
         <DropdownMenuGroup aria-labelledby={labelId}>
           <AssistSectionLabel id={labelId}>Preview in</AssistSectionLabel>
@@ -109,26 +152,19 @@ export function LocalReplyItems({ live, assist, disabled }: Controls) {
   )
 }
 
-function LocalSuggestionNotice({
-  screen,
-}: {
-  screen: ReviewedSession['state']['base']['screen']
-}) {
+/** Why there is nothing to preview for this review, or null. */
+export function localSuggestionGap(
+  screen: ReviewedSession['state']['base']['screen'],
+): string | null {
   const code = screen.localReason
   if (!code || (code === 'choose_language' && screen.targets.length)) return null
-  const gap = code === 'choose_language'
-  return (
-    <p className="px-3 pt-2 text-sm text-muted-foreground">
-      {gap
-        ? screen.route === 'short_phrase'
-          ? reason.phrase_style_unavailable
-          : reason.unavailable
-        : reason[code]}
-    </p>
-  )
+  if (code !== 'choose_language') return reason[code]
+  return screen.route === 'short_phrase'
+    ? reason.phrase_style_unavailable
+    : reason.unavailable
 }
 
-function suggestionProgressText({
+export function suggestionProgressText({
   phase,
   step,
   reason: refusal,
@@ -184,16 +220,144 @@ function SuggestionProgress({
   )
 }
 
-export function ReviewedSuggestion({
+/** The suggestion on screen, with what a request for another one keeps of it. */
+function shownSuggestion({ suggestion }: ReviewedSession) {
+  const { visible, preview, request } = suggestion
+  if (!visible || !preview || !request) return null
+  return {
+    preview,
+    writer: preview.status === 'writer_preview',
+    options: {
+      target: preview.target,
+      targetTag: preview.languageTag,
+      tone: request.tone,
+      includeContact: request.includeContact,
+    },
+  }
+}
+
+/** Said where a suggestion is not in the language of the words it would replace. */
+export function languageChange(live: ReviewedSession): string | null {
+  const shown = shownSuggestion(live)
+  const saved = live.state.base.reply?.replyLanguageTag
+  return shown && saved && saved !== shown.preview.languageTag
+    ? 'The language changed. Check the signature and contact details in this version before using it.'
+    : null
+}
+
+type SuggestionControls = Controls & Readonly<{ draftDescriptionId?: string }>
+
+/** The choices of `Adjust draft`: another situation, or the contact details. */
+function AdjustDraftItems({
   live,
   assist,
   disabled,
   draftDescriptionId,
-}: Controls & Readonly<{ draftDescriptionId?: string }>) {
+}: SuggestionControls) {
+  const shown = shownSuggestion(live)
+  if (!shown) return null
+  const { preview, options } = shown
+  return (
+    <>
+      {preview.overrides.map((option) => (
+        <DropdownMenuItem
+          key={option}
+          disabled={disabled}
+          aria-describedby={draftDescriptionId}
+          onSelect={() =>
+            void assist.request({ ...options, trigger: 'override', override: option })
+          }
+        >
+          {SITUATION_LABEL[option]}
+        </DropdownMenuItem>
+      ))}
+      {[false, true].map((includeContact) => (
+        <DropdownMenuItem
+          key={String(includeContact)}
+          disabled={disabled}
+          aria-describedby={draftDescriptionId}
+          onSelect={() =>
+            void assist.request({ ...options, trigger: 'contact', includeContact })
+          }
+        >
+          {includeContact ? 'Use confirmed contact if available' : 'Omit contact details'}
+        </DropdownMenuItem>
+      ))}
+    </>
+  )
+}
+
+/** In a phone's writing view these stand in More, over the templates. */
+export function SuggestionMoreItems(props: SuggestionControls) {
+  const isWriting = useIsWritingView()
+  const labelId = useId()
+  const shown = shownSuggestion(props.live)
+  if (!isWriting || !shown) return null
+  return (
+    <>
+      <DropdownMenuItem
+        disabled={props.disabled}
+        aria-describedby={props.draftDescriptionId}
+        onSelect={() =>
+          void props.assist.request({ ...shown.options, trigger: 'try_again' })
+        }
+      >
+        Try again
+      </DropdownMenuItem>
+      {shown.writer && (
+        <DropdownMenuGroup aria-labelledby={labelId}>
+          <AssistSectionLabel id={labelId}>Adjust draft</AssistSectionLabel>
+          <AdjustDraftItems {...props} />
+        </DropdownMenuGroup>
+      )}
+      <DropdownMenuSeparator />
+    </>
+  )
+}
+
+/**
+ * The same in a phone's writing view: a suggestion stands where the text stands, AI at work
+ * leaves three lines in an empty box, and the row and its message say the rest.
+ */
+function WritingReviewedSuggestion({
+  live,
+  hasText,
+}: Readonly<{ live: ReviewedSession; hasText: boolean }>) {
+  const shown = shownSuggestion(live)
+  const { suggestion } = live
+  const isRunning = suggestion.visible && suggestion.phase === 'running'
+  return (
+    <>
+      <p role="status" className="sr-only">
+        {isRunning ? suggestionProgressText(suggestion) : ''}
+      </p>
+      {isRunning && !hasText && <DraftWaitingLines />}
+      {shown && (
+        <WritingSuggestion
+          isAi={shown.writer}
+          language={languageDisplayName(shown.preview.languageTag)}
+          languageTag={shown.preview.languageTag}
+          situation={SITUATION_LABEL[shown.preview.scenario]}
+          replaces={hasText}
+        >
+          {shown.preview.text}
+        </WritingSuggestion>
+      )}
+    </>
+  )
+}
+
+export function ReviewedSuggestion(
+  props: SuggestionControls & Readonly<{ hasText: boolean }>,
+) {
+  const { live, assist, disabled, draftDescriptionId } = props
+  const isWriting = useIsWritingView()
   const { suggestion, session, state } = live
-  const { phase, visible, preview, request } = suggestion
-  const { screen, reply } = state.base
-  if (!visible) return <LocalSuggestionNotice screen={screen} />
+  if (isWriting) return <WritingReviewedSuggestion live={live} hasText={props.hasText} />
+  if (!suggestion.visible) {
+    const gap = localSuggestionGap(state.base.screen)
+    return gap && <p className="px-3 pt-2 text-sm text-muted-foreground">{gap}</p>
+  }
   const dismiss = (
     <Button
       size="sm"
@@ -202,20 +366,14 @@ export function ReviewedSuggestion({
       disabled={disabled}
       onClick={session.dismiss}
     >
-      {phase === 'running' ? 'Stop' : 'Dismiss'}
+      {suggestion.phase === 'running' ? 'Stop' : 'Dismiss'}
     </Button>
   )
-  if (!preview || !request)
+  const shown = shownSuggestion(live)
+  if (!shown)
     return <SuggestionProgress live={live} disabled={disabled} dismiss={dismiss} />
-  const writer = preview.status === 'writer_preview'
-  const newLanguage =
-    reply?.replyLanguageTag && reply.replyLanguageTag !== preview.languageTag
-  const options = {
-    target: preview.target,
-    targetTag: preview.languageTag,
-    tone: request.tone,
-    includeContact: request.includeContact,
-  }
+  const { preview, writer, options } = shown
+  const newLanguage = languageChange(live)
   return (
     <div className="px-3 pt-2.5">
       <section
@@ -236,12 +394,7 @@ export function ReviewedSuggestion({
             · {SITUATION_LABEL[preview.scenario]}
           </span>
         </div>
-        {newLanguage && (
-          <p className="text-sm text-muted-foreground">
-            The language changed. Check the signature and contact details in this version
-            before using it.
-          </p>
-        )}
+        {newLanguage && <p className="text-sm text-muted-foreground">{newLanguage}</p>}
         <div
           lang={preview.languageTag}
           dir="auto"
@@ -283,45 +436,7 @@ export function ReviewedSuggestion({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start">
-                {preview.overrides.map((option) => (
-                  <DropdownMenuItem
-                    key={option}
-                    aria-describedby={draftDescriptionId}
-                    onSelect={() =>
-                      void assist.request({
-                        ...options,
-                        trigger: 'override',
-                        override: option,
-                      })
-                    }
-                  >
-                    {SITUATION_LABEL[option]}
-                  </DropdownMenuItem>
-                ))}
-                <DropdownMenuItem
-                  aria-describedby={draftDescriptionId}
-                  onSelect={() =>
-                    void assist.request({
-                      ...options,
-                      trigger: 'contact',
-                      includeContact: false,
-                    })
-                  }
-                >
-                  Omit contact details
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  aria-describedby={draftDescriptionId}
-                  onSelect={() =>
-                    void assist.request({
-                      ...options,
-                      trigger: 'contact',
-                      includeContact: true,
-                    })
-                  }
-                >
-                  Use confirmed contact if available
-                </DropdownMenuItem>
+                <AdjustDraftItems {...props} />
               </DropdownMenuContent>
             </DropdownMenu>
           )}

@@ -1,7 +1,7 @@
 // What the composer's stories share: the two menus of the reply box's tool row
 // (each helper opens its menu and returns the queries inside it), a line the
 // manager can read, and an answer that waits for the play.
-import { expect, userEvent, waitFor, within } from 'storybook/test'
+import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test'
 
 type Queries = ReturnType<typeof within>
 
@@ -53,4 +53,16 @@ export function heldAnswer<T>() {
     resolve: (value: T) => held().resolve(value),
     reject: () => held().reject(new Error('The request failed')),
   }
+}
+
+/**
+ * Fills the field and leaves the focus in it, for a play that opens a menu
+ * straight from there. Not typed with `userEvent`: that sends a `change` event of
+ * its own when a field it typed in loses the focus, and a menu takes the focus
+ * while React is still mounting it, where the nested event is an `act` warning.
+ */
+export async function fillAndStay(field: HTMLElement, value: string) {
+  await userEvent.click(field)
+  await fireEvent.change(field, { target: { value } })
+  expect(field).toHaveFocus()
 }

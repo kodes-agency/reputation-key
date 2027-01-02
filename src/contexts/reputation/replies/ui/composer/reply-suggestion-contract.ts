@@ -149,7 +149,7 @@ export const replySuggestionUnavailableMessage = (code: string): string => {
     return 'Set a property default reply language in property settings before loading a template.'
   if (code === 'not_authorized') return 'AI is off for this property.'
   if (code === 'consent_renewal_required')
-    return 'The AI notice for this property was updated. AI drafting is paused until it is confirmed.'
+    return 'AI drafting is paused until the updated AI notice is confirmed.'
   if (code === 'source_changed') return 'The review changed. Reload and try again.'
   if (code === 'brand_profile_unavailable')
     return "Reply suggestions need this property's public display name before they can be generated."

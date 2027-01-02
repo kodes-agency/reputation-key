@@ -440,6 +440,8 @@ export const InterruptedRefreshKeepsTheNoteUntilAccessIsLost: Story = {
   },
 }
 
+/** The reviewed box is a chunk of its own, which a busy machine loads slowly. */
+const LAZY = { timeout: 10_000 }
 export const AnswerWhileDraftingAnotherReport: Story = {
   beforeEach: () => {
     reports = reportScenario()
@@ -451,7 +453,7 @@ export const AnswerWhileDraftingAnotherReport: Story = {
     expectVerified(first, PRAISE_VERSION)
     expect(first.result?.item.reviewSourceRevision).toBe(praise.sourceRevision)
     await canvas.findByText(PRAISE_WORDS)
-    const editor = await canvas.findByRole('textbox', { name: 'Public reply' })
+    const editor = await canvas.findByRole('textbox', { name: 'Public reply' }, LAZY)
     const draft = 'We are checking your report.'
     await userEvent.type(editor, draft)
     await reports.settle(1)

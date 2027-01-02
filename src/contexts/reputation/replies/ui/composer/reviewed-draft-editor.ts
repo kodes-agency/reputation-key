@@ -299,9 +299,20 @@ export function createReviewedDraftEditor(
       return false
     }
   }
+  /** What has to come after a save waits for the one recorded here. */
+  async function sendSave(pending: Pending): Promise<boolean> {
+    const saved = send(pending)
+    writing = saved
+    try {
+      return await saved
+    } finally {
+      if (writing === saved) writing = null
+    }
+  }
   async function flush(): Promise<boolean> {
     clearTimeout(timer)
-    if (writing && !(await writing)) return false
+    // More than one may wait, and the first to go on may save again.
+    while (writing) if (!(await writing)) return false
     if (retired || state.busy || !usable(state.problem)) return false
     if (!state.dirty) return true
     const before = state.base
@@ -317,18 +328,12 @@ export function createReviewedDraftEditor(
         replyLanguageTag: before.reply?.replyLanguageTag ?? null,
       },
     }
-    const saved = send(pending)
-    writing = saved
-    try {
-      return await saved
-    } finally {
-      if (writing === saved) writing = null
-    }
+    return sendSave(pending)
   }
   async function retrySave() {
     const heldCommand = retry
     if (!heldCommand || state.busy || retired || state.problem !== 'retry') return false
-    return send(heldCommand)
+    return sendSave(heldCommand)
   }
   async function current(
     before: ReviewedBase,
@@ -412,8 +417,11 @@ export function createReviewedDraftEditor(
   }
 
   async function submit() {
+    // Words typed while the press waits for a save were not the ones it was for.
+    const pressed = edits
     if (
       !(await flush()) ||
+      pressed !== edits ||
       state.dirty ||
       !state.base.reply ||
       state.base.reply.warnings.length ||

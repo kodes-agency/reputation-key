@@ -243,6 +243,9 @@ export function interruptedReply(
     const copy = () => canvas.queryByRole('textbox', { name: 'Unsaved public reply' })
     if (scenario === 'clean' || scenario === 'refused') expect(copy()).toBeNull()
     else expect(copy()).toHaveValue(local)
+    // The writing view goes with the detail, so the way out is back beside the error.
+    if (scenario === 'phone')
+      expect(canvas.getByRole('button', { name: 'Back to list' })).toBeVisible()
     if (!delayed) save.resolve()
     if (duringOutage && !delayed) {
       // The next detail will show our own older words. Keep any queued
@@ -306,6 +309,14 @@ export function interruptedReply(
       })
     } else {
       expect(await canvas.findByText('Not saved')).toBeVisible()
+      if (scenario === 'phone') {
+        // A keyboard focus opens the writing view, where the button stands elsewhere.
+        canvas.getByRole('button', retrySave).focus()
+        expect(
+          await canvas.findByRole('button', { name: 'Back to review' }),
+        ).toBeVisible()
+        expect(canvas.getByRole('button', retrySave)).toHaveFocus()
+      }
       const button = await canvas.findByRole('button', retrySave)
       expect(button).toBeVisible()
       expect(button).toBeEnabled()

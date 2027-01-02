@@ -24,7 +24,7 @@ import {
   heldAnswer,
   openMore,
 } from './reply-tools.stories.play'
-import { useReviewedLibraryMenu } from './reviewed-library-menu'
+import { LibraryStatusLine, useReviewedLibraryMenu } from './reviewed-library-menu'
 import { withRole } from '../../../../../../.storybook/AuthedRouterDecorator'
 
 import {
@@ -139,7 +139,8 @@ function Harness(props: HarnessProps) {
       >
         {library.items}
       </RowActionsMenu>
-      {library.outside}
+      {library.confirmation}
+      <LibraryStatusLine status={library.status} />
       <p data-testid="draft">{state.text}</p>
     </div>
   )

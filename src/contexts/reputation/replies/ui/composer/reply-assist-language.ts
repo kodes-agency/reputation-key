@@ -205,5 +205,10 @@ export function offersTemplateSwitch(
 export function unresolvedLanguageSubmitReason(hasPropertyDefault: boolean): string {
   return hasPropertyDefault
     ? 'This reply has no language yet. Choose a reply language to save and send it.'
-    : 'This reply has no language yet. Draft with AI to detect the review’s language, or set a property reply language, to save and send it.'
+    : 'This reply has no language yet. Draft with AI or set the property’s reply language.'
+}
+
+/** The button that opens the languages, by what can be done there. */
+export function languageAction(options: ReadonlyArray<ReplyLanguageOption>): string {
+  return hasPropertyDefaultOption(options) ? 'Choose language' : 'Set language'
 }
