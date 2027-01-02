@@ -173,7 +173,7 @@ describe('PortalEditorNav', () => {
       // A row of the plain list ends with the arrow of a page that opens.
       expect(html.match(/lucide-chevron-right/gu)).toHaveLength(9)
       for (const section of ALL) {
-        expect(html).toContain(SUMMARIES[section].text.replace('&', '&amp;'))
+        expect(html).toContain(SUMMARIES[section].text.replaceAll('&', '&amp;'))
       }
       expect(html).not.toContain('aria-current')
       expect(html).toContain('Edits stay in this draft until you publish.')
