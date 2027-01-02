@@ -3,7 +3,12 @@
 // snake_case columns, camelCase field names.
 
 import { sql } from 'drizzle-orm'
-import { createdAtColumn, updatedAtColumn, deletedAtColumn } from '../columns'
+import {
+  createdAtColumn,
+  updatedAtColumn,
+  deletedAtColumn,
+  timezoneColumn,
+} from '../columns'
 import { googleConnections } from './google-connection.schema'
 import { REPLY_LANGUAGE_TAG_SQL_PATTERN } from '../../reply-language-catalogue'
 import {
@@ -26,7 +31,7 @@ export const properties = pgTable(
     organizationId: varchar('organization_id', { length: 255 }).notNull(),
     name: varchar('name', { length: 100 }).notNull(),
     slug: varchar('slug', { length: 64 }).notNull(),
-    timezone: varchar('timezone', { length: 64 }).notNull(),
+    timezone: timezoneColumn('timezone').notNull(),
     // Tenant-confirmed canonical BCP 47 tag used as the default language for
     // public review replies (for example, bg-Cyrl-BG). Nullable for legacy
     // properties that have not chosen a reply language yet.

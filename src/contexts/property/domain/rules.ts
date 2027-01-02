@@ -7,7 +7,7 @@
 // pure validation rules.
 import { ok, err } from '#/shared/domain'
 import type { Result } from '#/shared/domain'
-import { isValidIanaTimezone } from '#/shared/domain/timezones'
+import { isValidIanaTimezone, modernTimezone } from '#/shared/domain/timezones'
 import type { PropertyError } from './errors'
 import { propertyError } from './errors'
 
@@ -40,10 +40,10 @@ export const validatePropertyName = (name: string): Result<string, PropertyError
 
 // ── Timezone validation ────────────────────────────────────────────
 
-/** Validate that a timezone string is a recognized IANA timezone. */
+/** A recognized IANA timezone, answered under its modern name. */
 export const validateTimezone = (tz: string): Result<string, PropertyError> => {
   if (isValidIanaTimezone(tz)) {
-    return ok(tz)
+    return ok(modernTimezone(tz))
   }
   return err(propertyError('invalid_timezone', `Unknown timezone: ${tz}`))
 }

@@ -303,6 +303,25 @@ describe.sequential('processing profile rebuild through PostgreSQL', () => {
     }
   })
 
+  // A Debian PostgreSQL, which CI runs, does not know the old name and gives no
+  // local date for it, so every review was skipped and the Property counted as done.
+  it('moves the reviews of a Property whose zone is stored under its old name', async () => {
+    const version = await rollover('Asia/Kolkata')
+    await db.execute(
+      sql`UPDATE ai_property_processing_profiles SET timezone = 'Asia/Calcutta' WHERE property_id = ${IDS.propertyId}`,
+    )
+
+    await createAiProfileRebuild(db).sweep()
+
+    const rebuilt = await facts(version)
+    expect(rebuilt?.coverage.awaitingAnalysisCount).toBe(0)
+    expect(rebuilt?.reviews.map((row) => row.localDate)).toEqual([
+      '2026-10-20',
+      '2026-10-20',
+      '2026-10-20',
+    ])
+  })
+
   it('abandons an obsolete rebuild and resumes the newest profile after a second rollover', async () => {
     const first = await rollover()
     await createAiProfileRebuild(db).rebuildProperty(scope(first), 1)

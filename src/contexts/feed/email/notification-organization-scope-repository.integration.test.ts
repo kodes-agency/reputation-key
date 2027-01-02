@@ -19,6 +19,18 @@ describe('representativeTimezone', () => {
     ).toBe('Europe/London')
   })
 
+  it('counts the old and the modern name of a zone as one, and answers with the modern', () => {
+    expect(
+      representativeTimezone([
+        { timezone: 'Europe/Sofia' },
+        { timezone: 'Asia/Calcutta' },
+        { timezone: 'Europe/Sofia' },
+        { timezone: 'Asia/Kolkata' },
+        { timezone: 'Asia/Calcutta' },
+      ]),
+    ).toBe('Asia/Kolkata')
+  })
+
   it('returns null when the organization has no active property', () => {
     expect(representativeTimezone([])).toBeNull()
   })

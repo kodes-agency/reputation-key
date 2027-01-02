@@ -44,6 +44,15 @@ describe('buildGoogleImportedProperty', () => {
     })
   })
 
+  it('takes the modern name of a zone confirmed under its old one', () => {
+    const property = buildGoogleImportedProperty({
+      ...BASE_INPUT,
+      timezone: 'America/Louisville',
+    })
+
+    expect(property.timezone).toBe('America/Kentucky/Louisville')
+  })
+
   it('keeps the category Google gave the location, stamped with the import time', () => {
     const property = buildGoogleImportedProperty({
       ...BASE_INPUT,

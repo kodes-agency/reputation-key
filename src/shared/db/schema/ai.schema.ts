@@ -28,6 +28,7 @@ import {
   REVIEW_ATTENTION_LEVELS_V2,
   REVIEW_URGENT_REASONS_V3,
 } from '../../analysis/review-analysis-v3'
+import { timezoneColumn } from '../columns'
 import { NORMALIZATION_FLAGS } from './ai-normalization-flags'
 import { materialReviewRevisions, reviews } from './review.schema'
 import type {
@@ -46,7 +47,7 @@ export const aiPropertyProcessingProfiles = pgTable(
     propertyId: uuid('property_id').primaryKey(),
     organizationId: varchar('organization_id', { length: 255 }).notNull(),
     countryCode: varchar('country_code', { length: 2 }).notNull(),
-    timezone: varchar('timezone', { length: 64 }).notNull(),
+    timezone: timezoneColumn('timezone').notNull(),
     processingRegion: varchar('processing_region', { length: 20 }).notNull(),
     routingPolicyVersion: integer('routing_policy_version').notNull(),
     providerDeploymentProfileVersion: varchar('provider_deployment_profile_version', {

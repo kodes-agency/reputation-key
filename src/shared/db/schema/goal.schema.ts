@@ -96,6 +96,9 @@ export const goalProgramVersions = pgTable(
       scale: 10,
       mode: 'number',
     }).notNull(),
+    // Read from the Property, so already under its modern name. Not a `timezoneColumn`:
+    // a month repeats the text its version stores, and the trigger on the month
+    // refuses any other spelling.
     propertyTimezone: varchar('property_timezone', { length: 64 }).notNull(),
     effectiveFrom: timestamp('effective_from', { withTimezone: true }).notNull(),
     effectiveTo: timestamp('effective_to', { withTimezone: true }),

@@ -1,6 +1,10 @@
 import { useMemo } from 'react'
 import { timezonesForCountry } from '#/shared/domain/country-timezones'
-import { isValidIanaTimezone, VALID_TIMEZONES } from '#/shared/domain/timezones'
+import {
+  isValidIanaTimezone,
+  modernTimezone,
+  VALID_TIMEZONES,
+} from '#/shared/domain/timezones'
 import { describeTimezone, timezoneSearchTerms } from '#/shared/format/timezone-display'
 import {
   SearchableSelect,
@@ -84,15 +88,16 @@ function timezoneGroups(countryCode: string | null | undefined, value: string) {
 export function TimezoneCombobox({
   countryCode,
   placeholder = 'Choose a timezone',
+  value,
   ...props
 }: Props) {
-  const groups = useMemo(
-    () => timezoneGroups(countryCode, props.value),
-    [countryCode, props.value],
-  )
+  // The list holds modern names, so an old one selects the same zone in it.
+  const zone = modernTimezone(value)
+  const groups = useMemo(() => timezoneGroups(countryCode, zone), [countryCode, zone])
   return (
     <SearchableSelect
       {...props}
+      value={zone}
       groups={groups}
       placeholder={placeholder}
       searchPlaceholder="Search a city, region or UTC offset"

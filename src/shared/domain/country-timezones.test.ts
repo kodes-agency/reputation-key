@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { defaultTimezoneForCountry, timezonesForCountry } from './country-timezones'
-import { isValidIanaTimezone } from './timezones'
+import { isValidIanaTimezone, modernTimezone } from './timezones'
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 const EVERY_TWO_LETTER_CODE = [...LETTERS].flatMap((first) =>
@@ -28,11 +28,12 @@ describe('country timezones', () => {
     expect(defaultTimezoneForCountry('DE')).toBeNull()
   })
 
-  it('stores a zone in the spelling the timezone validator accepts', () => {
-    // zone.tab names this zone Asia/Kolkata; the validator's runtime lists the
-    // CLDR-canonical alias, and a default the validator rejects is no default.
-    expect(defaultTimezoneForCountry('IN')).toBe('Asia/Calcutta')
-    expect(defaultTimezoneForCountry('VN')).toBe('Asia/Saigon')
+  it('offers a zone under its modern name, the one the database knows', () => {
+    expect(defaultTimezoneForCountry('IN')).toBe('Asia/Kolkata')
+    expect(defaultTimezoneForCountry('VN')).toBe('Asia/Ho_Chi_Minh')
+    expect(timezonesForCountry('US')).toContain('America/Indiana/Indianapolis')
+    expect(timezonesForCountry('US')).toContain('America/Kentucky/Louisville')
+    expect(timezonesForCountry('UA')).toEqual(['Europe/Kyiv', 'Europe/Simferopol'])
   })
 
   it('normalizes the country code before looking it up', () => {
@@ -59,7 +60,10 @@ describe('country timezones', () => {
       expect(Object.isFrozen(zones)).toBe(true)
       expect([...zones].sort()).toEqual(zones)
       expect(new Set(zones).size).toBe(zones.length)
-      for (const zone of zones) expect(isValidIanaTimezone(zone)).toBe(true)
+      for (const zone of zones) {
+        expect(isValidIanaTimezone(zone)).toBe(true)
+        expect(modernTimezone(zone)).toBe(zone)
+      }
     }
     // tzdata 2026c zone.tab: 418 rows across 247 countries. A lower count here
     // means the runtime stopped accepting a stored spelling: regenerate the table.

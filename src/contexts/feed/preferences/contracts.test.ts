@@ -30,8 +30,8 @@ describe('notificationUserSettingsDto', () => {
 
   // Runtimes spell some zones differently: Safari and Firefox list the current
   // IANA names, while Node (the server) and Chrome list the older ones
-  // (Asia/Calcutta, Europe/Kiev). A zone picked in the browser must pass the
-  // server's check, not only the browser's own list.
+  // (Asia/Calcutta, Europe/Kiev). The pickers offer the current names, but a
+  // browser still reports its own zone under the old one, so both must pass.
   it.each([
     'Asia/Kolkata',
     'Europe/Kyiv',
@@ -41,7 +41,7 @@ describe('notificationUserSettingsDto', () => {
     'America/Argentina/Buenos_Aires',
     'Asia/Calcutta',
     'Europe/Kiev',
-  ])('accepts a zone in either spelling the pickers offer: %s', (timezone) => {
+  ])('accepts a zone in either spelling: %s', (timezone) => {
     expect(notificationUserSettingsDto.safeParse({ timezone })).toEqual({
       success: true,
       data: { timezone },

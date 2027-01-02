@@ -135,6 +135,11 @@ describe('validateTimezone', () => {
     expect(validateTimezone('UTC').isOk()).toBe(true)
   })
 
+  it('answers with the modern name of a zone given under its old one', () => {
+    expect(validateTimezone('Asia/Calcutta')._unsafeUnwrap()).toBe('Asia/Kolkata')
+    expect(validateTimezone('Asia/Kolkata')._unsafeUnwrap()).toBe('Asia/Kolkata')
+  })
+
   it('rejects unknown timezones', () => {
     const result = validateTimezone('Invalid/Zone')
     expect(result.isErr()).toBe(true)

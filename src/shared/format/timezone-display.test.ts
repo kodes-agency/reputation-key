@@ -51,4 +51,20 @@ describe('timezone display', () => {
       '-4',
     ])
   })
+
+  it.each([
+    ['Asia/Ho_Chi_Minh', 'Saigon'],
+    ['Asia/Kolkata', 'Calcutta'],
+    ['Europe/Kyiv', 'Kiev'],
+    ['Asia/Yangon', 'Rangoon'],
+    ['America/Nuuk', 'Godthab'],
+    ['Asia/Kathmandu', 'Katmandu'],
+    ['Pacific/Chuuk', 'Truk'],
+    ['Pacific/Pohnpei', 'Ponape'],
+    ['Pacific/Kanton', 'Enderbury'],
+  ])('lets a search find %s by its old name, %s', (timezone, oldCity) => {
+    const terms = timezoneSearchTerms(describeTimezone(timezone, SUMMER))
+
+    expect(terms.some((term) => term.includes(oldCity))).toBe(true)
+  })
 })

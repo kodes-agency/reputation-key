@@ -3,6 +3,8 @@
 // display splits the id into a city and a region and adds the current UTC
 // offset, so a list reads "New York (UTC−4)" under "America".
 
+import { oldTimezone } from '#/shared/domain/timezones'
+
 /** A true minus sign, so an offset never reads as a hyphen. */
 const MINUS = '\u2212'
 const TWO_DIGITS = /^\d{2}$/
@@ -74,11 +76,14 @@ export function describeTimezone(
 }
 
 /**
- * Words a search should match besides the label: the raw id, and the offset as
- * people type it ("UTC-4", "GMT-4", "-4").
+ * Words a search should match besides the label: the raw id, the zone's old
+ * name, whose city people still type ("Saigon"), and the offset as they type it
+ * ("UTC-4", "GMT-4", "-4").
  */
 export function timezoneSearchTerms(display: TimezoneDisplay): readonly string[] {
   const terms = [display.id, display.city]
+  const oldName = oldTimezone(display.id)
+  if (oldName) terms.push(oldName)
   if (display.region) terms.push(display.region)
   if (display.offset) {
     const ascii = display.offset.replace(MINUS, '-')

@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import type { Database } from '#/shared/db'
+import { modernTimezone } from '#/shared/domain/timezones'
 import type {
   StaffSelfReader,
   StaffSelfParticipation,
@@ -51,7 +52,12 @@ export const createStaffSelfReader = (
       linkId: link.id,
       participantId: link.participantId,
       noticeVersion: link.noticeVersion,
-      participations: rows.rows as StaffSelfParticipation[],
+      // Staff results hand the zone back to PostgreSQL, which may not know the
+      // old name a row still stores.
+      participations: (rows.rows as StaffSelfParticipation[]).map((participation) => ({
+        ...participation,
+        timezone: modernTimezone(participation.timezone),
+      })),
     }
   },
   acknowledge: async (organizationId, userId, version) => {

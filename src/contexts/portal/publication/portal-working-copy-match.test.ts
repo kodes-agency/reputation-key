@@ -317,6 +317,18 @@ describe('workingCopyMatchesSnapshot', () => {
     expect(workingCopyMatchesSnapshot(plain, snapshotOf(plain))).toBe(true)
   })
 
+  // A snapshot is never rewritten, so one published under the old name keeps it.
+  it('matches a page published under the old name of the same time zone', () => {
+    const published = snapshotOf({ ...SOURCE, timeZone: 'Asia/Calcutta' })
+
+    expect(
+      workingCopyMatchesSnapshot({ ...SOURCE, timeZone: 'Asia/Kolkata' }, published),
+    ).toBe(true)
+    expect(
+      workingCopyMatchesSnapshot({ ...SOURCE, timeZone: 'Asia/Dhaka' }, published),
+    ).toBe(false)
+  })
+
   it.each(MOVES)('reports a change to %s', (_name, moved) => {
     expect(workingCopyMatchesSnapshot(moved, snapshotOf(SOURCE))).toBe(false)
   })

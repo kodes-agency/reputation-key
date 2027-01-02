@@ -18,6 +18,7 @@
 // Both come from one query, because the digest resolves them together per org.
 
 import type { Pool } from 'pg'
+import { modernTimezone } from '#/shared/domain/timezones'
 import { activePropertyCondition } from '../notify/active-property.server'
 
 export type NotificationOrganizationScope = Readonly<{
@@ -40,14 +41,16 @@ type PropertyRow = Readonly<{
 /**
  * Modal timezone, ties broken by the row order the query imposes (oldest
  * property first). Deterministic: the same org always yields the same zone, so
- * a digest cannot drift between sweeps.
+ * a digest cannot drift between sweeps. The rows come from raw SQL, so one zone
+ * may still be stored under two names.
  */
 export function representativeTimezone(
   rows: ReadonlyArray<Readonly<{ timezone: string }>>,
 ): string | null {
   const counts = new Map<string, number>()
   for (const row of rows) {
-    counts.set(row.timezone, (counts.get(row.timezone) ?? 0) + 1)
+    const timezone = modernTimezone(row.timezone)
+    counts.set(timezone, (counts.get(timezone) ?? 0) + 1)
   }
   let winner: string | null = null
   let best = 0

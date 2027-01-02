@@ -100,6 +100,25 @@ describe('Google import v2 DTOs', () => {
     ).toBe(false)
   })
 
+  it.each(['Asia/Calcutta', 'Asia/Kolkata'])('accepts a zone named %s', (timezone) => {
+    const profile = { timezone, confirmed: true, updateExistingProfile: false }
+
+    expect(
+      startPropertyImportInputSchema.safeParse({
+        requestId: '00000000-0000-4000-8000-000000000001',
+        confirmation: 'apply',
+        items: [
+          {
+            candidateRef: CANDIDATE_A,
+            action: 'relink',
+            existingPropertyId: '00000000-0000-4000-8000-000000000002',
+            profile,
+          },
+        ],
+      }).success,
+    ).toBe(true)
+  })
+
   it('requires only editable profile fields when reviewing a relink', () => {
     const base = {
       candidateId: 'candidate-a',
