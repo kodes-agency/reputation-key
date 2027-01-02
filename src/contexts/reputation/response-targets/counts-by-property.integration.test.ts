@@ -15,6 +15,10 @@ import {
 } from '#/shared/domain/ids'
 
 import { deleteTestOrganizations } from '#/shared/testing/integration-helpers'
+import {
+  setInboxStart,
+  setStoredManagerPriority,
+} from '../inbox/inbox-database.test-fixtures'
 import { createResponseTargetStore } from './store.server'
 
 const ORG = organizationId('org-response-target-property-counts')
@@ -330,5 +334,40 @@ describe.sequential('Google Review Response Target counts by Property (PostgreSQ
     } finally {
       execute.mockRestore()
     }
+  })
+
+  it('Older rule: leaves an overdue older Review out of the counts, not out of the report', async () => {
+    await seedScope()
+    for (const [itemId, review] of [
+      [OVERDUE_ITEM, OVERDUE_REVIEW],
+      [ACTIVE_ITEM, ACTIVE_REVIEW],
+      [COMPLETED_ITEM, COMPLETED_REVIEW],
+    ] as const) {
+      await seedReviewTarget({
+        itemId,
+        reviewId: review,
+        propertyId: OVERDUE_PROPERTY,
+        eligibility: 'measured',
+        startAt: STARTED_AT,
+        dueAt: OVERDUE_AT,
+      })
+    }
+    await pool.query(
+      `UPDATE inbox_items SET is_escalated = true, escalated_at = $2 WHERE id = $1`,
+      [ACTIVE_ITEM, NOW],
+    )
+    await setStoredManagerPriority(pool, COMPLETED_ITEM, 'urgent', 'manager-1', NOW)
+    const store = createResponseTargetStore(db)
+    const scope = { organizationId: ORG, propertyIds: [OVERDUE_PROPERTY], now: NOW }
+    const reportBefore = await store.getGoogleReviewAnalytics(scope)
+
+    await setInboxStart(pool, OVERDUE_PROPERTY, ACTIVE_STARTED_AT)
+
+    // The escalated and the urgent Review are work at any age.
+    expect(await store.getGoogleReviewTargetCountsByProperty(scope)).toEqual(
+      new Map([[OVERDUE_PROPERTY, { activeCount: 2, overdueCount: 2 }]]),
+    )
+    expect(reportBefore).toMatchObject({ activeCount: 3, currentOverdueCount: 3 })
+    expect(await store.getGoogleReviewAnalytics(scope)).toEqual(reportBefore)
   })
 })

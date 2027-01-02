@@ -8,6 +8,7 @@ import {
   propertyQuery,
   propertySetupQuery,
 } from '#/routes/-queries/route-queries'
+import type { Permission } from '#/shared/domain/permissions'
 import { Route } from './settings'
 import { Route as Google } from './settings/google'
 import { Route as SettingsIndex } from './settings/index'
@@ -129,6 +130,40 @@ it('shows only this property’s Google readiness and keeps account management o
   const healthy = render('b')
   expect(healthy).toContain('Linked to Google')
   expect(healthy).not.toContain('Reconnect needed')
+})
+
+it('shows where the Inbox starts once a property was linked, and the choice only to an editor', async () => {
+  const component = Google.options.component
+  if (!component) throw new Error('Missing Google settings')
+  vi.spyOn(Google, 'useParams').mockReturnValue({ propertyId: 'a' })
+  const render = async (googleBindingState: string, permissions: Permission[]) => {
+    const { provide, queryClient } = await createRouteHarness({
+      role: 'PropertyManager',
+      authz: { effectivePermissions: permissions, scopeByPermission: {} },
+    })
+    queryClient.setQueryData([...propertyQuery('a').queryKey], {
+      property: {
+        id: 'a',
+        lifecycleState: 'active',
+        googleBindingState,
+        timezone: 'America/New_York',
+        createdAt: new Date('2026-08-12T12:00:00.000Z'),
+        inboxStartsAt: new Date('2026-07-13T04:00:00.000Z'),
+        inboxHistory: null,
+      },
+    })
+    return renderToStaticMarkup(provide(createElement(component)))
+  }
+
+  const reader = await render('disconnected', ['property.read'])
+  expect(reader).toContain('The Inbox starts on July 13, 2026.')
+  expect(reader).not.toContain('Save Inbox start')
+  expect(await render('active', ['property.read', 'property.update'])).toContain(
+    'Save Inbox start',
+  )
+  expect(await render('unbound', ['property.read', 'property.update'])).not.toContain(
+    'Inbox start',
+  )
 })
 
 it.each(['active', 'archived', 'disconnected'])(

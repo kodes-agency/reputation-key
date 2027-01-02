@@ -29,6 +29,7 @@ import {
   createInboxUseCaseDatabase,
   dropInboxOrganization,
   seedInboxOrganization,
+  setInboxStart,
 } from './inbox-database.test-fixtures'
 
 const ORG_ID = organizationId('org-inbox-property-counts-test')
@@ -101,7 +102,11 @@ beforeAll(async () => {
   await seedInboxOrganization(pool, ORG_ID, [ELEGANCE, RILA, BLACK_SEA])
 })
 
-beforeEach(() => clearInboxOrganization(pool, ORG_ID))
+beforeEach(async () => {
+  await clearInboxOrganization(pool, ORG_ID)
+  await setInboxStart(pool, ELEGANCE, null)
+  await setInboxStart(pool, RILA, null)
+})
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -273,6 +278,47 @@ describe.sequential('getInboxPropertyCounts', () => {
       useCase({ queue: 'reply', replyQueuesEnabled: false }, accountAdmin),
     ).resolves.toEqual(expected)
     expect(findStages).not.toHaveBeenCalled()
+  })
+
+  it('Older rule: counts Older per property, with and without reply stages', async () => {
+    const before = new Date('2026-08-01T10:00:00Z')
+    await seedPortfolio()
+    await seed(
+      makeItem({ id: '8', sourceDate: before }),
+      makeItem({ id: '9', propertyId: RILA, sourceDate: before }),
+    )
+    for (const property of [ELEGANCE, RILA]) {
+      await setInboxStart(pool, property, new Date('2026-09-01T00:00:00Z'))
+    }
+    const older = await repo.findFilteredPaginated({ olderReviews: 'only' }, ORG_ID)
+    const useCase = getInboxPropertyCounts({
+      repo,
+      staffPublicApi: allAccessStaffApi,
+      replyLookup: replyLookup(),
+    })
+
+    const expected = {
+      queue: 'older',
+      total: older.items.length,
+      byProperty: { [ELEGANCE]: 1, [RILA]: 1 },
+    }
+    expect(expected.total).toBe(2)
+    await expect(useCase({ queue: 'older' }, accountAdmin)).resolves.toEqual(expected)
+    await expect(
+      useCase({ queue: 'older', replyQueuesEnabled: false }, accountAdmin),
+    ).resolves.toEqual(expected)
+  })
+
+  it('refuses the approval queue when the boundary says the stages are off', async () => {
+    const useCase = getInboxPropertyCounts({
+      repo,
+      staffPublicApi: allAccessStaffApi,
+      replyLookup: replyLookup(),
+    })
+
+    await expect(
+      useCase({ queue: 'approval', replyQueuesEnabled: false }, accountAdmin),
+    ).rejects.toMatchObject({ _tag: 'InboxError', code: 'forbidden' })
   })
 
   it('counts the closed folders by kind, as their lists total them', async () => {

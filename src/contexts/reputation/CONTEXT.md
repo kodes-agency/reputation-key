@@ -671,20 +671,28 @@ Each queue is a key in `INBOX_QUEUES` (`inbox/inbox-queues.contracts.ts`) that
 `queueToFilters` turns into list predicates; the same predicates count it (ADR
 0057).
 
-| Section          | Key                         | Holds                                                                  |
-| ---------------- | --------------------------- | ---------------------------------------------------------------------- |
-| Reviews          | `reply`                     | open Reviews outside the awaiting and waiting stages                   |
-|                  | `approval`                  | open Reviews with a reply pending approval                             |
-|                  | `waiting`                   | open Reviews whose reply is approved or being published                |
-|                  | `replied`                   | every closed Review (archive, never counted)                           |
-| Private feedback | `feedback`                  | open private feedback                                                  |
-|                  | `handled`                   | every closed private feedback (archive, never counted)                 |
-| Shared           | `mine`, `escalated`, `open` | assigned to the viewer, active unresolved escalations, every open item |
+| Section          | Key                         | Holds                                                                                                                                                                   |
+| ---------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reviews          | `reply`                     | open Reviews outside the awaiting and waiting stages, without the older ones                                                                                            |
+|                  | `approval`                  | open Reviews with a reply pending approval                                                                                                                              |
+|                  | `waiting`                   | open Reviews whose reply is approved or being published                                                                                                                 |
+|                  | `older`                     | open Reviews the Older rule holds; when reply stages are on, outside the awaiting and waiting stages; the rail shows the row only when there are some, without a number |
+|                  | `replied`                   | every closed Review (archive, never counted)                                                                                                                            |
+| Private feedback | `feedback`                  | open private feedback                                                                                                                                                   |
+|                  | `handled`                   | every closed private feedback (archive, never counted)                                                                                                                  |
+| Shared           | `mine`, `escalated`, `open` | assigned to the viewer at any age, active unresolved escalations, every open item without the older Reviews                                                             |
+
+`src/shared/db/older-reviews.ts` is the one place of the rule for Older: an open Review
+in its first Handling Cycle, dated before the day its Property's Inbox starts, that
+nobody escalated or set to Urgent. `reply` and `open` leave these Reviews out;
+`mine` does not. All open narrowed to dates or to one issue shows every age
+(`showsEveryAge`), and a list asked for without a queue never splits. The rule is
+read, never stored (ADR 0057, amended 2027-01-02).
 
 `closed` is a valid key the rail no longer lists; the client reads it as
 `replied`. Without reply stages (`reply.manage` or `property.publish_reply`
-missing) the Reviews section is one `reply` row holding every open Review, and
-`approval`/`waiting` are refused. The server passes the reply policy's answer as
+missing) no stage is told apart: `reply` and `older` hold every open Review between
+them, and `approval`/`waiting` are refused. The server passes the reply policy's answer as
 `replyQueuesEnabled`; a policy that cannot answer (`policy_unavailable`) refuses
 the request. The counts carry it as `replyStages`.
 
@@ -713,7 +721,7 @@ alongside the confirmed live reply, including while the draft autosaves.
    identifier-only `inbox.inbox_items.bulk_reopen_completed` fact.
 5. Offboarding or an eligibility release clears assignments with one grouped
    `inbox.inbox_items.assignments_released` fact per Property (anchor item and
-   count), never one entry per item.
+   count of the open items that are not older Reviews), never one entry per item.
 6. Generic status commands never close work. Review closure is
    provider/source-authoritative; private feedback closes only through
    `markFeedbackHandled` with exactly one controlled outcome. Corrections append

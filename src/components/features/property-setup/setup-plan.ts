@@ -1,4 +1,8 @@
 import type { CurrentMerchantAiCapability } from '#/contexts/identity/public-api'
+import {
+  DEFAULT_INBOX_HISTORY,
+  type InboxHistoryChoice,
+} from '#/contexts/property/profile/inbox-history.contracts'
 import { suggestedReplyLanguageForCountry } from '#/shared/reply-library/country-reply-language'
 import type {
   ResolvedReplyVoice,
@@ -7,8 +11,8 @@ import type {
 
 /**
  * What the "Set up properties" step knows about one Property the import
- * produced: only the facts its questions (decision 2, and the public display
- * name) depend on.
+ * produced: only the facts its questions (decision 2, the public display name
+ * and the Inbox start) depend on.
  */
 export type SetupPropertyFacts = Readonly<{
   propertyId: string
@@ -17,6 +21,8 @@ export type SetupPropertyFacts = Readonly<{
   publicDisplayName: string | null
   /** A person saved the public display name; an automatic one is still asked. */
   publicDisplayNameConfirmed: boolean
+  /** False when nobody said yet how far back the Inbox goes; only then it is asked. */
+  inboxHistoryChosen?: boolean
   countryCode: string | null
   /** The confirmed default reply language, or null when none is set yet. */
   replyLanguage: string | null
@@ -37,6 +43,14 @@ export type SetupPropertyFacts = Readonly<{
  */
 export type DisplayNameAnswer = Readonly<{
   names: Readonly<Record<string, string>>
+}>
+
+/** How far back the Inbox goes: one choice, or one per property. */
+export type InboxStartAnswer = Readonly<{
+  applyToAll: boolean
+  history: InboxHistoryChoice
+  /** Per-property picks, used when `applyToAll` is off. */
+  overrides: Readonly<Record<string, InboxHistoryChoice>>
 }>
 
 /** Reply language: every property's suggestion, or languages the merchant picked. */
@@ -79,6 +93,8 @@ export type ReplyVoiceAnswer = Readonly<{
 /** A skipped question is null: its step stays pending on every property. */
 export type SetupAnswers = Readonly<{
   displayName: DisplayNameAnswer | null
+  /** No step waits for this one: skipped, the 30 days of the import apply. */
+  inboxStart?: InboxStartAnswer | null
   language: LanguageAnswer | null
   managers: ManagerAnswer | null
   ai: AiAnswer | null
@@ -90,6 +106,7 @@ export type PropertySetupPlan = Readonly<{
   propertyName: string
   /** Null writes nothing: already confirmed, or the question was skipped. */
   displayName: string | null
+  inboxHistory?: InboxHistoryChoice | null
   /** Null writes nothing: already set, or the question was skipped. */
   language: string | null
   managerIds: readonly string[] | null
@@ -115,6 +132,12 @@ export function propertiesAskedDisplayName(
 /** The name a property already has, or its own name when it has none. */
 export function suggestedDisplayNameFor(property: SetupPropertyFacts): string {
   return property.publicDisplayName ?? property.propertyName
+}
+
+export function propertiesAskedInboxStart(
+  facts: readonly SetupPropertyFacts[],
+): readonly SetupPropertyFacts[] {
+  return facts.filter((property) => property.inboxHistoryChosen === false)
 }
 
 export function propertiesAskedLanguage(
@@ -186,6 +209,7 @@ export function answersForTask(
   if (!focus) return answers
   return {
     displayName: null,
+    inboxStart: null,
     language: focus === 'style' ? answers.language : null,
     replyVoice: focus === 'style' ? (answers.replyVoice ?? null) : null,
     ai: focus === 'ai' ? answers.ai : null,
@@ -201,6 +225,10 @@ export function initialSetupAnswers(
   const managerIds = defaultManagerIds(managerProperties, viewerUserId)
   return {
     displayName: propertiesAskedDisplayName(facts).length > 0 ? { names: {} } : null,
+    inboxStart:
+      propertiesAskedInboxStart(facts).length > 0
+        ? { applyToAll: true, history: DEFAULT_INBOX_HISTORY, overrides: {} }
+        : null,
     language: propertiesAskedLanguage(facts).length > 0 ? { kind: 'suggested' } : null,
     managers:
       managerProperties.length > 0 && managerIds.length > 0
@@ -226,6 +254,15 @@ function plannedDisplayName(
 ): string | null {
   if (answer === null || property.publicDisplayNameConfirmed) return null
   return answer.names[property.propertyId]?.trim() || suggestedDisplayNameFor(property)
+}
+
+function plannedInboxHistory(
+  property: SetupPropertyFacts,
+  answer: InboxStartAnswer | null | undefined,
+): InboxHistoryChoice | null {
+  if (!answer || property.inboxHistoryChosen !== false) return null
+  if (answer.applyToAll) return answer.history
+  return answer.overrides[property.propertyId] ?? answer.history
 }
 
 function plannedLanguage(
@@ -274,10 +311,12 @@ export function buildSetupPlan(
       property.replyVoiceConfigured === false
         ? answers.replyVoice?.[property.propertyId]
         : null
+    const inboxHistory = plannedInboxHistory(property, answers.inboxStart)
     return {
       propertyId: property.propertyId,
       propertyName: property.propertyName,
       displayName: plannedDisplayName(property, answers.displayName),
+      ...(inboxHistory ? { inboxHistory } : {}),
       language: plannedLanguage(property, answers.language),
       managerIds: plannedManagers(property, answers.managers),
       ai: plannedAi(property, answers.ai),

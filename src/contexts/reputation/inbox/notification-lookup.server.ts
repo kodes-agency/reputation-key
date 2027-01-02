@@ -3,8 +3,9 @@
 // and whether the review facts feeding its open count have been applied. They
 // are content-free: identifiers, ratings a guest gave, revisions and instants.
 import type { Database } from '#/shared/db'
-import { and, count, eq, isNotNull, isNull, sql, type SQL } from 'drizzle-orm'
+import { and, count, eq, isNotNull, isNull, not, sql, type SQL } from 'drizzle-orm'
 import { notExcludedFromResponseTargetReporting } from '#/shared/db/inbox-response-target-exclusions'
+import { olderReviewSql } from '#/shared/db/older-reviews'
 import {
   inboxHandlingCycleResponseTargets,
   inboxItems,
@@ -287,7 +288,8 @@ export const createInboxNotificationLookup = (db: Database): InboxNotificationLo
     // The Inbox row's own status is the answer to "is this still open": it
     // closes when the reply is live. Counting targets instead would
     // have to choose a performance eligibility, and imported history is
-    // exactly the eligibility that choice excludes.
+    // exactly the eligibility that choice excludes. Older reviews
+    // (shared/db/older-reviews.ts) are left out.
     const rows = await db
       .select({ open: count() })
       .from(inboxItems)
@@ -298,6 +300,7 @@ export const createInboxNotificationLookup = (db: Database): InboxNotificationLo
           eq(inboxItems.sourceType, 'review'),
           eq(inboxItems.status, 'open'),
           isNotNull(inboxItems.currentCycleNumber),
+          not(olderReviewSql('inbox_items')),
         ),
       )
     return rows[0]?.open ?? 0

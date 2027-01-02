@@ -104,6 +104,10 @@ describe('inboxSearchSchema', () => {
     expect(inboxSearchSchema.parse({ queue: 'handled' })).toEqual({ queue: 'handled' })
   })
 
+  it('reads the queue of Reviews from before the Inbox starts', () => {
+    expect(inboxSearchSchema.parse({ queue: 'older' })).toEqual({ queue: 'older' })
+  })
+
   it('reads the retired closed queue, and the closed folder, as Replied', () => {
     // A bookmark or an old notice: closed items are now split by kind (ADR 0057,
     // amended 2026-10-28), and a closed Review is by far the common one.

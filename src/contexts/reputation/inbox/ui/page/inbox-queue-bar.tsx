@@ -20,16 +20,21 @@ import {
 import type { InboxQueue, InboxQueueCounts } from '#/contexts/reputation/public-api'
 import { InboxQueueList } from './inbox-queue-list'
 import {
+  drawnSections,
   otherKindShortcut,
-  railSections,
   type InboxQueueViewer,
 } from './inbox-queue-sections'
-import { queueCount, queueItem } from './inbox-queues'
+import { ANY_AGE_LABEL, queueCount, queueItem } from './inbox-queues'
 
 type Props = Readonly<{
   queue: InboxQueue
   counts: InboxQueueCounts | undefined
   viewer: InboxQueueViewer
+  /**
+   * All open holds every age (a named period or topic): the button says so and shows
+   * no number, because the queue's own number leaves older Reviews out.
+   */
+  showsEveryAge: boolean
   onQueueChange: (queue: InboxQueue) => void
 }>
 
@@ -65,7 +70,7 @@ function QueueSheetContent({
       </SheetDescription>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <InboxQueueList
-          sections={railSections(viewer)}
+          sections={drawnSections(viewer, counts, queue)}
           queue={queue}
           counts={counts}
           density="sheet"
@@ -76,11 +81,17 @@ function QueueSheetContent({
   )
 }
 
-export function InboxQueueBar({ queue, counts, viewer, onQueueChange }: Props) {
+export function InboxQueueBar({
+  queue,
+  counts,
+  viewer,
+  showsEveryAge,
+  onQueueChange,
+}: Props) {
   const [open, setOpen] = useState(false)
   const current = queueItem(queue, viewer.canManageReplies)
   const CurrentGlyph = current.icon
-  const count = queueCount(counts, queue)
+  const count = showsEveryAge ? null : queueCount(counts, queue)
   const shortcut = otherKindShortcut(queue, viewer, counts)
 
   function choose(next: InboxQueue) {
@@ -101,7 +112,9 @@ export function InboxQueueBar({ queue, counts, viewer, onQueueChange }: Props) {
             className="min-w-0 shrink justify-start gap-2 font-medium"
           >
             <CurrentGlyph aria-hidden="true" />
-            <span className="truncate">{current.label}</span>
+            <span className="truncate">
+              {showsEveryAge ? ANY_AGE_LABEL : current.label}
+            </span>
             {count !== null && count > 0 && (
               <NavCount tone={queue === 'escalated' ? 'negative' : 'default'}>
                 {count}

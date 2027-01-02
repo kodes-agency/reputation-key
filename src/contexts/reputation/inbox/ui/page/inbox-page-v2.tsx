@@ -4,6 +4,7 @@ import {
   InboxListPanel,
   type InboxListPanelProps,
 } from '#/contexts/reputation/inbox/ui/inbox-list'
+import { showsEveryAge } from '#/contexts/reputation/inbox/inbox-queues.contracts'
 import { queueKind } from './inbox-queues'
 import { useInboxPage, type InboxPageNav } from './use-inbox-page'
 import { moveToInboxQueue, replaceInboxSearch } from './inbox-navigation'
@@ -35,7 +36,7 @@ import { InboxFeedbackSetup } from '../inbox-feedback-setup'
 import { InboxQueueBar } from './inbox-queue-bar'
 import { InboxQueueRail } from './inbox-queue-rail'
 import { InboxShortcutsDialog } from './inbox-shortcuts-dialog'
-import { queueCount, queueLabel } from './inbox-queues'
+import { ANY_AGE_LABEL, queueCount, queueLabel } from './inbox-queues'
 import type { InboxPropertyScopeInput } from './inbox-property-scope'
 import { InboxPropertySelect } from './inbox-property-select'
 import { useInboxPropertyScope } from './use-inbox-property-scope'
@@ -85,6 +86,49 @@ function listStatus(page: InboxPage): Pick<InboxListPanelProps, 'finding' | 'not
       </Alert>
     ),
   }
+}
+
+const openAtAnyAge = ({ queue, filters }: InboxPage): boolean =>
+  showsEveryAge(queue, {
+    from: filters.since,
+    to: filters.until,
+    issue: filters.issue,
+  })
+
+/** The open list's name, and what its queue holds before any search or filter. */
+function listHeading(
+  page: InboxPage,
+): Pick<InboxListPanelProps, 'queueLabel' | 'queueTotal'> {
+  const queueTotal = queueCount(page.queueCounts, page.queue)
+  if (page.search.voice) return { queueLabel: 'Matching reviews', queueTotal }
+  // The queue's own number leaves older Reviews out; this list does not.
+  if (openAtAnyAge(page)) return { queueLabel: ANY_AGE_LABEL, queueTotal: null }
+  return { queueLabel: queueLabel(page.queue, page.canManageReplies), queueTotal }
+}
+
+/** Needs reply and All open, unless the list shows every age or no Review at all. */
+function leavesOlderOut(page: InboxPage): boolean {
+  if (page.search.voice) return false
+  if (page.queue === 'reply') return true
+  return (
+    page.queue === 'open' && !openAtAnyAge(page) && page.filters.sourceType !== 'feedback'
+  )
+}
+
+/** What a list knows about the older Reviews it leaves out. */
+function listOlderReviews(
+  page: InboxPage,
+): Pick<InboxListPanelProps, 'mayHaveOlder' | 'olderCount'> {
+  if (!leavesOlderOut(page)) return { mayHaveOlder: false, olderCount: 0 }
+  const olderCount = queueCount(page.queueCounts, 'older')
+  // With a reply on its way an older Review is under neither All open nor Older.
+  const repliesOnTheirWay =
+    page.queue === 'open' &&
+    (['approval', 'waiting'] as const).some(
+      (stage) => (queueCount(page.queueCounts, stage) ?? 0) > 0,
+    )
+  // A count that has not arrived is not zero: nothing is claimed before it is known.
+  return { mayHaveOlder: olderCount !== 0 || repliesOnTheirWay, olderCount }
 }
 
 function listNavigation(
@@ -175,19 +219,31 @@ function InboxWorkspace({
 
   if (!ctx.activeOrganization?.id) return <InboxNoOrgState />
 
+  const changeQueue = (queue: typeof s.queue) => {
+    setSelectionMode(false)
+    s.handleDeselectAll()
+    onNavigate(moveToInboxQueue(queue))
+  }
+
+  /** From the line at the end of a list, which goes away with that list. */
+  const showOlder = () => {
+    changeQueue('older')
+    s.listRef.current?.scrollTo({ top: 0 })
+    s.listRef.current?.focus({ preventScroll: true })
+  }
+
   const listPanelProps: InboxListPanelProps = {
     compactRows,
     onCompactRowsChange: setCompactRows,
     ...listStatus(s),
+    ...listHeading(s),
+    ...listOlderReviews(s),
+    onShowOlder: showOlder,
     queue: s.queue,
     hasReplyStages: s.canManageReplies,
-    queueLabel: search.voice
-      ? 'Matching reviews'
-      : queueLabel(s.queue, s.canManageReplies),
     scopeLabel,
     showPropertyNames: !s.search.propertyId,
     totalCount: s.totalCount,
-    queueTotal: queueCount(s.queueCounts, s.queue),
     searchQ: search.q,
     // Those the queue offers: what it does not offer is not applied (see `s.filters`).
     filters: {
@@ -238,12 +294,6 @@ function InboxWorkspace({
         getPortalPresence={inboxFns.getPortalPresence}
       />
     ),
-  }
-
-  const changeQueue = (queue: typeof s.queue) => {
-    setSelectionMode(false)
-    s.handleDeselectAll()
-    onNavigate(moveToInboxQueue(queue))
   }
 
   const propertySelect = (placement: 'rail' | 'header') =>
@@ -308,6 +358,7 @@ function InboxLayout({
                 queue={s.queue}
                 counts={s.queueCounts}
                 viewer={s.queueViewer}
+                showsEveryAge={openAtAnyAge(s)}
                 onQueueChange={changeQueue}
               />
             )

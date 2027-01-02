@@ -26,6 +26,7 @@ import type { InboxViewRepository } from './inbox-view-repository.port.server'
 import {
   REPLY_STAGE_QUEUES,
   queueToFilters,
+  showsEveryAge,
   type InboxQueue,
   type InboxReplyStages,
 } from './inbox-queues.contracts'
@@ -38,7 +39,8 @@ export type GetInboxItemsInput = Readonly<{
   /**
    * Trusted boundary decision, as for the queue counts: false means reply stages
    * are unavailable (reply publication is off) whatever the role says. The reply
-   * queue is then every open Review, and the stage queues stay refused.
+   * queue and Older then hold every open Review between them, and the stage queues
+   * stay refused.
    */
   replyQueuesEnabled?: boolean
 }>
@@ -120,7 +122,8 @@ async function queueFiltersForRequest(
     return null
   }
   // Reply stages are read only when they decide the queue: without them `reply`
-  // is every open Review and `approval` and `waiting` were refused above.
+  // and `older` withhold no Review for its stage, and `approval` and `waiting`
+  // were refused above.
   if (canManageReplies && input.queue && REPLY_STAGE_QUEUES.has(input.queue)) {
     const narrowed = input.filters.propertyId ? [input.filters.propertyId] : propertyIds
     replyStages = await deps.replyLookup.findReviewIdsByReplyStage(
@@ -206,6 +209,14 @@ export const getInboxItems =
             isEscalated: queueFilters.isEscalated,
             assignedTo: queueFilters.assignedTo,
             replyStage: queueFilters.replyStage,
+            // A list opened for a named period or topic shows what its number counted.
+            olderReviews: showsEveryAge(input.queue, {
+              from: input.filters.sourceDateFrom,
+              to: input.filters.sourceDateTo,
+              issue: input.filters.issueId,
+            })
+              ? undefined
+              : queueFilters.olderReviews,
           }
         : {}),
       propertyIds: propertyIds ?? input.filters.propertyIds,

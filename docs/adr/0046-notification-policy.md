@@ -289,15 +289,15 @@ the work simply stopped being anyone's while the queue still showed it open.
 
 The release now records one grouped close fact,
 `inbox.inbox_items.assignments_released`, in the same transaction as the rows
-it describes, counting and anchored on the OPEN items released only; a
-Property where only closed items were released gets no group (amended
-2026-09-28). `inbox.assignments_released` is delivered from it — ONE
-notice per Property, never one per item, because a departing manager can leave
-dozens behind and the news is the gap, not each item. It goes to the
-Property's responsible managers (AccountAdmins when none is eligible), less
-the departing member, who no longer owns it, and less whoever released them,
-who already knows. The row opens the Property's open queue, as the other
-grouped Inbox notices open theirs.
+it describes, counting and anchored on the OPEN items released only; a Property
+where only closed items were released gets no group (amended 2026-09-28; the
+same holds for older Reviews, amended 2027-01-02). `inbox.assignments_released`
+is delivered from it — ONE notice per Property, never one per item, because a
+departing manager can leave dozens behind and the news is the gap, not each
+item. It goes to the Property's responsible managers (AccountAdmins when none
+is eligible), less the departing member, who no longer owns it, and less
+whoever released them, who already knows. The row opens the Property's open
+queue, as the other grouped Inbox notices open theirs.
 
 Category `urgent_operational`, and not in `URGENT_TYPES`: the items are where
 they always were and nothing is on a clock.
@@ -624,7 +624,8 @@ for them (amended 2026-09-28): see that amendment. Feed reads the count
 through `InboxItemLookupPort` and the copy is present-tense to match. It counts
 open Handling Cycle heads rather than measured Response Targets, because
 performance eligibility decides what the analytics measure and imported
-history is exactly what that excludes. The count remains a best-effort detail:
+history is exactly what that excludes. Older Reviews are left out (amended
+2027-01-02). The count remains a best-effort detail:
 a read that fails, or a wait that runs out, costs the sentence its second
 number, never the notice.
 
@@ -1770,3 +1771,26 @@ rating or Inbox URL. It sends no notice and creates no event or notification
 type. The Monday fact, opt-in schedule, recipient rules and rule 8 payload
 whitelist remain as written. The page retains `inShort` and `whatChanged` for
 the existing identifier/topic-only Monday summary.
+
+## Amended 2027-01-02 — the import summary and the release notice leave older Reviews out
+
+An import brings years of Reviews that nobody means to answer. Those from before the
+day a Property's Inbox starts are now listed under Older and not in Needs reply
+(ADR 0057, amended 2027-01-02), so the second number of
+`property.review_import_finished` leaves them out with the same condition: "We imported
+240 reviews; 8 still need a reply." says how many need one now.
+
+When that number is 0 the notice says "No new review is waiting for a reply." in place
+of "Nothing is waiting for a reply.", because Reviews may still wait under Older. The
+sentence with a number, the sentence without a second number, the other words, the
+payload and the recipients are unchanged.
+
+The number is still counted when the notice is built. That is usually before anybody
+answers where the Inbox starts, so it follows the line of 30 days an import sets. A
+notice sent before this release keeps its number; one that kept a 0 shows the new
+sentence in the app, because the list makes the words from the stored numbers.
+
+The grouped close fact of an offboarding release (amended 2026-09-24) leaves older
+Reviews out too: they are released like the rest, but `inbox.assignments_released` asks
+for a new assignee and opens All open, where they are not. A Property where only older
+Reviews or closed items were released gets no group and no notice.

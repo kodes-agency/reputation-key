@@ -74,7 +74,7 @@ export const DASHBOARD_GLOSSARY: Readonly<Record<GlossaryTermKey, GlossaryEntry>
   'needs-attention': {
     term: 'Needs attention',
     definition:
-      'Work waiting on you: reviews to triage, replies past their due time, escalated items, a rating that dropped, and portal goals below pace.',
+      'Work waiting on you: reviews to triage, replies past their due time, escalated items, a rating that dropped, and portal goals below pace. Reviews from before the day a property’s Inbox starts are left out unless they were edited or reopened, or someone marked them escalated or urgent.',
   },
   // A reply written directly on Google counts as much as one sent from RepKey
   // (owner decision, 2026-10-17): Google shows the guest both.

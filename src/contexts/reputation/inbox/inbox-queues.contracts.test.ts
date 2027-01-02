@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { reviewId, userId } from '#/shared/domain/ids'
-import { INBOX_QUEUES, queueToFilters, type InboxQueue } from './inbox-queues.contracts'
+import {
+  INBOX_QUEUES,
+  queueToFilters,
+  showsEveryAge,
+  type InboxQueue,
+} from './inbox-queues.contracts'
 
 const VIEWER = userId('user-1')
 const AWAITING = reviewId('10000000-0000-4000-8000-000000000001')
@@ -24,6 +29,7 @@ describe('queueToFilters', () => {
       'reply',
       'approval',
       'waiting',
+      'older',
       'replied',
       'feedback',
       'handled',
@@ -41,6 +47,7 @@ describe('queueToFilters', () => {
         status: 'open',
         sourceType: 'review',
         replyStage: { match: 'exclude', reviewIds: [AWAITING, WAITING] },
+        olderReviews: 'exclude',
       },
     ],
     [
@@ -59,15 +66,26 @@ describe('queueToFilters', () => {
         replyStage: { match: 'include', reviewIds: [WAITING] },
       },
     ],
+    // What Needs reply held before the two were split: same stages, the other half.
+    [
+      'older',
+      {
+        status: 'open',
+        sourceType: 'review',
+        replyStage: { match: 'exclude', reviewIds: [AWAITING, WAITING] },
+        olderReviews: 'only',
+      },
+    ],
     // The closed folders hold every closed item of their kind, including the
     // rare close that is not a reply or a handling (ADR 0057, amended 2026-10-28).
     ['replied', { status: 'closed', sourceType: 'review' }],
     ['feedback', { status: 'open', sourceType: 'feedback' }],
     ['handled', { status: 'closed', sourceType: 'feedback' }],
     ['escalated', { isEscalated: true }],
+    // Somebody chose to hand these over, so their age does not matter.
     ['mine', { status: 'open', assignedTo: VIEWER }],
     ['closed', { status: 'closed' }],
-    ['open', { status: 'open' }],
+    ['open', { status: 'open', olderReviews: 'exclude' }],
   ])('maps %s to its authoritative list predicates', (queue, expected) => {
     expect(queueToFilters(queue, managerContext)).toEqual(expected)
   })
@@ -77,6 +95,12 @@ describe('queueToFilters', () => {
     expect(queueToFilters('reply', withoutReplyStages)).toEqual({
       status: 'open',
       sourceType: 'review',
+      olderReviews: 'exclude',
+    })
+    expect(queueToFilters('older', withoutReplyStages)).toEqual({
+      status: 'open',
+      sourceType: 'review',
+      olderReviews: 'only',
     })
   })
 
@@ -89,10 +113,36 @@ describe('queueToFilters', () => {
     },
   )
 
-  it.each<InboxQueue>(['replied', 'handled', 'feedback', 'escalated', 'mine', 'open'])(
-    'does not need reply stages to read %s',
-    (queue) => {
-      expect(() => queueToFilters(queue, withoutReplyStages)).not.toThrow()
-    },
-  )
+  it.each<InboxQueue>([
+    'older',
+    'replied',
+    'handled',
+    'feedback',
+    'escalated',
+    'mine',
+    'open',
+  ])('does not need reply stages to read %s', (queue) => {
+    expect(() => queueToFilters(queue, withoutReplyStages)).not.toThrow()
+  })
+})
+
+describe('showsEveryAge', () => {
+  const DAY = new Date('2026-06-13T00:00:00Z')
+
+  it.each([
+    ['open', { from: DAY }, true],
+    ['open', { to: DAY }, true],
+    ['open', { issue: 'issue-1' }, true],
+    // The browser asks with the days of the address, the server with their moments.
+    ['open', { from: '2026-06-13', to: '2026-09-10' }, true],
+    ['open', {}, false],
+    ['open', { from: undefined, to: undefined, issue: undefined }, false],
+    // Together these two hold all reviews of a period, so they always split.
+    ['reply', { from: DAY, to: DAY, issue: 'issue-1' }, false],
+    ['older', { from: DAY, to: DAY, issue: 'issue-1' }, false],
+    ['mine', { from: DAY }, false],
+    [undefined, { from: DAY }, false],
+  ] as const)('of %s narrowed to %o is %s', (queue, named, expected) => {
+    expect(showsEveryAge(queue, named)).toBe(expected)
+  })
 })

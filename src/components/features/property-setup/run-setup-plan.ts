@@ -1,8 +1,15 @@
 import type { CurrentMerchantAiCapability } from '#/contexts/identity/public-api'
+import type { InboxHistoryChoice } from '#/contexts/property/profile/inbox-history.contracts'
 import { actionFailureMessage } from '#/components/hooks/use-action-mutation'
 import type { SetupPlan } from './setup-plan'
 
-export type SetupTaskKind = 'displayName' | 'language' | 'managers' | 'ai' | 'replyVoice'
+export type SetupTaskKind =
+  | 'displayName'
+  | 'inboxStart'
+  | 'language'
+  | 'managers'
+  | 'ai'
+  | 'replyVoice'
 
 /** The writes the step performs, bound by the caller to the server functions. */
 export type SetupWriteFns = Readonly<{
@@ -18,6 +25,9 @@ export type SetupWriteFns = Readonly<{
   deferAi: (input: Readonly<{ propertyId: string }>) => Promise<unknown>
   setDisplayName: (
     input: Readonly<{ propertyId: string; displayName: string }>,
+  ) => Promise<unknown>
+  setInboxHistory: (
+    input: Readonly<{ propertyId: string; inboxHistory: InboxHistoryChoice }>,
   ) => Promise<unknown>
   setLanguage: (
     input: Readonly<{ propertyId: string; language: string }>,
@@ -124,9 +134,9 @@ async function runAiCeremony(
 
 /**
  * Perform every write the plan holds and report each one. The AI ceremony
- * runs first as one request; deferrals, public display names, reply languages
- * and managers follow with bounded concurrency. A failure never stops the
- * other writes.
+ * runs first as one request; deferrals, public display names, Inbox starts,
+ * reply languages and managers follow with bounded concurrency. A failure never
+ * stops the other writes.
  */
 export async function runSetupPlan(
   plan: SetupPlan,
@@ -148,6 +158,14 @@ export async function runSetupPlan(
       tasks.push(() =>
         settle({ propertyId, kind: 'displayName' }, () =>
           fns.setDisplayName({ propertyId, displayName }),
+        ),
+      )
+    }
+    const inboxHistory = property.inboxHistory
+    if (inboxHistory && include(propertyId, 'inboxStart')) {
+      tasks.push(() =>
+        settle({ propertyId, kind: 'inboxStart' }, () =>
+          fns.setInboxHistory({ propertyId, inboxHistory }),
         ),
       )
     }

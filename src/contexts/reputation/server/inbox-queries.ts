@@ -18,7 +18,11 @@ import {
   getInboxPropertyCountsDto,
 } from '../inbox/contracts'
 import { decodeInboxCursor } from '../inbox/inbox-cursor.server'
-import { REPLY_STAGE_QUEUES, type InboxQueue } from '../inbox/inbox-queues.contracts'
+import {
+  REPLY_STAGE_QUEUES,
+  STAGE_ONLY_QUEUES,
+  type InboxQueue,
+} from '../inbox/inbox-queues.contracts'
 import { sourceDateWindow } from '../inbox/source-date-window.server'
 import type { AuthContext } from '#/shared/domain/auth-context'
 
@@ -54,10 +58,11 @@ async function replyStagesAvailable(
 /**
  * The stage decision to hand a list or a per-property count, for the queues that
  * involve reply stages. `approval` and `waiting` exist only with the stages, so
- * the policy is required for them and refuses the request. `reply` is also every
- * open Review without the stages (the rail's "Open", ADR 0057 amended
- * 2026-10-28), so its answer is handed to the use case as a boundary decision
- * instead of refusing. A queue that depends on no reply asks nothing.
+ * the policy is required for them and refuses the request. `reply` and `older` are
+ * also read without the stages (the rail's "Open" and its older part, ADR 0057
+ * amended 2026-10-28 and 2027-01-02), so their answer is handed to the use case as
+ * a boundary decision instead of refusing. A queue that depends on no reply asks
+ * nothing.
  */
 async function replyQueuesEnabledFor(
   ctx: AuthContext,
@@ -65,7 +70,7 @@ async function replyQueuesEnabledFor(
   propertyId: string | undefined,
 ): Promise<boolean | undefined> {
   if (queue === undefined || !REPLY_STAGE_QUEUES.has(queue)) return undefined
-  if (queue !== 'reply') {
+  if (STAGE_ONLY_QUEUES.has(queue)) {
     // Allowed past this line, so the use case's default (stages on) is the answer.
     await requireExecutionAllowed({ actor: ctx, action: 'reply.manage', propertyId })
     return undefined

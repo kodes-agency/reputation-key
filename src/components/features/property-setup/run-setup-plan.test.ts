@@ -49,6 +49,7 @@ function fns(overrides: Partial<SetupWriteFns> = {}): SetupWriteFns {
     enableAi: vi.fn(async () => undefined),
     deferAi: vi.fn(async () => undefined),
     setDisplayName: vi.fn(async () => undefined),
+    setInboxHistory: vi.fn(async () => undefined),
     setLanguage: vi.fn(async () => undefined),
     setManagers: vi.fn(async () => undefined),
     ...overrides,
@@ -216,6 +217,55 @@ describe('running a setup plan', () => {
     expect(writes.setManagers).not.toHaveBeenCalled()
     expect(writes.setDisplayName).not.toHaveBeenCalled()
     expect(writes.deferAi).not.toHaveBeenCalled()
+    expect(failedSetupTasks(mergeSetupResults(first, retry))).toEqual([])
+  })
+
+  it('saves where each Inbox starts, and retries only the one that failed', async () => {
+    const inboxPlan: SetupPlan = {
+      aiCapabilities: [],
+      properties: plan.properties.map((property, index) => ({
+        propertyId: property.propertyId,
+        propertyName: property.propertyName,
+        displayName: null,
+        language: null,
+        managerIds: null,
+        ai: null,
+        ...(index < 2 ? { inboxHistory: index === 0 ? '12_months' : 'all' } : {}),
+      })),
+    }
+    const options = { acknowledgement: null, aiIdempotencyKey: 'ceremony-key-0001' }
+    const writes = fns({
+      setInboxHistory: vi.fn(async ({ propertyId }) => {
+        if (propertyId === 'lisbon') throw new TypeError('Failed to fetch')
+      }),
+    })
+
+    const first = await runSetupPlan(inboxPlan, writes, options)
+
+    expect(writes.setInboxHistory).toHaveBeenCalledTimes(2)
+    expect(writes.setInboxHistory).toHaveBeenCalledWith({
+      propertyId: 'berlin',
+      inboxHistory: '12_months',
+    })
+    expect(failedSetupTasks(first)).toEqual([
+      {
+        propertyId: 'lisbon',
+        kind: 'inboxStart',
+        outcome: 'failed',
+        message: "Couldn't save this setting. Try again.",
+      },
+    ])
+
+    const again = fns()
+    const retry = await runSetupPlan(inboxPlan, again, {
+      ...options,
+      include: (propertyId, kind) => propertyId === 'lisbon' && kind === 'inboxStart',
+    })
+
+    expect(again.setInboxHistory).toHaveBeenCalledExactlyOnceWith({
+      propertyId: 'lisbon',
+      inboxHistory: 'all',
+    })
     expect(failedSetupTasks(mergeSetupResults(first, retry))).toEqual([])
   })
 

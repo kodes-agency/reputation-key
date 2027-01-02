@@ -4,28 +4,22 @@ import { AuthedRouterDecorator } from '../../../../.storybook/AuthedRouterDecora
 import { replyLibraryFixture } from '../../../contexts/reputation/library/ui/reply-library.stories.fixtures'
 import { SetupPropertiesStep, SetupStepBody } from './setup-properties-step'
 import {
+  answerOneProperty,
+  ATHENS,
+  batch,
+  BERLIN,
   createSetupFnsFixture,
+  imported,
+  LISBON,
+  next,
+  reviewWithAiAnswer,
+  skip,
   STORY_ADMIN,
   STORY_MANAGER,
 } from './setup.stories.fixtures'
 
-const BERLIN = '20000000-0000-4000-8000-000000000001'
-const LISBON = '20000000-0000-4000-8000-000000000002'
-const ATHENS = '20000000-0000-4000-8000-000000000003'
-
-const batch = [
-  { propertyId: BERLIN, name: 'Hotel Berlin Mitte', countryCode: 'DE' },
-  { propertyId: LISBON, name: 'Casa Lisboa', countryCode: 'PT' },
-  { propertyId: ATHENS, name: 'Athens Rooms', countryCode: 'GR' },
-] as const
-
 /** Stands for what follows the setup: a single Property's rating goal step. */
 const THEN_MARKER = 'Then: the Google rating goal'
-
-const imported = batch.map((property) => ({
-  propertyId: property.propertyId,
-  propertyName: property.name,
-}))
 
 /** The whole batch, answered by the importing admin, with a fresh fixture per story. */
 const batchArgs = () => ({
@@ -43,38 +37,6 @@ const meta = {
 
 export default meta
 type Story = StoryObj<typeof meta>
-
-async function next(canvasElement: HTMLElement) {
-  await userEvent.click(within(canvasElement).getByRole('button', { name: /^next$/i }))
-}
-
-async function skip(canvasElement: HTMLElement) {
-  await userEvent.click(
-    within(canvasElement).getByRole('button', { name: /skip for now/i }),
-  )
-}
-
-/** Answer one property on its own: turn off "same answer for all 3", then pick its option. */
-async function answerOneProperty(
-  canvasElement: HTMLElement,
-  field: RegExp,
-  option: string,
-) {
-  const canvas = within(canvasElement)
-  await userEvent.click(canvas.getByRole('switch', { name: /same answer for all 3/i }))
-  await userEvent.click(canvas.getByRole('combobox', { name: field }))
-  await userEvent.click(
-    await within(canvasElement.ownerDocument.body).findByRole('option', { name: option }),
-  )
-}
-
-/** Answer the AI question, open the review, and hand back its answers table. */
-async function reviewWithAiAnswer(canvasElement: HTMLElement, choice: RegExp) {
-  const canvas = within(canvasElement)
-  await userEvent.click(canvas.getByRole('radio', { name: choice }))
-  await userEvent.click(canvas.getByRole('button', { name: /review answers/i }))
-  return within(await canvas.findByRole('table'))
-}
 
 /**
  * Twenty locations get the same questions as one: each keeps its own name,
@@ -101,10 +63,13 @@ export const ThreePropertiesOneCeremony: Story = {
     await expect(canvas.getByRole('checkbox', { name: STORY_ADMIN.name })).toBeChecked()
     await next(canvasElement)
 
-    const table = await reviewWithAiAnswer(canvasElement, /turn on ai features/i)
-    await expect(table.getByRole('columnheader', { name: 'Review alerts' })).toBeVisible()
-    await expect(table.getByRole('rowheader', { name: 'Casa Lisboa' })).toBeVisible()
-    await expect(table.getAllByText(STORY_ADMIN.name)).toHaveLength(3)
+    const review = await reviewWithAiAnswer(canvasElement, /turn on ai features/i)
+    await expect(review.getByRole('heading', { name: 'Casa Lisboa' })).toBeVisible()
+    await expect(
+      review.getByRole('heading', { name: 'For all 3 properties' }),
+    ).toBeVisible()
+    await expect(review.getByText('Review alerts', { selector: 'dt' })).toBeVisible()
+    await expect(review.getAllByText(STORY_ADMIN.name)).toHaveLength(1)
     const cta = canvas.getByRole('button', { name: 'Enable AI features' })
     await expect(cta).toBeDisabled()
     const acknowledgement = canvas.getByRole('checkbox', {
@@ -267,13 +232,15 @@ export const NotNowAndSkip: Story = {
     await skip(canvasElement)
     await skip(canvasElement)
 
-    const table = await reviewWithAiAnswer(canvasElement, /not now/i)
-    const row = table.getByRole('row', { name: /Hotel Berlin Mitte/ })
+    const review = await reviewWithAiAnswer(canvasElement, /not now/i)
+    const item = review
+      .getByRole('heading', { name: 'Hotel Berlin Mitte' })
+      .closest('li')!
+    await expect(item).toHaveTextContent('Not now')
+    await expect(item).not.toHaveTextContent('Skipped')
     await expect(
-      within(row)
-        .getAllByRole('cell')
-        .map((cell) => cell.textContent),
-    ).toEqual(['Skipped', 'Skipped', 'Skipped', 'Not now', 'Already set'])
+      review.getByText('Skipped questions stay on each property’s setup list.'),
+    ).toBeVisible()
     await expect(
       canvas.queryByRole('checkbox', { name: /I have read this notice/i }),
     ).not.toBeInTheDocument()
@@ -317,8 +284,8 @@ export const RenameThePublicDisplayName: Story = {
     await skip(canvasElement)
     await skip(canvasElement)
 
-    const table = await reviewWithAiAnswer(canvasElement, /not now/i)
-    await expect(table.getByText('KODES')).toBeVisible()
+    const review = await reviewWithAiAnswer(canvasElement, /not now/i)
+    await expect(review.getByText('KODES')).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Save setup' }))
 
     await expect(canvas.findByText('Setup saved')).resolves.toBeVisible()
@@ -363,6 +330,32 @@ export const RetryAFailedAnswer: Story = {
     await expect(canvas.findByText('Setup saved')).resolves.toBeVisible()
     await waitFor(() => expect(fns.updateProperty).toHaveBeenCalledTimes(3))
     await expect(fns.deferMerchantAiDecision).toHaveBeenCalledTimes(2)
+  },
+}
+
+/** When the questions cannot be read, the step says where else each one is answered. */
+export const QuestionsCannotBeLoaded: Story = {
+  args: {
+    properties: imported,
+    viewerUserId: STORY_ADMIN.userId,
+    fns: createSetupFnsFixture({ properties: batch, listFails: true }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    // A failed read is tried once more before it counts as failed.
+    await expect(
+      canvas.findByText(
+        'The setup questions couldn’t be loaded.',
+        {},
+        { timeout: 10_000 },
+      ),
+    ).resolves.toBeVisible()
+    await expect(
+      canvas.getByText(
+        'You can also answer them later: review alerts on the Team page, everything else in each property’s settings.',
+      ),
+    ).toBeVisible()
+    await expect(canvas.queryByText(/setup checklist/i)).toBeNull()
   },
 }
 
@@ -438,8 +431,8 @@ export const FirstPropertySetsReplyVoice: Story = {
     ).toBeVisible()
     await userEvent.type(title, 'General Manager')
     await userEvent.click(canvas.getByRole('button', { name: 'Review answers' }))
-    const table = within(await canvas.findByRole('table'))
-    await expect(table.getByText('Set · emoji off · General Manager')).toBeVisible()
+    const review = within(await canvas.findByRole('region', { name: 'Review and save' }))
+    await expect(review.getByText('Set · emoji off · General Manager')).toBeVisible()
     await expect(fns.saveReplyVoice).not.toHaveBeenCalled()
     await userEvent.click(await canvas.findByRole('button', { name: 'Save setup' }))
 

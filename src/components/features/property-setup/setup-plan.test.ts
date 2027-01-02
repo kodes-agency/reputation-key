@@ -8,8 +8,10 @@ import {
   managersEligibleForAll,
   propertiesAskedAi,
   propertiesAskedDisplayName,
+  propertiesAskedInboxStart,
   propertiesAskedLanguage,
   propertiesAskedManagers,
+  type SetupAnswers,
   type SetupPropertyFacts,
 } from './setup-plan'
 
@@ -303,5 +305,68 @@ describe('building the setup plan', () => {
 
     expect(plan.properties[0]?.ai).toBeNull()
     expect(plan.aiCapabilities).toEqual([])
+  })
+})
+
+describe('where the Inbox starts', () => {
+  const newBerlin = { ...berlin, inboxHistoryChosen: false }
+  const newLisbon = { ...lisbon, inboxHistoryChosen: false }
+  const skippedAll: SetupAnswers = {
+    displayName: null,
+    language: null,
+    managers: null,
+    ai: null,
+  }
+  const planned = (
+    facts: readonly SetupPropertyFacts[],
+    inboxStart: SetupAnswers['inboxStart'],
+  ) =>
+    buildSetupPlan(facts, { ...skippedAll, inboxStart }).properties.map(
+      (entry) => entry.inboxHistory,
+    )
+
+  it('asks only a property whose answer is known to be missing', () => {
+    const answered = { ...athens, inboxHistoryChosen: true }
+
+    expect(propertiesAskedInboxStart([newBerlin, answered, lisbon])).toEqual([newBerlin])
+  })
+
+  it('starts on the last 30 days for all, and on nothing when nobody is asked', () => {
+    expect(initialSetupAnswers([newBerlin, lisbon], ADMIN).inboxStart).toEqual({
+      applyToAll: true,
+      history: '30_days',
+      overrides: {},
+    })
+    expect(initialSetupAnswers([berlin, lisbon], ADMIN).inboxStart).toBeNull()
+  })
+
+  it('writes one answer to every asked property and to no other', () => {
+    expect(
+      planned([newBerlin, newLisbon, athens], {
+        applyToAll: true,
+        history: '3_months',
+        overrides: { lisbon: 'all' },
+      }),
+    ).toEqual(['3_months', '3_months', undefined])
+  })
+
+  it('gives a property its own choice and the others the shared one', () => {
+    expect(
+      planned([newBerlin, newLisbon], {
+        applyToAll: false,
+        history: '12_months',
+        overrides: { lisbon: 'all' },
+      }),
+    ).toEqual(['12_months', 'all'])
+  })
+
+  it('plans nothing when the question is skipped or the task is another one', () => {
+    expect(planned([newBerlin], null)).toEqual([undefined])
+
+    const answers = initialSetupAnswers([newBerlin], ADMIN)
+    for (const focus of ['style', 'ai', 'alerts'] as const) {
+      const plan = buildSetupPlan([newBerlin], answersForTask(answers, focus))
+      expect(plan.properties[0]).not.toHaveProperty('inboxHistory')
+    }
   })
 })

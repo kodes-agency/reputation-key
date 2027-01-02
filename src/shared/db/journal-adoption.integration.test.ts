@@ -47,6 +47,7 @@ const CONTRACTIONS = [
   '0192_google_connector_owner_whitespace',
   '0193_google_connector_cleanup_scope',
   '0195_modern_timezone_names',
+  '0196_fill_property_inbox_start',
 ]
 
 // Frozen order, columns, predicates and uniqueness. Only these existed outside

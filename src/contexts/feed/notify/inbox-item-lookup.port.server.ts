@@ -129,6 +129,7 @@ export type InboxItemLookupPort = Readonly<{
    * owed a reply. It is the second number the import summary carries (ADR
    * 0046, amended 2026-09-24), and it counts the history an import brought in
    * as well as live reviews, because both are work waiting on the reader.
+   * Older reviews (shared/db/older-reviews.ts) are left out.
    *
    * Deliberately NOT restricted to `measured` targets: performance
    * eligibility decides what the analytics measure, not what somebody owes an

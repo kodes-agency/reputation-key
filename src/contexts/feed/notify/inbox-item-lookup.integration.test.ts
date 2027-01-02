@@ -334,6 +334,26 @@ describe('createInboxItemLookupAdapter.countOpenReviewItemsForProperty', () => {
     ).resolves.toBe(1)
   })
 
+  it('Older rule: leaves an imported review from before the line out, and counts an escalated one', async () => {
+    await seedPropertyAndPortal(ORG_A, PROPERTY_A, PORTAL_A)
+    await seedReviewItem(HISTORY_ITEM, HISTORY_REVIEW, 'historical_onboarding')
+    await seedReviewItem(LIVE_ITEM, LIVE_REVIEW, 'historical_onboarding')
+    await seedOpenReviewHead(HISTORY_ITEM, 'open')
+    await seedOpenReviewHead(LIVE_ITEM, 'open')
+    await getPool().query('UPDATE properties SET inbox_starts_at = $2 WHERE id = $1', [
+      PROPERTY_A,
+      OBSERVED,
+    ])
+    await getPool().query(
+      'UPDATE inbox_items SET is_escalated = true, escalated_at = $2 WHERE id = $1',
+      [LIVE_ITEM, OBSERVED],
+    )
+
+    await expect(
+      adapter().countOpenReviewItemsForProperty(PROPERTY_A, ORG_A),
+    ).resolves.toBe(1)
+  })
+
   it('counts nothing for another Organization, or a Property with no reviews', async () => {
     await seedPropertyAndPortal(ORG_A, PROPERTY_A, PORTAL_A)
     await seedPropertyAndPortal(ORG_B, PROPERTY_B, PORTAL_B)

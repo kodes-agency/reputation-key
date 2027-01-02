@@ -194,6 +194,11 @@ export const SingleProperty: Story = {
       canvas.queryByRole('combobox', { name: /timezone for all rows/i }),
     ).toBeNull()
     await expect(canvas.queryByRole('button', { name: /apply to all/i })).toBeNull()
+    // How many questions follow depends on the import, and not all are on that list.
+    await expect(
+      canvas.getByText(/You then answer a few questions once for every property/),
+    ).toBeVisible()
+    await expect(canvas.queryByText(/three questions|setup checklist/)).toBeNull()
   },
 }
 

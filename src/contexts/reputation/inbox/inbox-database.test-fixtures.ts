@@ -51,6 +51,18 @@ export async function seedInboxOrganization(
   }
 }
 
+/** The day a Property's Inbox starts; null is no line, so every Review counts as new work. */
+export async function setInboxStart(
+  pool: Pool,
+  propertyId: string,
+  startsAt: Date | null,
+): Promise<void> {
+  await pool.query('UPDATE properties SET inbox_starts_at = $2 WHERE id = $1', [
+    propertyId,
+    startsAt,
+  ])
+}
+
 export async function seedInboxItem(
   pool: Pool,
   database: Database,

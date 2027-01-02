@@ -163,7 +163,7 @@ export function AttentionValue({
   if (!comparison) return fleet === 'loading' ? <Pending className="w-16" /> : null
   const { attention } = comparison
   if (attention.total === 0) {
-    return <span className="text-muted-foreground">Nothing waiting</span>
+    return <span className="text-muted-foreground">Nothing needs attention</span>
   }
   const target = attentionTarget(attention)
   const qualifiers = attentionQualifiers(attention)

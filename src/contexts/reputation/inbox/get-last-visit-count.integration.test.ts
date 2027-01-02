@@ -8,6 +8,7 @@ import {
   dropInboxOrganization,
   seedInboxItem,
   seedInboxOrganization,
+  setInboxStart,
 } from './inbox-database.test-fixtures'
 import { createInboxRepository } from '#/contexts/reputation/inbox/inbox-repository.server'
 import type { InboxViewRepository } from './inbox-view-repository.port.server'
@@ -156,5 +157,26 @@ describe.sequential('getLastVisitCount', () => {
     )
 
     expect(count).toBe(2)
+  })
+
+  it('Older rule: leaves out an older Review imported since the last visit, and counts an escalated one', async () => {
+    const fromBeforeTheLine = {
+      ...makeItem('review'),
+      sourceDate: new Date('2026-07-01T12:00:00.000Z'),
+    }
+    await setInboxStart(pool, PROP_1, new Date('2026-08-01T00:00:00.000Z'))
+    const repo = await seed(fromBeforeTheLine, {
+      ...fromBeforeTheLine,
+      id: inboxItemId(crypto.randomUUID()),
+      sourceId: reviewId(crypto.randomUUID()),
+      isEscalated: true,
+      escalatedAt: SINCE,
+      escalatedBy: USER_ID,
+    })
+    const useCase = getLastVisitCount({ repo, viewRepo, staffPublicApi })
+
+    const count = await useCase({}, ctxWith('inbox.read', 'review.read'))
+
+    expect(count).toBe(1)
   })
 })

@@ -27,6 +27,7 @@ describe('resolveReplyStages', () => {
     reply: 4,
     approval: replyStages ? 1 : null,
     waiting: replyStages ? 0 : null,
+    older: 0,
     feedback: 2,
     escalated: 0,
     mine: 0,
@@ -73,6 +74,7 @@ describe('queue names', () => {
           'reply',
           'approval',
           'waiting',
+          'older',
           'replied',
           'feedback',
           'handled',
@@ -85,6 +87,7 @@ describe('queue names', () => {
       'Needs reply',
       'Awaiting approval',
       'Waiting for Google',
+      'Older',
       'Replied',
       'To handle',
       'Handled',
@@ -109,6 +112,7 @@ describe('queue names', () => {
       'reply',
       'approval',
       'waiting',
+      'older',
       'replied',
       'feedback',
       'handled',
@@ -133,6 +137,14 @@ describe('empty states', () => {
     })
   })
 
+  it('says which reviews Older holds, naming no number of days', () => {
+    expect(inboxEmptyCopy('older', false)).toEqual({
+      title: 'No older reviews',
+      description:
+        'Reviews from before the day a property’s Inbox starts wait here while they need a reply.',
+    })
+  })
+
   it('explains where private feedback comes from', () => {
     const copy = inboxEmptyCopy('feedback', false)
 
@@ -148,6 +160,29 @@ describe('empty states', () => {
   it('says "No matches" for any queue once a filter or search narrows it', () => {
     expect(inboxEmptyCopy('replied', true).title).toBe('No matches')
     expect(inboxEmptyCopy('reply', true, false).title).toBe('No matches')
+    expect(inboxEmptyCopy('reply', true, true, true).title).toBe('No matches')
+  })
+
+  it.each([
+    ['reply', true, 'No new review needs a reply'],
+    ['reply', false, 'No new open reviews'],
+    ['open', true, 'No new open items'],
+  ] as const)(
+    'claims nothing about older reviews in %s while some may wait (stages: %s)',
+    (queue, hasReplyStages, title) => {
+      expect(inboxEmptyCopy(queue, false, hasReplyStages, true)).toEqual({
+        ...inboxEmptyCopy(queue, false, hasReplyStages),
+        title,
+      })
+    },
+  )
+
+  it('keeps the title of a queue that holds older reviews too, or none at all', () => {
+    for (const queue of ['replied', 'mine'] as const) {
+      expect(inboxEmptyCopy(queue, false, true, true)).toEqual(
+        inboxEmptyCopy(queue, false),
+      )
+    }
   })
 })
 
@@ -224,6 +259,34 @@ describe('itemMatchesQueue', () => {
     expect(itemMatchesQueue(base, 'reply', 'viewer', false)).toBe(true)
     expect(itemMatchesQueue(closedReview, 'reply', 'viewer', false)).toBe(false)
     expect(itemMatchesQueue(openFeedback, 'reply', 'viewer', false)).toBe(false)
+  })
+})
+
+describe('the Older queue', () => {
+  const review = { status: 'open', sourceType: 'review' } as unknown as InboxItem
+  const awaiting = {
+    ...review,
+    replyState: {
+      status: 'pending_approval',
+      publicationState: null,
+      publicationLastErrorClass: null,
+      updatedAt: new Date('2026-09-14T12:00:00.000Z'),
+    },
+  } as InboxItem
+
+  // The browser does not know which reviews are older, only what a reply does to them.
+  it('keeps an open review until a reply is sent for it, as Needs reply does', () => {
+    expect(itemMatchesQueue(review, 'older', 'viewer')).toBe(true)
+    expect(itemMatchesQueue(awaiting, 'older', 'viewer')).toBe(false)
+    expect(itemMatchesQueue({ ...review, status: 'closed' }, 'older', 'viewer')).toBe(
+      false,
+    )
+    expect(queueReplyStage('older')).toBe('needs_reply')
+  })
+
+  it('keeps every open review when there are no reply stages', () => {
+    expect(itemMatchesQueue(awaiting, 'older', 'viewer', false)).toBe(true)
+    expect(queueReplyStage('older', false)).toBeNull()
   })
 })
 

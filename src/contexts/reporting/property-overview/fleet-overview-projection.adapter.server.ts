@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import type { Database } from '#/shared/db'
+import { olderReviewSql } from '#/shared/db/older-reviews'
 import { propertyId } from '#/shared/domain/ids'
 import type {
   FleetOverviewProjectionPort,
@@ -141,6 +142,7 @@ export const createFleetOverviewProjectionAdapter = (
                   AND inbox_items.escalation_resolved_at IS NULL
                 )
               )
+              AND NOT ${olderReviewSql('inbox_items')}
           ), inbox_attention AS MATERIALIZED (
             SELECT inbox_attention_items.property_id,
               count(*) FILTER (

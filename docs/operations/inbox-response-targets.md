@@ -288,6 +288,13 @@ saw them). It separately shows
 and external-current-live responses are valid completions. A cycle in the
 exclusion ledger (below, under Repair rules) is in none of these figures.
 
+Overdue in the property list and on Overview is a separate read
+(`getGoogleReviewTargetCountsByProperty`). It leaves out Older reviews, the open
+Reviews from before the day the Property's Inbox starts
+(`src/shared/db/older-reviews.ts`), so it never counts a Review that All open does
+not show. The reports above do not leave them out: an older Review with a target is
+overdue there, and a late reply to it is late.
+
 Private-feedback reporting includes measured cycles, current open/overdue counts,
 handled-on-time/late counts, manual reopen counts, and average elapsed time to the
 first approved handling outcome. Cancelled/withdrawn cycles are excluded.
@@ -395,7 +402,8 @@ the correlation id. A cycle with a row there:
 - appears in no Google analytics figure: not measured, on time, late, active or
   overdue, not the average, not the reopen count;
 - is left out of the per-Property overdue figures that feed the fleet and
-  Property overviews and the attention signals;
+  Property overviews and the attention signals (these figures also leave out Older
+  reviews; the analytics figures do not);
 - gets no reminder (a pending slot is never selected, and a delivered one is
   obsolete when its notification is built), and measures no waiting time;
 - reads as "Not measured" on the item, with the words of an excluded cycle;

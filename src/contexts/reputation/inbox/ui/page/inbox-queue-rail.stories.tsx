@@ -22,6 +22,7 @@ const counts: InboxQueueCounts = {
   reply: 18,
   approval: 4,
   waiting: 2,
+  older: 0,
   feedback: 7,
   escalated: 3,
   mine: 5,
@@ -120,6 +121,27 @@ export const Manager: Story = {
     expect(queues.getByRole('button', { name: /^Needs reply/ })).not.toHaveAttribute(
       'aria-current',
     )
+  },
+}
+
+// Reviews from before the Inbox starts: a row only while there are some, and no
+// number, because they are not work that waits.
+export const WithOlderReviews: Story = {
+  render: () => <RailStory railCounts={{ ...counts, older: 240 }} />,
+  play: async ({ canvasElement }) => {
+    expect(groupsOf(canvasElement)[0]).toEqual({
+      name: 'Reviews',
+      queues: [
+        'Needs reply',
+        'Awaiting approval',
+        'Waiting for Google',
+        'Older',
+        'Replied',
+      ],
+    })
+    expect(
+      within(canvasElement).getByRole('button', { name: /^Older/ }),
+    ).toHaveTextContent(/^Older$/)
   },
 }
 

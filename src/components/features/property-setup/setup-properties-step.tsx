@@ -6,6 +6,7 @@ import { RegionError } from '#/components/ui/region-error'
 import { Skeleton } from '#/components/ui/skeleton'
 import {
   aiKeys,
+  dashboardKeys,
   inboxKeys,
   portalKeys,
   propertyKeys,
@@ -63,6 +64,8 @@ function writeFnsFrom(
     deferAi: ({ propertyId }) => fns.deferMerchantAiDecision({ data: { propertyId } }),
     setDisplayName: ({ propertyId, displayName }) =>
       fns.savePropertyPublicDisplayName({ data: { propertyId, displayName } }),
+    setInboxHistory: ({ propertyId, inboxHistory }) =>
+      fns.updateProperty({ data: { propertyId, inboxHistory } }),
     setLanguage: ({ propertyId, language }) =>
       fns.updateProperty({
         data: {
@@ -152,6 +155,13 @@ function SetupFlow({
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: propertyKeys.all }),
       queryClient.invalidateQueries({ queryKey: inboxKeys.details() }),
+      // Where an Inbox starts decides what every list and number of it holds.
+      ...[
+        inboxKeys.lists(),
+        inboxKeys.counts(),
+        inboxKeys.lastVisitCount(),
+        dashboardKeys.all,
+      ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
       queryClient.invalidateQueries({ queryKey: identityKeys.merchantAiOverview() }),
       ...facts.flatMap((property) => [
         queryClient.invalidateQueries({
@@ -339,9 +349,9 @@ function ImportedPropertyLinks({ properties }: Pick<Props, 'properties'>) {
 }
 
 /**
- * The wizard's last step (decisions 2, 3, 8): the public display name and
- * three questions answered once for every property the import produced, then
- * one review and one save.
+ * The wizard's last step (decisions 2, 3, 8): the public display name, where the
+ * Inbox starts, then the questions of decision 2, each answered once for every
+ * property the import produced, then one review and one save.
  */
 export function SetupPropertiesStep({ properties, fns, viewerUserId, then }: Props) {
   const state = useSetupFacts(properties, fns)
@@ -372,7 +382,7 @@ export function SetupPropertiesStep({ properties, fns, viewerUserId, then }: Pro
       ) : state.status === 'error' ? (
         <RegionError
           message="The setup questions couldn’t be loaded."
-          description="Each property’s setup checklist still lists what is left to do."
+          description="You can also answer them later: review alerts on the Team page, everything else in each property’s settings."
           onRetry={state.retry}
           retrying={state.retrying}
         />

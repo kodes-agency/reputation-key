@@ -15,6 +15,7 @@ const COUNTS: InboxQueueCounts = {
   reply: 12,
   approval: 3,
   waiting: 0,
+  older: 0,
   feedback: 5,
   escalated: 2,
   mine: 4,
@@ -61,6 +62,7 @@ const bar = (queue: 'reply' | 'feedback' | 'mine' = 'reply') =>
       queue,
       counts: COUNTS,
       viewer: MANAGER,
+      showsEveryAge: false,
       onQueueChange: noop,
     }),
   )

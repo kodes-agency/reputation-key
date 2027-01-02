@@ -11,15 +11,18 @@ import type { InboxRepository } from './inbox-repository.port.server'
 import type { ReplyLookupPort } from './reply-lookup.port.server'
 
 /**
- * What the rail badges. `reply` is "Needs reply" with reply stages and "Open"
+ * What the rail counts. `reply` is "Needs reply" with reply stages and "Open"
  * (every open Review) without them, so it is always counted; `approval` and
- * `waiting` exist only with the stages. The closed folders are never counted
+ * `waiting` exist only with the stages. `older` holds the Reviews the Older rule
+ * takes out of `reply` and `open`, and is always counted too: the rail draws its
+ * row only when there are some. The closed folders are never counted
  * (ADR 0057, amended 2026-10-28): they are archives, not work, and carry no badge.
  */
 export type InboxQueueCounts = Readonly<{
   reply: number
   approval: number | null
   waiting: number | null
+  older: number
   feedback: number
   escalated: number
   mine: number
@@ -59,6 +62,7 @@ function emptyCounts(canManageReplies: boolean): InboxQueueCounts {
     reply: 0,
     approval: canManageReplies ? 0 : null,
     waiting: canManageReplies ? 0 : null,
+    older: 0,
     feedback: 0,
     escalated: 0,
     mine: 0,
@@ -97,25 +101,26 @@ export const getInboxQueueCounts =
       )
 
     // The stages need reply.manage; without them only the queues that do not
-    // depend on a reply are counted (five queries instead of seven).
+    // depend on a reply are counted (six queries instead of eight).
     const stageCount = (queue: InboxQueue) =>
       canManageReplies ? count(queue) : Promise.resolve(null)
 
-    const [reply, approval, waiting, feedback, escalated, mine, open] = await Promise.all(
-      [
+    const [reply, approval, waiting, older, feedback, escalated, mine, open] =
+      await Promise.all([
         count('reply'),
         stageCount('approval'),
         stageCount('waiting'),
+        count('older'),
         count('feedback'),
         count('escalated'),
         count('mine'),
         count('open'),
-      ],
-    )
+      ])
     return {
       reply,
       approval,
       waiting,
+      older,
       feedback,
       escalated,
       mine,

@@ -615,14 +615,16 @@ const propertyLink = (
 
 /**
  * The queue a grouped Inbox notice opens at its Property instead of one of its
- * items: an assignment the recipient's own work, a reopen every open item.
+ * items: an assignment the recipient's own work, a reopen All open. All open
+ * leaves older Reviews out (ADR 0057); a reopened Review is never one.
  */
 const GROUPED_INBOX_QUEUES: Partial<Record<NotificationType, string>> = {
   'inbox.bulk_assigned': 'mine',
   'inbox.bulk_reopened': 'open',
-  // Released items are nobody's, so the honest queue is every open item.
+  // Released items are nobody's, and the notice counts only the ones listed here.
   'inbox.assignments_released': 'open',
-  // Reassigned items are somebody else's now, and still in the open queue.
+  // Reassigned items are somebody else's now. An older Review among them is not
+  // listed here; the notice only tells, so its number may include one.
   'inbox.bulk_unassigned': 'open',
 }
 

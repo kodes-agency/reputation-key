@@ -135,4 +135,14 @@ export const PRODUCT_UPDATES: readonly ProductUpdate[] = [
     body: 'Open Setup & guides to choose a task, like setting your reply style or creating a portal. You can review your choices before saving.',
     icon: 'Check',
   },
+  {
+    id: '2027-01-02-older-reviews',
+    publishedOn: '2027-01-02',
+    kind: 'highlight',
+    audience: 'everyone',
+    title: 'Choose how far back your Inbox goes',
+    body: 'Imported reviews from before that day wait in a list named Older, and you can still reply to them. To change the day, open Google connection in the property’s settings.',
+    icon: 'ListFilter',
+    showMe: { to: '/inbox' },
+  },
 ]

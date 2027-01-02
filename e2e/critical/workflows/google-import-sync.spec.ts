@@ -38,6 +38,12 @@ const LOC_B = `${ACCOUNT_NAME}/locations/loc-b`
 const TITLE_A = `E2E Imp Hotel One ${e2eRunId}`
 const TITLE_B = `E2E Imp Hotel Two ${e2eRunId}`
 const SERVER_FILE = 'src/contexts/integration/server/gbp-import.ts'
+const DAY_MS = 86_400_000
+
+/** The Inbox of an imported Property starts 30 days back, so a review's age decides its queue. */
+function daysAgo(days: number): string {
+  return new Date(Date.now() - days * DAY_MS).toISOString()
+}
 
 function location(name: string, title: string): StubLocation {
   return {
@@ -86,7 +92,7 @@ async function installPagedProviderScope(): Promise<void> {
             comment:
               'Import sync review A1 body: the front desk welcomed us warmly and the room was spotless every day of our stay.',
             reviewer: { displayName: 'Import Reviewer A1' },
-            createTime: '2026-07-20T10:00:00Z',
+            createTime: daysAgo(3),
           },
           {
             name: `${LOC_A}/reviews/imp-a2`,
@@ -94,7 +100,7 @@ async function installPagedProviderScope(): Promise<void> {
             comment:
               'Import sync review A2 body: breakfast was generous, though the pool area closed earlier than the website said.',
             reviewer: { displayName: 'Import Reviewer A2' },
-            createTime: '2026-07-21T10:00:00Z',
+            createTime: daysAgo(200),
           },
         ],
         [LOC_B]: [
@@ -104,7 +110,7 @@ async function installPagedProviderScope(): Promise<void> {
             comment:
               'Import sync review B1 body: a decent stay overall, but the check-in queue was long and the lift was out of order.',
             reviewer: { displayName: 'Import Reviewer B1' },
-            createTime: '2026-07-22T10:00:00Z',
+            createTime: daysAgo(3),
           },
         ],
       },
@@ -353,6 +359,12 @@ test.describe('Critical workflow: Google import + initial sync', () => {
     await expect(page.getByText(`Existing ${TITLE_B}`).first()).toBeVisible()
     await page.goto(`/properties/${propertyA.id}/reviews`)
     await expect(page.getByText('Import Reviewer A1').first()).toBeVisible({
+      timeout: 15_000,
+    })
+    // Older rule:
+    await expect(page.getByText('Import Reviewer A2')).toHaveCount(0)
+    await page.goto(`/inbox?propertyId=${propertyA.id}&queue=older`)
+    await expect(page.getByText('Import Reviewer A2').first()).toBeVisible({
       timeout: 15_000,
     })
   })

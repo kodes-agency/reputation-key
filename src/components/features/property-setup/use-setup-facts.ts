@@ -264,6 +264,7 @@ export function useSetupFacts(
         propertyName: property.name,
         publicDisplayName: experience?.profile?.displayName ?? null,
         publicDisplayNameConfirmed: experience?.publicDisplayNameConfirmed ?? false,
+        inboxHistoryChosen: property.inboxHistory !== null,
         countryCode: property.countryCode ?? null,
         replyLanguage: property.defaultReplyLanguage ?? null,
         ...aiFacts(ai, focus),

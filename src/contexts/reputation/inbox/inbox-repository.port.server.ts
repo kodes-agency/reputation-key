@@ -50,6 +50,11 @@ export type InboxFilters = Readonly<{
     match: 'include' | 'exclude'
     reviewIds: ReadonlyArray<ReviewId>
   }>
+  /**
+   * Open Reviews from before the day their Property's Inbox starts: only them, or
+   * everything but them. The rule is `olderReviewSql` (shared/db/older-reviews.ts).
+   */
+  olderReviews?: 'exclude' | 'only'
   /** Authorization-owned source/property predicates; never client supplied. */
   sourceScopes?: ReadonlyArray<InboxSourceScope>
   platform?: string
@@ -135,7 +140,10 @@ export type InboxRepository = Readonly<{
     }>,
     now: Date,
   ): Promise<InboxItem | null>
-  /** Count `open` items created after `since` (null since = all open). */
+  /**
+   * Count `open` items created at or after `since`, older Reviews left out
+   * (`olderReviewSql`). Null since = every item All open shows.
+   */
   countOpenSince(
     orgId: OrganizationId,
     since: Date | null,

@@ -71,6 +71,7 @@ describe('getInboxQueueCountsFn', () => {
       reply: 1,
       approval: 1,
       waiting: 1,
+      older: 0,
       feedback: 1,
       open: 4,
       replied: null,

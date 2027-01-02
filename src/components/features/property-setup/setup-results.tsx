@@ -15,6 +15,7 @@ type Props = Readonly<{
 
 const TASK_LABEL: Readonly<Record<SetupTaskKind, string>> = {
   displayName: 'Public display name',
+  inboxStart: 'Inbox start',
   language: 'Reply language',
   managers: 'Review alerts',
   ai: 'AI features',
