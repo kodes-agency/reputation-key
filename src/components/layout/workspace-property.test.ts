@@ -16,6 +16,7 @@ const inbox = { pathname: '/inbox', search: { propertyId: first.id, queue: 'new'
 const defaults = { pathname: '/settings/notifications', search: {} }
 const hotelB = { ...defaults, search: { propertyId: other.id } }
 const notifications = { pathname: '/notifications', search: {} }
+const list = { pathname: '/settings', search: {} }
 
 function selectionOn(owner: string, page: AppLocation) {
   return workspaceProperty(
@@ -279,15 +280,17 @@ describe('workspace selection in Settings', () => {
     ).toBe(other)
   })
 
-  it.each(['/settings/profile', '/settings/notifications', '/settings/members'])(
-    'keeps the only accessible property in the navigation on %s',
-    (pathname) => {
-      const page = { pathname, search: {} }
-      expect(workspaceProperty([first], page, inbox)).toBe(first)
-      expect(workspaceProperty([first], page, null)).toBe(first)
-      expect(workspaceProperty([], page, null)).toBeUndefined()
-    },
-  )
+  it.each([
+    '/settings',
+    '/settings/profile',
+    '/settings/notifications',
+    '/settings/members',
+  ])('keeps the only accessible property in the navigation on %s', (pathname) => {
+    const page = { pathname, search: {} }
+    expect(workspaceProperty([first], page, inbox)).toBe(first)
+    expect(workspaceProperty([first], page, null)).toBe(first)
+    expect(workspaceProperty([], page, null)).toBeUndefined()
+  })
 
   it.each(['/properties', '/portals', '/inbox'])(
     'keeps an explicit All properties choice on %s and when opening Profile from there',
@@ -295,8 +298,19 @@ describe('workspace selection in Settings', () => {
       const all = { pathname, search: {} }
       expect(workspaceProperty([first], all, inbox)).toBeUndefined()
       expect(workspaceProperty([first], profile, all)).toBeUndefined()
+      expect(workspaceProperty([first], list, all)).toBeUndefined()
     },
   )
+
+  it('chooses no property for the settings list on a fresh load with several', () => {
+    expect(workspaceProperty(properties, list, null)).toBeUndefined()
+  })
+
+  it('names a removed property on the list opened from its settings page', () => {
+    const page = { pathname: `/properties/${other.id}/settings/danger`, search: {} }
+    expect(workspaceProperty([first], list, page, [other])).toBe(other)
+    expect(workspaceProperty([first], profile, page, [other])).toBe(first)
+  })
 
   it('does not choose between properties on an organization-wide page or a fresh Profile', () => {
     const all = { pathname: '/properties', search: {} }
@@ -320,6 +334,18 @@ describe('workspace selection in Settings', () => {
 
 describe('destinations shared by the sidebar and page finder', () => {
   const gates = { has: () => false, refusal: () => null }
+  it('opens the settings list from a phone menu, and a settings page otherwise', () => {
+    const settings = (phone?: boolean) =>
+      managerGroups(first.id, 2, '', () => true, gates, phone)
+        .flatMap((g) => g.items)
+        .find((r) => r.key === 'settings')?.link
+    expect(settings(true)).toEqual({ to: '/settings' })
+    expect(settings()).toEqual({
+      to: '/properties/$propertyId/settings/profile',
+      params: { propertyId: first.id },
+    })
+  })
+
   it('preserves Inbox search only when reselecting the displayed Inbox', () => {
     const inboxLink = (section: string) =>
       managerGroups(first.id, 2, section, () => true, gates)

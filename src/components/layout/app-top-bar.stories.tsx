@@ -308,3 +308,91 @@ export const UnseenProductUpdatesInTheMenu: Story = {
     expect(productUpdatesStoryState.reads).toBe(1)
   },
 }
+
+/** What the shell hands the bar; a phone never shows the computer title. */
+function phoneWorkspace(phone: {
+  title: string
+  group?: string
+  back: { to: string; label: string } | null
+}) {
+  return {
+    user,
+    notificationFns: makeNotificationFns(0),
+    workspace: {
+      mayReport: false,
+      propertyCount: 2,
+      propertyName: 'Hotel Aurora',
+      title: 'Settings',
+      feedbackTrigger: { current: null },
+      phone: { group: undefined, ...phone },
+    },
+  }
+}
+
+const PHONE = { viewport: { defaultViewport: 'mobileStaff' } }
+
+// A page with a parent: one back arrow stands where the sidebar button would.
+export const PhoneWithBackArrow: Story = {
+  parameters: PHONE,
+  args: phoneWorkspace({
+    title: 'Goal',
+    back: { to: '/properties/p1/goals', label: 'Back to goals' },
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByRole('link', { name: 'Back to goals' })).toBeVisible()
+    expect(canvas.queryByRole('button', { name: /toggle sidebar/i })).toBeNull()
+    expect(canvas.getByText('Goal')).toBeVisible()
+    expect(canvas.getByText('Hotel Aurora')).toBeVisible()
+  },
+}
+
+async function expectAccountWords(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement)
+  expect(await canvas.findByText('Profile')).toBeVisible()
+  expect(canvas.getByText('Only you')).toBeVisible()
+  return canvas
+}
+
+// An account page belongs to no one property, so its line names the group.
+export const PhoneAccountPage: Story = {
+  parameters: PHONE,
+  args: phoneWorkspace({
+    title: 'Profile',
+    group: 'Only you',
+    back: { to: '/settings', label: 'Back to settings' },
+  }),
+  play: async ({ canvasElement }) => {
+    const canvas = await expectAccountWords(canvasElement)
+    expect(canvas.getByText('Hotel Aurora')).not.toBeVisible()
+  },
+}
+
+// Before the browser has measured itself, the server may have guessed a wide
+// window. The words must not depend on that guess.
+export const PhoneWordsWhenTheWidthGuessIsWrong: Story = {
+  ...PhoneAccountPage,
+  beforeEach: () => {
+    const real = window.matchMedia
+    window.matchMedia = (query: string) =>
+      real.call(window, query.includes('width') ? 'not all' : query)
+    return () => {
+      window.matchMedia = real
+    }
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = await expectAccountWords(canvasElement)
+    expect(canvas.getByText('Settings')).not.toBeVisible()
+  },
+}
+
+export const PhoneWithoutParent: Story = {
+  parameters: PHONE,
+  args: phoneWorkspace({ title: 'Ratings', back: null }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    expect(await canvas.findByRole('button', { name: /toggle sidebar/i })).toBeVisible()
+    expect(canvas.getByText('Ratings')).toBeVisible()
+    expect(canvas.queryByRole('link', { name: /^Back to/ })).toBeNull()
+  },
+}

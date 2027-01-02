@@ -1,6 +1,5 @@
 import { LockKeyhole, ShieldCheck } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '#/components/ui/alert'
-import { SectionTitle } from '#/components/ui/section-title'
 import { StatusBadge, type StatusMap } from '#/components/ui/status-badge'
 
 const AI_ON_OFF: StatusMap<'on' | 'off'> = {
@@ -45,17 +44,14 @@ function describe(state: MerchantAiReadOnlyState, propertyName: string): string 
  */
 export function MerchantAiReadOnlyCard({ propertyName, state }: Props) {
   return (
-    <section className="min-w-0 space-y-5" aria-labelledby="merchant-ai-heading">
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <SectionTitle id="merchant-ai-heading">AI features</SectionTitle>
-          {state === 'on' || state === 'off' ? (
-            <StatusBadge status={state} map={AI_ON_OFF} />
-          ) : null}
-        </div>
-        <p className="text-sm wrap-anywhere text-muted-foreground">
+    <section className="min-w-0 space-y-5" aria-label="AI authorization">
+      <div className="flex items-start justify-between gap-2">
+        <p className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
           {describe(state, propertyName)}
         </p>
+        {state === 'on' || state === 'off' ? (
+          <StatusBadge status={state} map={AI_ON_OFF} />
+        ) : null}
       </div>
       <Alert>
         <LockKeyhole aria-hidden="true" />

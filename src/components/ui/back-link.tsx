@@ -5,8 +5,8 @@ import { Button, type ButtonProps } from '#/components/ui/button'
 import { cn } from '#/shared/class-names/utils'
 
 // The one way back. A page that has breadcrumbs goes up through them; a surface
-// with no room for them (a full-bleed workspace header, a wizard step) and a step
-// that returns to the one before wear this: a ghost, small Button with the one
+// with no room for them (a full-bleed workspace header, a wizard step, the top bar
+// on a phone) and a step that returns to the one before wear this: a ghost, small Button with the one
 // arrow. `BackLink` goes to an address; `BackButton` changes what the page shows.
 // They look the same, so a person reads one gesture. A row with no room for words
 // uses `BackIconButton` (the Inbox's detail pane), the arrow alone.
@@ -29,8 +29,18 @@ type BackOptions = Readonly<{
   flush?: boolean
 }>
 
-/** The arrow, not the button's box, sits on the content edge. */
-const FLUSH = '-ml-2'
+/**
+ * The arrow, not the button's box, sits on the content edge. Alone, it stands in a
+ * tap target, so it is pulled by half of that less the glyph.
+ */
+function flushClass({ flush, iconBelow }: Readonly<Omit<BackOptions, 'label'>>) {
+  if (!flush) return undefined
+  return cn(
+    '-ml-2',
+    iconBelow === 'md' && 'max-md:-ml-3.5',
+    iconBelow === 'sm' && 'max-sm:-ml-3.5',
+  )
+}
 
 function Words({ label, iconBelow }: Readonly<Pick<BackOptions, 'label' | 'iconBelow'>>) {
   if (iconBelow === undefined) return label
@@ -56,7 +66,7 @@ function BackAnchor({
       variant="ghost"
       size="sm"
       iconBelow={iconBelow}
-      className={cn(flush && FLUSH, className)}
+      className={cn(flushClass({ flush, iconBelow }), className)}
     >
       <a {...props}>
         <ArrowLeft aria-hidden />
@@ -91,7 +101,7 @@ function BackButton({ label, iconBelow, flush, className, ...props }: BackButton
       variant="ghost"
       size="sm"
       iconBelow={iconBelow}
-      className={cn(flush && FLUSH, className)}
+      className={cn(flushClass({ flush, iconBelow }), className)}
     >
       <ArrowLeft aria-hidden />
       <Words label={label} iconBelow={iconBelow} />

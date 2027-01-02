@@ -61,6 +61,7 @@ export function AddPerson({
       <BackButton autoFocus label="Team" flush onClick={back} />
       <PageHeader
         title="What will this person do?"
+        titleOnPhone
         description="Choose one. You can give more access later."
       />
       <div className="grid gap-4 lg:grid-cols-3">

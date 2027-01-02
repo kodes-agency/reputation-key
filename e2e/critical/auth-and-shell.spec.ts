@@ -100,7 +100,7 @@ test.describe('Critical: inbox and members shell', () => {
     // table's Person / Role / Properties columns, not bare name and email.
     await expect(
       page.getByText(
-        /Invite people, manage their roles and the properties they can work|Open a property under Staff to see its team and change who gets review alerts/i,
+        /Invite people, manage their roles and the properties they can work|Open a property to see its team and change who gets review alerts/i,
       ),
     ).toBeVisible()
     // At narrow widths the same cells stack and the column headers are hidden.

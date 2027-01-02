@@ -28,7 +28,9 @@ import {
 import { readShellChecks } from '#/shared/shell-context/shell-context-checks'
 import { shellCheckSide } from '#/shared/queries/shell-context-cache'
 import { isFullBleedRoute } from '#/components/layout/full-bleed-route'
-import { pageHead } from '#/components/layout/page-identity'
+import { deepestPage, pageHead } from '#/components/layout/page-identity'
+import { phoneBar } from '#/components/layout/phone-bar'
+import { PhoneBarContext } from '#/components/layout/page-header'
 import { PAGE_GUTTER } from '#/components/layout/page-shell'
 import { ShellNoticeBoundary } from '#/components/layout/shell-notice-boundary'
 import {
@@ -44,9 +46,11 @@ import { ViewportHintContext } from '#/components/hooks/use-viewport-below'
 import { useRememberViewportWidth } from '#/components/hooks/use-remember-viewport-width'
 import { UNKNOWN_VIEWPORT } from '#/components/hooks/viewport-hint'
 import { ManagerSidebar, ManagerPhoneNav } from '#/components/layout/manager-sidebar'
-import { SettingsSidebar } from '#/components/layout/settings-sidebar'
+import {
+  SettingsSidebar,
+  useWorkspaceAccounts,
+} from '#/components/layout/settings-sidebar'
 import { useWorkspaceProperty } from '#/components/layout/workspace-property'
-import { deepestPage } from '#/components/layout/page-identity'
 import { AccountMenu, AppTopBar } from '#/components/layout/app-top-bar'
 import { hasRole } from '#/shared/domain/roles'
 import { usePermissions } from '#/shared/hooks/usePermissions'
@@ -303,6 +307,43 @@ function ShellSidebar({
   )
 }
 
+/** What the top bar and account menu show a manager; nobody else has a workspace. */
+function useManagerWorkspace({
+  pathname,
+  properties,
+  removed,
+  isManager,
+  mayReport,
+}: Readonly<{
+  pathname: string
+  properties: ComponentProps<typeof ManagerSidebar>['properties']
+  removed: ComponentProps<typeof ManagerSidebar>['removed']
+  isManager: boolean
+  mayReport: boolean
+}>) {
+  const selected = useWorkspaceProperty(properties, removed)
+  const feedbackTrigger = useRef<HTMLButtonElement>(null)
+  const page = useMatches({ select: deepestPage })
+  const accounts = useWorkspaceAccounts(properties.length)
+  const { can } = usePermissions()
+  const { settingsTitle, phone } = phoneBar({
+    pathname,
+    page,
+    accounts,
+    propertyCount: properties.length,
+    canUpdateOrganization: can('organization.update'),
+  })
+  if (!isManager) return undefined
+  return {
+    propertyCount: properties.length,
+    propertyName: selected?.name,
+    title: pathname.startsWith('/settings') ? settingsTitle : (page?.title ?? ''),
+    phone,
+    feedbackTrigger,
+    mayReport,
+  }
+}
+
 /** The app shell around `children`: sidebar, top bar and the one padded `<main>`. */
 function pageFrame(fullBleed: boolean) {
   if (fullBleed) {
@@ -358,18 +399,13 @@ function AuthenticatedShell({ children }: Readonly<{ children: ReactNode }>) {
     : {}
   const isManager = hasRole(ctx.role, 'PropertyManager')
 
-  const selected = useWorkspaceProperty(properties, removed)
-  const feedbackTrigger = useRef<HTMLButtonElement>(null)
-  const title = useMatches({ select: (matches) => deepestPage(matches)?.title ?? '' })
-  const workspace = isManager
-    ? {
-        propertyCount: properties.length,
-        propertyName: selected?.name,
-        title: isSettings ? 'Settings' : title,
-        feedbackTrigger,
-        mayReport: mayReportBeta,
-      }
-    : undefined
+  const workspace = useManagerWorkspace({
+    pathname,
+    properties,
+    removed,
+    isManager,
+    mayReport: mayReportBeta,
+  })
 
   // One tree whatever the page: the provider, sidebar, inset, top bar and `<main>`
   // are the same elements on every route, and only classes change between a padded
@@ -437,7 +473,9 @@ function AuthenticatedShell({ children }: Readonly<{ children: ReactNode }>) {
               as that whole page shifting from its padded box to the full one.
             */}
             <ShellPresence key={frame.name} value>
-              {children}
+              <PhoneBarContext value={workspace !== undefined}>
+                {children}
+              </PhoneBarContext>
             </ShellPresence>
           </main>
           {isManager && <ManagerPhoneNav properties={properties} removed={removed} />}

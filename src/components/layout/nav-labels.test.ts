@@ -46,7 +46,6 @@ describe('the sections of a Property’s settings', () => {
       'Google connection',
       'Replies',
       'AI features',
-      'Team',
       'Private feedback target',
       'Archive or remove',
     ])

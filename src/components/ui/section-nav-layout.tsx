@@ -1,13 +1,17 @@
 import { createContext, type ReactNode } from 'react'
 import { cn } from '#/shared/class-names/utils'
-import { SECTION_NAV_LAYOUT, type SectionNavFrame } from './section-nav-styles'
+import {
+  SECTION_NAV_LAYOUT,
+  type SectionNavFrame,
+  type SectionNavLayoutFrame,
+} from './section-nav-styles'
 
 /** The frame of the layout a nav sits in; null when it sits in none. */
 export const SectionNavFrameContext = createContext<SectionNavFrame | null>(null)
 
 type Props = Readonly<{
   /** `rail` for a full-bleed workspace, `inline` for a page's own content. */
-  frame: SectionNavFrame
+  frame: SectionNavLayoutFrame
   /** On the container: a height, for a rail that fills its parent. */
   className?: string
   /** The `SectionNav` and the content it navigates, in that order. */

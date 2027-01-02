@@ -278,6 +278,7 @@ export function PortalGoalPage(props: Props) {
       <div id={PAGE_HEADER_ID}>
         <PageHeader
           title={title}
+          titleOnPhone={props.single !== undefined}
           meta={pace === null ? undefined : [<StatusBadge key="pace" {...pace} />]}
           breadcrumbs={trailCrumbs('goals', { propertyId, propertyName }, title)}
           actions={actions}

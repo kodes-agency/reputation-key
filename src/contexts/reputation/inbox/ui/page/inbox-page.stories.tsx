@@ -668,7 +668,7 @@ export const Loading: Story = {
 // true: `@storybook/addon-vitest@10.6` awaits `page.viewport(w, h)` before
 // every composed story (`dist/vitest-plugin/test-utils.js:51-71, 120`).
 // Measured in this runner on 2026-09-12 — `mobileStaff` is a real 390×844
-// window and `matchMedia('(max-width: 767px)')` matches in it; a story with no
+// window and `matchMedia('(width < 48rem)')` matches in it; a story with no
 // viewport parameter is reset to 1200×900, so widths do not leak between
 // stories either. `useIsMobile` is therefore the real query answering, and the
 // patch is deleted rather than left standing: a stub that always returns true

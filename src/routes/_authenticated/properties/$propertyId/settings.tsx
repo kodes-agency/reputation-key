@@ -27,7 +27,7 @@ const SETUP_GRACE_MS = 300
 
 export const Route = createFileRoute('/_authenticated/properties/$propertyId/settings')({
   staticData: {
-    page: { title: NAV_LABEL.propertySettings, under: 'property' },
+    page: { title: NAV_LABEL.propertySettings, under: 'property', headerLines: 0 },
   },
   beforeLoad: ({ context }) => {
     const { role } = context
@@ -78,11 +78,6 @@ function PropertySettingsLayout() {
 
   return (
     <PageShell tier="dashboard">
-      <PageHeader
-        title={header.title}
-        meta={[data.property.name]}
-        breadcrumbs={header.breadcrumbs}
-      />
       <SectionNavLayout frame="inline">
         <WorkspaceSettingsNav
           // The open property, not its workspace row: an archived or disconnected
@@ -90,13 +85,16 @@ function PropertySettingsLayout() {
           property={{ id: propertyId, name: data.property.name }}
           propertyCount={workspace.length}
         />
-        <div className="flex min-w-0 flex-col gap-6">
-          <PropertySetupStrip
-            propertyId={propertyId}
-            setup={setup}
-            ratingGoalNotNow={notNow}
-          />
-          <Outlet />
+        <div className="min-w-0">
+          <PageShell tier="narrow" align="start">
+            <PageHeader title={header.title} breadcrumbs={header.breadcrumbs} />
+            <PropertySetupStrip
+              propertyId={propertyId}
+              setup={setup}
+              ratingGoalNotNow={notNow}
+            />
+            <Outlet />
+          </PageShell>
         </div>
       </SectionNavLayout>
     </PageShell>

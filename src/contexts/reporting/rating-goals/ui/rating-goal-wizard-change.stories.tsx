@@ -159,7 +159,7 @@ export const SetupFailed: Story = {
 function turnPhone(phone: boolean): () => void {
   const real = window.matchMedia
   window.matchMedia = (query: string) =>
-    query.includes('max-width: 767px')
+    query.includes('width < 48rem')
       ? ({
           matches: phone,
           media: query,

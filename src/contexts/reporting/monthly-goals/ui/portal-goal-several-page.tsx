@@ -45,6 +45,7 @@ export function PortalGoalSeveralPage({
       <div id={PAGE_HEADER_ID}>
         <PageHeader
           title={words.title}
+          titleOnPhone
           breadcrumbs={trailCrumbs('goals', { propertyId, propertyName }, words.title)}
           actions={actions}
         />

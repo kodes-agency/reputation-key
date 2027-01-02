@@ -30,9 +30,7 @@ function RefreshNotice({
   return (
     <Alert variant={refreshFailed ? 'warning' : 'info'}>
       <AlertTitle wrap>
-        {refreshFailed
-          ? 'The daily brief couldn’t be updated.'
-          : 'Updating the daily brief…'}
+        {refreshFailed ? 'Overview couldn’t be updated.' : 'Updating Overview…'}
       </AlertTitle>
       <AlertDescription spaced>
         <p>Some figures are from the previous check.</p>

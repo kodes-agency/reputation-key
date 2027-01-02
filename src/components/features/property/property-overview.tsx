@@ -359,7 +359,7 @@ export function PropertyOverview({
   return (
     <PageShell tier="dashboard">
       <PageHeader
-        title="Daily brief"
+        title={NAV_LABEL.overview}
         titleAside={<span className="text-sm text-muted-foreground">{label}</span>}
         breadcrumbs={trailCrumbs(
           'property',

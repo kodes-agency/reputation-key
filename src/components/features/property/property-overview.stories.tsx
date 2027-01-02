@@ -199,7 +199,7 @@ type Story = StoryObj<typeof PropertyOverview>
 export const Ready: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(canvas.getByRole('heading', { name: 'Daily brief', level: 1 })).toBeVisible()
+    expect(canvas.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible()
 
     // Four rows, in order, each a real heading rather than an uppercase eyebrow.
     for (const heading of [
@@ -691,7 +691,7 @@ export const DailyBriefRefreshFailed: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     const notice = await canvas.findByRole('alert')
-    expect(notice).toHaveTextContent('The daily brief couldn’t be updated.')
+    expect(notice).toHaveTextContent('Overview couldn’t be updated.')
     expect(canvas.getByText(/^As of Mar 31/u)).toBeVisible()
     expect(canvas.getByRole('region', { name: 'Last known priority' })).toHaveTextContent(
       '3 replies are overdue',

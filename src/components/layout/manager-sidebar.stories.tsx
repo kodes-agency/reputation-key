@@ -176,6 +176,11 @@ function withRoleAt(role: Role, initialUrl: string) {
         path: '/notifications',
         component: StorySurface,
       })
+      const settingsList = createRoute({
+        getParentRoute: () => authed,
+        path: '/settings',
+        component: StorySurface,
+      })
       const profile = createRoute({
         getParentRoute: () => authed,
         path: '/settings/profile',
@@ -198,6 +203,7 @@ function withRoleAt(role: Role, initialUrl: string) {
           propertyPeople,
           propertySettings,
           notifications,
+          settingsList,
           profile,
           notificationSettings,
         ]),
@@ -262,6 +268,10 @@ export const PersonalPageWithOneProperty: Story = {
     const overview = canvas.getByRole('link', { name: 'Overview' })
     expect(overview).toHaveAttribute('href', `/properties/${acmeHotelId}`)
     expect(overview).not.toHaveAttribute('aria-current')
+    expect(canvas.getByRole('link', { name: 'Settings' })).toHaveAttribute(
+      'href',
+      `/properties/${acmeHotelId}/settings/profile`,
+    )
   },
 }
 
@@ -601,10 +611,7 @@ function OpenDrawer() {
   return null
 }
 
-// On a phone the sidebar is a sheet over the page. Choosing a link changes the
-// page behind it, so the sheet leaves with the click instead of hiding the page
-// the person just chose.
-export const MobileDrawerClosesOnNavigation: Story = {
+const phoneDrawer = {
   args: { properties, organizationName, getLastVisitCount: lastVisitCountZero },
   decorators: [
     (Story) => (
@@ -616,6 +623,13 @@ export const MobileDrawerClosesOnNavigation: Story = {
     withRoleAt('PropertyManager', `/?propertyId=${acmeHotelId}`),
   ],
   parameters: { viewport: { defaultViewport: 'mobileStaff' } },
+} satisfies Story
+
+// On a phone the sidebar is a sheet over the page. Choosing a link changes the
+// page behind it, so the sheet leaves with the click instead of hiding the page
+// the person just chose.
+export const MobileDrawerClosesOnNavigation: Story = {
+  ...phoneDrawer,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement.ownerDocument.body)
     const drawer = await page.findByRole('dialog')
@@ -689,6 +703,18 @@ export const MobileSinglePropertyNotifications: Story = {
   parameters: { viewport: { defaultViewport: 'mobileStaff' } },
   render: (args) => <PhoneShell {...args} />,
   play: ({ canvasElement }) => expectPhoneLinks(canvasElement),
+}
+
+export const MobileSettingsOpensTheList: Story = {
+  ...phoneDrawer,
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement.ownerDocument.body)
+    const drawer = await page.findByRole('dialog')
+    expect(within(drawer).getByRole('link', { name: 'Settings' })).toHaveAttribute(
+      'href',
+      '/settings',
+    )
+  },
 }
 
 function OpenNotifications({ property }: { property: string | undefined }) {

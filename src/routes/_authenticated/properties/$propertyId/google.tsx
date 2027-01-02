@@ -6,6 +6,7 @@ import {
   renewPropertyGooglePerformanceLease,
 } from '#/contexts/integration/server/google-performance'
 import { PropertyGooglePage } from '#/contexts/integration/performance/ui/property-google-page'
+import { NAV_LABEL } from '#/components/layout/nav-labels'
 import { propertyQuery } from '#/routes/-queries/route-queries'
 import {
   GOOGLE_PERFORMANCE_COMPARE_OFF,
@@ -20,8 +21,7 @@ import type { GooglePerformanceSelection } from '#/contexts/integration/performa
 export const Route = createFileRoute('/_authenticated/properties/$propertyId/google')({
   staticData: {
     page: {
-      title: 'Google Business Profile',
-      crumb: 'Google',
+      title: NAV_LABEL.google,
       tier: 'dashboard',
       under: 'property',
     },

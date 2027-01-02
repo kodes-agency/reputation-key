@@ -9,6 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu'
+import { BackLink } from '#/components/ui/back-link'
 import { useSignOut } from '#/components/hooks/use-sign-out'
 import { NotificationPanel } from '#/contexts/feed/feed/ui/notification-panel'
 import type { NotificationServerFns } from '#/contexts/feed/feed/ui/types'
@@ -31,6 +32,25 @@ const ProductUpdatesIdle = lazy(
   () => import('#/contexts/identity/updates/ui/product-updates-idle'),
 )
 
+/**
+ * One line of the bar. Where the phone says something else, both are drawn and CSS
+ * picks, as it does for the page's title, so a wrong width guess on the server
+ * cannot show the other one.
+ */
+function BarLine({
+  text,
+  phoneText = text,
+  className,
+}: Readonly<{ text: string; phoneText?: string; className: string }>) {
+  if (phoneText === text) return <span className={className}>{text}</span>
+  return (
+    <>
+      <span className={`${className} md:hidden`}>{phoneText}</span>
+      <span className={`${className} max-md:hidden`}>{text}</span>
+    </>
+  )
+}
+
 type Props = Readonly<{
   user: { id: string; name: string; email: string; image: string | null }
   organizationId: string
@@ -45,6 +65,13 @@ type Props = Readonly<{
         propertyName: string | undefined
         title: string
         feedbackTrigger: React.RefObject<HTMLButtonElement | null>
+        /** What the bar says below md, where it is the page's heading. */
+        phone?: Readonly<{
+          title: string
+          /** An account page's group, drawn in place of a property name. */
+          group: string | undefined
+          back: Readonly<{ to: string; label: string }> | null
+        }>
       }
     | undefined
   /** The page is a full-bleed surface: the phone bar is 44 px, as the Inbox grid is. */
@@ -65,6 +92,9 @@ export function AppTopBar({
   getProductUpdatesClient,
 }: Props) {
   const { isMobile } = useSidebar()
+  const phone = workspace?.phone
+  const back = isMobile ? phone?.back : null
+  const scope = workspace?.propertyName ?? 'All properties'
   // Mounted as long as the shell is, so it keeps the document in step with the
   // stored theme (and the device in System mode); the menu's control mounts only while open.
   useThemeMode()
@@ -74,22 +104,31 @@ export function AppTopBar({
     // the two edge ghost buttons are pulled out by half of (44 - glyph) so the
     // glyph sits on the 16 px gutter: the trigger's 16 px glyph by 14 px, the
     // account button's 28 px circle by 8 px. The sidebar trigger shows
-    // on every page from md up. The progress bar lies on the bar's lower edge, which
-    // is why the header is positioned.
+    // on every page from md up; on a phone a page with a parent has a back arrow in
+    // its place. The progress bar lies on the bar's lower edge, which is why the
+    // header is positioned.
     <header
       data-full-bleed={isFullBleed ? 'true' : undefined}
       className="sticky top-0 z-20 flex h-(--app-top-bar-height) shrink-0 items-center gap-2 border-b bg-card px-4 md:rounded-t-2xl md:px-5"
     >
-      {hasSidebar && <SidebarTrigger className="-ml-1 max-md:-ml-3.5" />}
+      {back ? (
+        <BackLink to={back.to as never} label={back.label} iconBelow="md" flush />
+      ) : (
+        hasSidebar && <SidebarTrigger className="-ml-1 max-md:-ml-3.5" />
+      )}
 
       <div className="flex min-w-0 flex-1 flex-col justify-center lg:flex-row lg:items-center lg:gap-4">
-        <span className="truncate text-sm font-semibold lg:flex-1">
-          {workspace?.title}
-        </span>
+        <BarLine
+          className="truncate text-sm font-semibold lg:flex-1"
+          text={workspace?.title ?? ''}
+          phoneText={phone?.title}
+        />
         {workspace && (
-          <span className="truncate text-xs text-muted-foreground lg:max-w-[40%] lg:border-r lg:pr-4 lg:text-sm">
-            {workspace.propertyName ?? 'All properties'}
-          </span>
+          <BarLine
+            className="truncate text-xs text-muted-foreground lg:max-w-[40%] lg:border-r lg:pr-4 lg:text-sm"
+            text={scope}
+            phoneText={phone?.group}
+          />
         )}
       </div>
 

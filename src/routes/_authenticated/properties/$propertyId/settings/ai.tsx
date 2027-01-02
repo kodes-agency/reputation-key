@@ -1,8 +1,7 @@
 import { tenantScope } from '#/shared/queries/tenant-scope'
 import { useTenantScope } from '#/shared/hooks/useTenantScope'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { ArrowLeft, ChevronRight, FileText } from 'lucide-react'
-import { TouchInlineLink } from '#/components/ui/inline-touch-link'
+import { ChevronRight, FileText } from 'lucide-react'
 import { ROW_LINK_SURFACE } from '#/components/ui/row-link'
 import { visiblePropertySettingsSections } from '#/contexts/property/profile/ui/settings/property-settings-sections'
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
@@ -86,12 +85,6 @@ function PropertyAiSettings() {
           </span>
           <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
         </Link>
-      ) : null}
-      {canManage ? (
-        <TouchInlineLink to="/settings/ai" className="gap-2 text-sm">
-          <ArrowLeft className="size-4" aria-hidden="true" />
-          Back to AI overview
-        </TouchInlineLink>
       ) : null}
     </div>
   )

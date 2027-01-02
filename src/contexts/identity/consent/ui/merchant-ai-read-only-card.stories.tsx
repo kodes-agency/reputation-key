@@ -27,7 +27,7 @@ export const On: Story = {
   args: { state: 'on' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    expect(canvas.getByRole('heading', { name: 'AI features' })).toBeVisible()
+    expect(canvas.getByRole('region', { name: 'AI authorization' })).toBeVisible()
     expect(canvas.getByText(/^AI is on for /)).toBeVisible()
     expect(canvas.getByText('On')).toBeVisible()
     expect(canvas.getByText(LOCK_SENTENCE)).toBeVisible()

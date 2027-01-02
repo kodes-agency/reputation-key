@@ -121,7 +121,7 @@ export function AccountReplyVoicePanel({
   return (
     <ControlSize value="touch">
       <ReplyVoiceLeavePrompt dirty={voiceDraftChanged(draft, saved)} />
-      <div className="mt-5 grid min-w-0 gap-6">
+      <div className="grid min-w-0 gap-6">
         {propertyId ? <ReplyVoiceScope active="account" propertyId={propertyId} /> : null}
         <PropertiesSummary properties={account.properties} />
         <AccountVoiceFields state={state} pending={pending} />
