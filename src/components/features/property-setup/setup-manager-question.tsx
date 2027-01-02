@@ -28,6 +28,7 @@ type Props = Readonly<{
 }>
 
 const SAME_AS_ABOVE = '__same__'
+const SAME_AS_ABOVE_LABEL = 'Same as above'
 
 /** Responsible manager (decision 2): the importing admin by default. */
 export function SetupManagerQuestion({
@@ -126,10 +127,14 @@ export function SetupManagerQuestion({
                     aria-label={`Review alerts for ${property.propertyName}`}
                     className="w-full"
                   >
-                    <SelectValue />
+                    <SelectValue>
+                      {override?.[0]
+                        ? memberLabel(members, override[0])
+                        : SAME_AS_ABOVE_LABEL}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={SAME_AS_ABOVE}>Same as above</SelectItem>
+                    <SelectItem value={SAME_AS_ABOVE}>{SAME_AS_ABOVE_LABEL}</SelectItem>
                     {property.eligibleManagerIds
                       .filter((userId) => members.has(userId))
                       .map((userId) => (

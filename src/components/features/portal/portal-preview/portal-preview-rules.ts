@@ -20,7 +20,7 @@ export function describeUnavailable(
     case 'private_wording':
       return {
         title: 'Preview hidden to protect staff privacy',
-        body: 'Remove the staff name from the guest wording to see the saved draft.',
+        body: 'Remove the staff name from the customer wording to see the saved draft.',
       }
     case 'not_published':
       return {
@@ -56,9 +56,9 @@ function describeUnavailableVersion(
   }
 }
 
-/** The line shown while "Try as guest" is on. */
+/** The line shown while "Try the page" is on. */
 export const TRY_AS_GUEST_NOTICE =
-  'Trying as a guest. Nothing is saved or counted, and links don’t open.'
+  'Trying as a customer. Nothing is saved or counted, and links don’t open.'
 
 /**
  * What a tile with no approved address says in place of its line. A request
@@ -70,10 +70,10 @@ export const TILE_PLACEHOLDER_NOTE: Readonly<
   Record<Exclude<PortalPreviewLinkState, 'ready'>, string>
 > = {
   awaiting_approval: LINK_APPROVAL_NAMES.pending,
-  not_approved: 'Hidden from guests',
+  not_approved: 'Hidden from customers',
 }
 
 /** Said under the caption when the language has no guest wording yet. */
 export function packFallbackNotice(languageName: string): string {
-  return `The guest wording for ${languageName} isn’t ready yet, so the page’s fixed text is shown in English. This language can’t be published in the new design until it is.`
+  return `The customer wording for ${languageName} isn’t ready yet, so the page’s fixed text is shown in English. This language can’t be published in the new design until it is.`
 }

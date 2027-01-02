@@ -96,7 +96,7 @@ const BG_DEFAULT = 'bg-Cyrl'
  * draws ONE initial (`H`), and a two-word name is what tells that apart from a
  * person's two (`HE`).
  */
-const PROPERTY_NAME = 'Hotel Elegance'
+const PROPERTY_NAME = 'Hotel Elmwood'
 
 const reviewItem: InboxItem = {
   ...makeInboxItem({ id: 'thread-review', sourceType: 'review' }),
@@ -674,6 +674,9 @@ const meta: Meta<typeof InboxThread> = {
 export default meta
 type Story = StoryObj<typeof InboxThread>
 
+const noteFrom = (author: string) =>
+  `Internal note from ${author}, not visible to the customer`
+
 // ─── the states ──────────────────────────────────────────────────────────────
 
 // A review with nothing recorded against it yet: the guest's message is the
@@ -682,7 +685,7 @@ type Story = StoryObj<typeof InboxThread>
 export const ReviewOnly: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('article', { name: 'Guest review' })).toBeVisible()
+    await expect(canvas.getByRole('article', { name: 'Customer review' })).toBeVisible()
     await expect(canvas.getByText(REVIEW_TEXT)).toBeVisible()
     await expect(
       canvas.getByRole('heading', { level: 2, name: 'Jane Doe' }),
@@ -700,7 +703,7 @@ export const ReviewOnly: Story = {
     // region itself stays — a live region has to outlive its messages to
     // announce the next one — so what is asserted is that it says nothing.
     await waitFor(() => expect(canvas.getByRole('status')).toBeEmptyDOMElement())
-    await expect(railReading(canvasElement)).toEqual(['Guest review'])
+    await expect(railReading(canvasElement)).toEqual(['Customer review'])
     expectWellFormedRail(canvasElement)
     // Node zero's disc is the reviewer's initials (no photo here).
     await expect(discText(railNodes(canvasElement)[0])).toBe('JD')
@@ -727,7 +730,9 @@ export const GuestPhotoIsTheFirstDisc: Story = {
     // No initials beside a photo, and the article holds no image of its own.
     await expect(discText(guest)).toBe('')
     await expect(
-      within(guest).getByRole('article', { name: 'Guest review' }).querySelector('img'),
+      within(guest)
+        .getByRole('article', { name: 'Customer review' })
+        .querySelector('img'),
     ).toBeNull()
   },
 }
@@ -772,11 +777,11 @@ export const FullRail: Story = {
     // The review is node zero, not a heading above the stream; lines read
     // actor · verb · object; then the note, then the reply.
     await expect(railReading(canvasElement)).toEqual([
-      'Guest review',
+      'Customer review',
       'Opened from Google',
       'Ada Lovelace assigned this to Grace Hopper',
       'Ada Lovelace escalated this',
-      'Internal note from Grace Hopper, not visible to the guest',
+      noteFrom('Grace Hopper'),
       `Reply from ${PROPERTY_NAME}`,
     ])
     expectWellFormedRail(canvasElement)
@@ -832,7 +837,7 @@ export const WithEvents: Story = {
     const canvas = within(canvasElement)
     await canvas.findByText(sentence('Opened from Google'))
     await expect(railReading(canvasElement)).toEqual([
-      'Guest review',
+      'Customer review',
       'Opened from Google',
       'Ada Lovelace assigned this to Grace Hopper',
       'Ada Lovelace escalated this',
@@ -887,12 +892,12 @@ export const NotesInterleavedBetweenEvents: Story = {
     // caller's own note is "You" even though the directory resolved a name
     // for them — the reader is not a third party to themselves.
     await expect(railReading(canvasElement)).toEqual([
-      'Guest review',
+      'Customer review',
       'Ada Lovelace assigned this to Grace Hopper',
-      'Internal note from Ada Lovelace, not visible to the guest',
+      noteFrom('Ada Lovelace'),
       'Ada Lovelace escalated this',
-      'Internal note from Unknown user, not visible to the guest',
-      'Internal note from You, not visible to the guest',
+      noteFrom('Unknown user'),
+      noteFrom('You'),
     ])
     expectWellFormedRail(canvasElement)
 
@@ -902,15 +907,9 @@ export const NotesInterleavedBetweenEvents: Story = {
     // glyph, not `UU` — initials nobody has.
     const byName = (name: string): HTMLElement =>
       nodeOf(canvas.getByRole('article', { name }))
-    await expect(
-      discText(byName('Internal note from Ada Lovelace, not visible to the guest')),
-    ).toBe('AL')
-    await expect(
-      discText(byName('Internal note from You, not visible to the guest')),
-    ).toBe('GH')
-    await expect(
-      discText(byName('Internal note from Unknown user, not visible to the guest')),
-    ).toBe('')
+    await expect(discText(byName(noteFrom('Ada Lovelace')))).toBe('AL')
+    await expect(discText(byName(noteFrom('You')))).toBe('GH')
+    await expect(discText(byName(noteFrom('Unknown user')))).toBe('')
 
     // The label says what a note is, in words, on every note — and the
     // box prints no lock and no second privacy line. The promise that the guest
@@ -921,16 +920,16 @@ export const NotesInterleavedBetweenEvents: Story = {
     // amber is lost (grayscale, glare, low vision). Class, not pixels — the
     // Storybook project compiles no Tailwind.
     const mine = canvas.getByRole('article', {
-      name: 'Internal note from You, not visible to the guest',
+      name: noteFrom('You'),
     })
     await expect(within(mine).getByText('Internal note')).toBeVisible()
-    await expect(within(mine).queryByText(/not visible to the guest/i)).toBeNull()
+    await expect(within(mine).queryByText(/not visible to the customer/i)).toBeNull()
     await expect(within(mine).queryByText(/team only/i)).toBeNull()
     await expect(mine).toHaveClass('border-dashed')
     for (const article of canvas.getAllByRole('article', {
       name: /^Internal note from /,
     })) {
-      await expect(article).toHaveAccessibleName(/, not visible to the guest$/)
+      await expect(article).toHaveAccessibleName(/, not visible to the customer$/)
     }
 
     // A resolved name, an opaque fallback, and no id anywhere.
@@ -965,7 +964,7 @@ function replyNodeStory(
       const canvas = within(canvasElement)
       await canvas.findByText(sentence('Opened from Google'))
       await expect(railReading(canvasElement)).toEqual([
-        'Guest review',
+        'Customer review',
         'Opened from Google',
         `Reply from ${PROPERTY_NAME}`,
       ])
@@ -1035,7 +1034,7 @@ export const ReplyDraftDrawsNoNode: Story = {
     const canvas = within(canvasElement)
     await canvas.findByText(sentence('Opened from Google'))
     await expect(railReading(canvasElement)).toEqual([
-      'Guest review',
+      'Customer review',
       'Opened from Google',
     ])
     expectWellFormedRail(canvasElement)
@@ -1071,23 +1070,23 @@ const foldNote = note('note-fold', '2026-03-01T13:30:00Z', INTERNAL_NOTE, {
 })
 
 const FOLDED_READING = [
-  'Guest review',
+  'Customer review',
   'Show 5 earlier events',
-  'Internal note from Grace Hopper, not visible to the guest',
+  noteFrom('Grace Hopper'),
   'Grace Hopper escalated this',
   'Ada Lovelace unassigned this',
   'Ada Lovelace closed this — the reply is confirmed on Google',
 ] as const
 
 const EXPANDED_READING = [
-  'Guest review',
+  'Customer review',
   'Hide 5 earlier events',
   'Opened from Google',
   'Ada Lovelace assigned this to Grace Hopper',
   'Ada Lovelace escalated this',
   'Ada Lovelace resolved the escalation',
   'Grace Hopper assigned this to Ada Lovelace',
-  'Internal note from Grace Hopper, not visible to the guest',
+  noteFrom('Grace Hopper'),
   'Grace Hopper escalated this',
   'Ada Lovelace unassigned this',
   'Ada Lovelace closed this — the reply is confirmed on Google',
@@ -1189,10 +1188,10 @@ export const NoteAmongTheOldestEventsKeepsTheRailOpen: Story = {
     await canvas.findByText(sentence('Opened from Google'))
     await expect(canvas.queryByRole('button', { name: /earlier events/ })).toBeNull()
     await expect(railReading(canvasElement)).toEqual([
-      'Guest review',
+      'Customer review',
       'Opened from Google',
       'Ada Lovelace assigned this to Grace Hopper',
-      'Internal note from Grace Hopper, not visible to the guest',
+      noteFrom('Grace Hopper'),
       'Ada Lovelace escalated this',
       'Ada Lovelace resolved the escalation',
       'Grace Hopper assigned this to Ada Lovelace',
@@ -1365,12 +1364,12 @@ export const HistoryLoading: Story = {
   args: { getInboxItemHistory: pendingHistory },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('article', { name: 'Guest review' })).toBeVisible()
+    await expect(canvas.getByRole('article', { name: 'Customer review' })).toBeVisible()
     await expect(canvas.getByText(REVIEW_TEXT)).toBeVisible()
     const status = canvas.getByRole('status')
     await expect(status).toHaveTextContent('Loading handling history…')
     expectBelowTheRail(canvasElement, status)
-    await expect(railReading(canvasElement)).toEqual(['Guest review'])
+    await expect(railReading(canvasElement)).toEqual(['Customer review'])
     expectWellFormedRail(canvasElement)
   },
 }
@@ -1408,8 +1407,8 @@ export const HistoryFailed: Story = {
     expectBelowTheRail(canvasElement, line)
     // The guest's message and the notes — a different query — survive intact.
     await expect(railReading(canvasElement)).toEqual([
-      'Guest review',
-      'Internal note from Grace Hopper, not visible to the guest',
+      'Customer review',
+      noteFrom('Grace Hopper'),
     ])
     expectWellFormedRail(canvasElement)
     await expect(canvas.getByText(REVIEW_TEXT)).toBeVisible()
@@ -1632,7 +1631,7 @@ export const RatingOnlyReview: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('article', { name: 'Guest review' })).toBeVisible()
+    await expect(canvas.getByRole('article', { name: 'Customer review' })).toBeVisible()
     expectRating(canvas, '4.0')
     await expect(canvas.queryByText(REVIEW_TEXT)).toBeNull()
     await expect(canvas.queryByText('Review text is not available')).toBeNull()
@@ -1689,7 +1688,7 @@ export const ContentExpired: Story = {
 
     // The missing name is reported as missing, in the register of the line
     // above it — never as an anonymity the source never recorded.
-    await expect(canvas.queryByText('Anonymous guest')).toBeNull()
+    await expect(canvas.queryByText('Anonymous customer')).toBeNull()
     await expect(
       canvas.getByRole('heading', { level: 2, name: 'Reviewer name unavailable' }),
     ).toBeVisible()
@@ -1708,7 +1707,7 @@ export const AnonymousGuestOnAvailableReview: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      canvas.getByRole('heading', { level: 2, name: 'Anonymous guest' }),
+      canvas.getByRole('heading', { level: 2, name: 'Anonymous customer' }),
     ).toBeVisible()
     await expect(canvas.getByText(REVIEW_TEXT)).toBeVisible()
     await expect(canvas.queryByText('Reviewer name unavailable')).toBeNull()
@@ -1767,8 +1766,10 @@ export const FeedbackItem: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('article', { name: 'Guest feedback' })).toBeVisible()
-    await expect(canvas.getByRole('heading', { level: 2, name: 'Guest' })).toBeVisible()
+    await expect(canvas.getByRole('article', { name: 'Customer feedback' })).toBeVisible()
+    await expect(
+      canvas.getByRole('heading', { level: 2, name: 'Customer' }),
+    ).toBeVisible()
     await expect(canvas.getByText(FEEDBACK_COMMENT)).toBeVisible()
     // Feedback's own number. The item row carries `rating: null`, as the detail
     // read returns it, so `2.0` is on screen if and only if
@@ -1779,16 +1780,16 @@ export const FeedbackItem: Story = {
     // The opening names nobody even though the row carries the default actor:
     // a guest's submission is not a manager's act (`history-event-line.ts`).
     await expect(railReading(canvasElement)).toEqual([
-      'Guest feedback',
-      'Opened from guest feedback',
-      'Internal note from Grace Hopper, not visible to the guest',
+      'Customer feedback',
+      'Opened from customer feedback',
+      noteFrom('Grace Hopper'),
       'Ada Lovelace handled — Handled with the team',
     ])
     expectWellFormedRail(canvasElement)
     await expect(discText(railNodes(canvasElement)[0])).toBe('')
 
     // No review affordances leak onto a feedback item.
-    await expect(canvas.queryByRole('article', { name: 'Guest review' })).toBeNull()
+    await expect(canvas.queryByRole('article', { name: 'Customer review' })).toBeNull()
     expectsNoRawIds(canvasElement)
   },
 }
@@ -1808,7 +1809,7 @@ export const GuestFirstDespiteBackdatedHistory: Story = {
     await canvas.findByText(sentence('Opened from Google'))
     // The event is ~16 months older than the source date and still reads second.
     await expect(railReading(canvasElement)).toEqual([
-      'Guest review',
+      'Customer review',
       'Opened from Google',
     ])
   },
@@ -1851,7 +1852,7 @@ export const LegacyEventHasNoActor: Story = {
     // ...and the assertion above is not vacuous: a normal row does lead with
     // its actor, so the difference is the `legacy` flag and nothing else.
     await expect(railReading(canvasElement)).toEqual([
-      'Guest review',
+      'Customer review',
       'Earlier handling',
       'Ada Lovelace escalated this',
     ])
@@ -1901,7 +1902,7 @@ export const HandlingOutcomeNoteVisibility: Story = {
     await expect(withNote[1]).toBe(INTERNAL_NOTE)
     await expect(
       within(nodeOf(canvas.getByText(INTERNAL_NOTE))).getByRole('img', {
-        name: 'Internal note, not visible to the guest',
+        name: 'Internal note, not visible to the customer',
       }),
     ).toBeInTheDocument()
 
@@ -1950,7 +1951,7 @@ export const AssignmentWithUnresolvedName: Story = {
     // A resolved assignee still reads by name, so the neutral placeholder above
     // is the missing-name branch rather than the whole component giving up.
     await expect(railReading(canvasElement)).toEqual([
-      'Guest review',
+      'Customer review',
       'Ada Lovelace assigned this to Grace Hopper',
       unresolvedSentence,
       'Ada Lovelace unassigned this',
@@ -2088,7 +2089,7 @@ export const UnknownEnumValuesRenderNothing: Story = {
     // Four entries came back and one node rendered: no disc, no orphaned
     // timestamp, and no actor standing next to an empty sentence.
     await expect(railReading(canvasElement)).toEqual([
-      'Guest review',
+      'Customer review',
       'Ada Lovelace escalated this',
     ])
     expectWellFormedRail(canvasElement)
@@ -2118,7 +2119,7 @@ export const UnknownEventKindRendersNothing: Story = {
     const canvas = within(canvasElement)
     await canvas.findByText(sentence('Ada Lovelace escalated this'))
     await expect(railReading(canvasElement)).toEqual([
-      'Guest review',
+      'Customer review',
       'Opened from Google',
       'Ada Lovelace escalated this',
     ])
@@ -2164,7 +2165,7 @@ export const FutureEntryKindDoesNotStealTheGuestKey: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     // The thread still renders the kinds it does know...
-    await expect(canvas.getByRole('article', { name: 'Guest review' })).toBeVisible()
+    await expect(canvas.getByRole('article', { name: 'Customer review' })).toBeVisible()
 
     // ...and a kind it does not gets a key of its own, distinct from the
     // guest's, from the fold's, and from every other entry of the same unknown

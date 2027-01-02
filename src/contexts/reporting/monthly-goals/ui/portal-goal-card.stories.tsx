@@ -186,7 +186,7 @@ export const GettingReadySilent: Story = {
     const canvas = within(canvasElement)
     await expect(
       canvas.getByText(
-        'No scan in the 17 days since its code was made. Is it where guests can see it?',
+        'No scan in the 17 days since its code was made. Is it where customers can see it?',
         { exact: false },
       ),
     ).toBeVisible()
@@ -215,7 +215,7 @@ export const NothingCounted: Story = {
     await expect(canvas.getByText(RATINGS_LINE)).toBeVisible()
     await expect(
       canvas.getByText(
-        'No scans in the last 2 weeks. Check that each code is where guests can see it.',
+        'No scans in the last 2 weeks. Check that each code is where customers can see it.',
       ),
     ).toBeVisible()
     await expect(canvas.getByRole('link', { name: 'Open portals' })).toHaveAttribute(

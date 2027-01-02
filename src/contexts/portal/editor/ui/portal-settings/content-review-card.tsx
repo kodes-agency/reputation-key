@@ -48,7 +48,7 @@ export function ContentReviewCard({
       <div className="space-y-1">
         <h3 className="text-sm font-medium">Link check</h3>
         <p className="text-xs text-muted-foreground">
-          Open the live page and check that the Google link and every Linktree link open
+          Open the live page and check that the Google link and every customer link open
           the page they should, then record the check here.
         </p>
       </div>
@@ -71,7 +71,7 @@ export function ContentReviewCard({
         </>
       ) : (
         <p className="text-xs text-muted-foreground">
-          Publish this portal first: the check is of the page guests can open.
+          Publish this portal first: the check is of the page customers can open.
         </p>
       )}
 

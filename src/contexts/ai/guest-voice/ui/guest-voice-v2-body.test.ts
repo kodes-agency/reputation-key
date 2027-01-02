@@ -98,8 +98,8 @@ function urgentPart(markup: string): string {
   const next = [
     'What should we fix first?',
     'What changed',
-    'Are guests happier lately?',
-    'What are guests saying?',
+    'Are customers happier lately?',
+    'What are customers saying?',
   ]
     .map((title) => markup.indexOf(title, start))
     .filter((index) => index > start)
@@ -132,7 +132,7 @@ describe('a ready read', () => {
       '132 of 132 comments assessed',
       'Anything urgent?',
       'What should we fix first?',
-      'Are guests happier lately?',
+      'Are customers happier lately?',
       'What are we doing well?',
       'Explore topics',
     ].map((words) => text.indexOf(words))
@@ -185,7 +185,7 @@ describe('reads with counts but no patterns', () => {
     const text = textOf(markup)
     expect(CHECK_IN_SMALL_CONCERN.status).toBe('not_enough_reviews')
     expect(text.indexOf('Anything urgent?')).toBeLessThan(
-      text.indexOf('What are guests saying?'),
+      text.indexOf('What are customers saying?'),
     )
     expect(text).toContain('Yes — one serious report')
     expect(text).toContain('Not enough comments to spot patterns yet')
@@ -194,10 +194,10 @@ describe('reads with counts but no patterns', () => {
     expect(count(markup, /data-slot="guest-voice-example"/gu)).toBe(3)
     expect(text).toContain('Search this period in the Inbox')
     expectOpenReviewsOfPeriod(hrefOf(markup, SEARCH_PERIOD))
-    expect(text).toContain('Invite guests to review')
+    expect(text).toContain('Invite customers to review')
     expect(markup).not.toContain('data-slot="guest-voice-quote"')
     expect(text).not.toContain('What should we fix first?')
-    expect(text).not.toContain('Are guests happier lately?')
+    expect(text).not.toContain('Are customers happier lately?')
   })
 
   it('says what is still waiting, with no serious answer and no all-clear', () => {
@@ -245,7 +245,7 @@ describe('reads with counts but no patterns', () => {
     const text = textOf(body(empty))
     expect(text).toContain('Oct 1 to Oct 30, 2026 · No reviews')
     expect(text).toContain('No reviews in this period')
-    expect(text).not.toContain('What are guests saying?')
+    expect(text).not.toContain('What are customers saying?')
   })
 })
 

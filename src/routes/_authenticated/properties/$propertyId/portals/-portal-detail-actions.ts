@@ -135,7 +135,7 @@ function usePortalExperienceActions(propertyId: string, portalId: string) {
     portalKeys.linktree(portalId),
   ]
   const saveContent = useActionMutation(savePropertyPortalBrandContent, {
-    successMessage: 'Guest content saved',
+    successMessage: 'Customer content saved',
     invalidateKeys: experienceInvalidations,
   })
   // Autosaved as it is typed, so silent on success (see usePortalAutosaveAction).

@@ -14,7 +14,7 @@ export async function openMarkDialog(canvas: ReturnType<typeof within>) {
   const dialog = within(await within(document.body).findByRole('dialog', { name }))
   await waitFor(() => {
     expect(dialog.getByRole('heading', { name })).toBeVisible()
-    expect(dialog.getByText(/never shown to the guest/i)).toBeVisible()
+    expect(dialog.getByText(/never shown to the customer/i)).toBeVisible()
   })
   return {
     outcome: dialog.getByRole('combobox'),

@@ -18,7 +18,7 @@ function PassNote({
   children,
 }: Readonly<{ look: Look; name: string; children: React.ReactNode }>) {
   return (
-    <div className="staff-code" role="region" aria-label="Guest pass" tabIndex={0}>
+    <div className="staff-code" role="region" aria-label="Customer pass" tabIndex={0}>
       <StaffPass look={look} name={name}>
         <div className="staff-pass__note">{children}</div>
       </StaffPass>
@@ -29,7 +29,7 @@ function PassNote({
 /** The card at its final size, so nothing jumps when the code arrives. */
 function PassLoading({ look, name }: Readonly<{ look: Look; name: string }>) {
   return (
-    <div className="staff-code" role="region" aria-label="Guest pass" tabIndex={0}>
+    <div className="staff-code" role="region" aria-label="Customer pass" tabIndex={0}>
       <StaffPass look={look} name={name} cue={'\u00a0'}>
         <div className="staff-pass__words">
           <Skeleton className="staff-pass__bone" />
@@ -58,7 +58,7 @@ export function StaffCodeTile({
     )
   const picture = code.preview ?? qrDataUrl
   return (
-    <div className="staff-code" role="region" aria-label="Guest pass" tabIndex={0}>
+    <div className="staff-code" role="region" aria-label="Customer pass" tabIndex={0}>
       <StaffPass look={look} name={name} cue={code.cue} lang={code.wordingKey}>
         <div className="staff-pass__words" lang={code.wordingKey}>
           <p className="staff-pass__headline">{code.headline}</p>
@@ -69,7 +69,7 @@ export function StaffCodeTile({
             <img
               className="staff-pass__code"
               src={picture}
-              alt="Code for guests to scan"
+              alt="Code for customers to scan"
             />
           ) : (
             <Skeleton className="staff-pass__code" />

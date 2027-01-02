@@ -67,7 +67,7 @@ function boundedOrNull(value: string | null, field: string, max: number): string
 
 /** The wordmark as stored: trimmed, at most 24 characters, empty meaning none. */
 export function normaliseWordmark(value: string | null): string | null {
-  return boundedOrNull(value, 'Wordmark', WORDMARK_MAX_LENGTH)
+  return boundedOrNull(value, 'Short name', WORDMARK_MAX_LENGTH)
 }
 
 /** The hero photo's alt text as stored: trimmed, at most 160 characters, empty meaning none. */

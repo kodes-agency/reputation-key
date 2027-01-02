@@ -1,5 +1,5 @@
 // The parts of the guest page a manager can click to edit, and the editor
-// section each one belongs to (board 02: "Click any part of the page to edit
+// section each one belongs to (board 02: "Choose a part of the page to edit
 // it"). Pure: which section a part opens, how a part is found on the drawn
 // page, and which guest state draws it.
 //
@@ -39,8 +39,8 @@ export function partActionName(canEdit: boolean, label: string): string {
 /** Board 02's line under the phone. */
 export function selectionHint(canEdit: boolean): string {
   return canEdit
-    ? 'Click any part of the page to edit it'
-    : 'Click any part of the page to see its settings'
+    ? 'Choose a part of the page to edit it'
+    : 'Choose a part of the page to see its settings'
 }
 
 export function previewPartOf(

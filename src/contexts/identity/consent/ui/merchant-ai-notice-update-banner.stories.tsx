@@ -43,7 +43,7 @@ export const WhatChanged: Story = {
     )
     const body = within(canvasElement.ownerDocument.body)
     await expect(body.getByRole('dialog')).toBeVisible()
-    await expect(body.getByText('Updated automatically on 31 Oct 2026')).toBeVisible()
+    await expect(body.getByText('Updated automatically on Oct 31, 2026')).toBeVisible()
     await expect(
       body.getByRole('link', { name: 'Read the full AI notice' }),
     ).toHaveAttribute('href', '/settings/ai')

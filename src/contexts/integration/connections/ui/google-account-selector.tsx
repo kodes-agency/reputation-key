@@ -39,10 +39,13 @@ export function GoogleAccountSelector({
   onValueChange,
   disabled = false,
 }: Props) {
+  const chosen = connections.find((connection) => connection.id === value)
   return (
     <Select value={value} onValueChange={onValueChange} disabled={disabled}>
       <SelectTrigger className="w-full max-w-[360px]" id="google-account-select">
-        <SelectValue placeholder="Select Google account" />
+        <SelectValue placeholder="Select Google account">
+          {chosen && connectionLabel(chosen)}
+        </SelectValue>
       </SelectTrigger>
       <SelectContent>
         {connections.map((connection) => (

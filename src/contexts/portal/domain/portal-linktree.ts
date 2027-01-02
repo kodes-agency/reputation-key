@@ -124,7 +124,7 @@ export const validateLinktreeTitle = (
     return err(
       portalError(
         'invalid_title',
-        `Linktree title must be at most ${LINKTREE_TITLE_MAX_LENGTH} characters`,
+        `Customer links title must be at most ${LINKTREE_TITLE_MAX_LENGTH} characters`,
       ),
     )
   }

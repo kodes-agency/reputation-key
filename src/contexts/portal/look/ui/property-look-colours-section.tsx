@@ -132,7 +132,7 @@ export function PropertyLookColoursFields({
           />
           {isManual ? (
             <PropertyLookColourField
-              label="Background colour"
+              label="Background color"
               value={draft.field}
               onCommit={(field) => onChange({ field })}
               disabled={disabled}
@@ -153,7 +153,7 @@ export function PropertyLookColoursFields({
 
 export function PropertyLookColoursSection({ draft, onChange, disabled }: Props) {
   return (
-    <PropertyLookSection title="Colours" hint="Checked for readability on every page.">
+    <PropertyLookSection title="Colors" hint="Checked for readability on every page.">
       <PropertyLookColoursFields draft={draft} onChange={onChange} disabled={disabled} />
     </PropertyLookSection>
   )

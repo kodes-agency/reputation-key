@@ -75,7 +75,7 @@ export function PortalRestoreConfirmation({
         Make version {detail.version} live again?
       </h3>
       <p className="mt-1 text-sm text-muted-foreground">
-        Guests will see version {detail.version} as{' '}
+        Customers will see version {detail.version} as{' '}
         {by ? `${by} published` : 'it was published'} it on{' '}
         <time dateTime={published.dateTime} title={published.title}>
           {published.date}
@@ -84,10 +84,12 @@ export function PortalRestoreConfirmation({
       </p>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <div>
-          <h4 className="text-sm font-medium">What changes back for guests</h4>
+          <h4 className="text-sm font-medium">What changes back for customers</h4>
           <ul className="mt-2 space-y-1.5 text-sm">
             {effects.length === 0 ? (
-              <li className="text-muted-foreground">Nothing guests can see changes.</li>
+              <li className="text-muted-foreground">
+                Nothing customers can see changes.
+              </li>
             ) : (
               effects.map((effect, index) => (
                 <li key={`${index}-${effect.topic}`} className="flex items-start gap-2">

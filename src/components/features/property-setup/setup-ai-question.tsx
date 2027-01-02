@@ -62,9 +62,9 @@ export function SetupAiQuestion({
     >
       <QuestionnaireTitle>Turn on AI features?</QuestionnaireTitle>
       <QuestionnaireDescription>
-        RepKey can analyse reviews, show Guest voice summaries and draft replies. Nothing
-        is sent to the AI provider until you agree to the data use notice on the next
-        screen.
+        RepKey can analyze reviews, show Customer voice summaries and draft replies.
+        Nothing is sent to the AI provider until you agree to the data use notice on the
+        next screen.
       </QuestionnaireDescription>
       <QuestionnaireChoices>
         <QuestionnaireChoice
@@ -86,7 +86,7 @@ export function SetupAiQuestion({
         >
           Not now
           <QuestionnaireChoiceDescription>
-            Nothing is analysed. Turn AI on any time in each property&apos;s AI settings.
+            Nothing is analyzed. Turn AI on any time in each property&apos;s AI settings.
           </QuestionnaireChoiceDescription>
         </QuestionnaireChoice>
       </QuestionnaireChoices>

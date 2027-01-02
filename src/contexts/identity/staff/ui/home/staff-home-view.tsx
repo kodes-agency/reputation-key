@@ -49,7 +49,7 @@ export function StaffHomeView({
           onValueChange={(p) => onSearch({ ...search, p })}
         >
           <SelectTrigger aria-label="Property" variant="property">
-            <SelectValue />
+            <SelectValue>{participation.propertyName}</SelectValue>
           </SelectTrigger>
           <SelectContent position="popper" align="start">
             <SelectGroup>

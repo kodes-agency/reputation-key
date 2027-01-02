@@ -318,13 +318,13 @@ describe('renderNotificationEmail — the Guest voice summary', () => {
   it('is not marked urgent, opens Guest voice, and points at the preference that turned it on', () => {
     expect(email.html).not.toContain('Needs attention')
     expect(email.text).toContain(
-      'Open Guest voice: https://app.test/properties/p-1/guests',
+      'Open Customer voice: https://app.test/properties/p-1/guests',
     )
     expect(email.text).toContain(PREFERENCES_URL)
   })
 
   it('has a subject that names the week and the Property', () => {
-    expect(email.subject).toBe('Your Guest voice this week at Seaview Hotel')
+    expect(email.subject).toBe('Your Customer voice this week at Seaview Hotel')
   })
 
   it('carries topics and counts, and never the cause or the words of a review', () => {

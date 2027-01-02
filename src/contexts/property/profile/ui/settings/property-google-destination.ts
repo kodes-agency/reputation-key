@@ -47,7 +47,7 @@ export function googleReviewDestinationText(
   const destination = property.googleReviewDestination
   if (!destination) return 'Not checked yet'
   if (destination.state === 'verified') {
-    return 'Verified — guests can leave a Google review'
+    return 'Verified — customers can leave a Google review'
   }
   if (destination.state === 'awaiting_refresh') return onHoldText(property)
   return property.googleBindingState === 'active'

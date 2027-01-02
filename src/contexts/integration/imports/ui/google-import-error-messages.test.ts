@@ -141,7 +141,7 @@ describe('connectionCallbackErrorMessage', () => {
     expect(connectionCallbackErrorMessage('account_already_connected')).toMatch(
       /already connected/i,
     )
-    expect(connectionCallbackErrorMessage('denied')).toMatch(/cancelled/i)
+    expect(connectionCallbackErrorMessage('denied')).toMatch(/canceled/i)
     expect(connectionCallbackErrorMessage('connection_failed')).toBe(
       'Google could not be connected. Try again.',
     )
@@ -150,7 +150,7 @@ describe('connectionCallbackErrorMessage', () => {
 
   it('asks for the Business Profile permission when Google left it out', () => {
     expect(connectionCallbackErrorMessage('scope_not_granted')).toBe(
-      'Google didn’t give RepKey access to Business Profile. Connect again and tick the Business Profile permission on Google’s screen.',
+      'Google didn’t give RepKey access to Business Profile. Connect again and check the Business Profile permission on Google’s screen.',
     )
   })
 

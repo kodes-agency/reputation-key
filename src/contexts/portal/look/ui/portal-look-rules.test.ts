@@ -44,7 +44,7 @@ describe('the words', () => {
 
   it('says what a guest sees at the top of a portal that follows the property’s name', () => {
     expect(identityFollowedValue('AVELA', true)).toBe('the property’s logo')
-    expect(identityFollowedValue('AVELA', false)).toBe('the wordmark AVELA')
+    expect(identityFollowedValue('AVELA', false)).toBe('the short name AVELA')
     expect(identityFollowedValue('  ', false)).toBe('the business name')
     expect(identityFollowedValue(null, false)).toBe('the business name')
     expect(identityFollowedValue(undefined, false)).toBe('the business name')
@@ -108,7 +108,7 @@ describe('what each write sends', () => {
   it('refuses colours the page cannot show, in the property look’s words', () => {
     expect(coloursProblemOf(draft)).toBeNull()
     expect(coloursProblemOf({ ...draft, accent: '#12' })).toBe(
-      'Enter the colours as six hex digits',
+      'Enter the colors as six hex digits',
     )
     expect(
       coloursProblemOf({ accent: '#B8860B', backgroundMode: 'manual', field: '#FFFFFF' }),
@@ -138,7 +138,7 @@ describe('what each write sends', () => {
     })
     expect(wordmarkProblemOf('A'.repeat(24))).toBeNull()
     expect(wordmarkProblemOf('A'.repeat(25))).toBe(
-      'The wordmark can be at most 24 characters',
+      'The short name can be at most 24 characters',
     )
   })
 

@@ -24,10 +24,10 @@ export const PORTAL_EDITOR_SECTION_LABELS: Readonly<Record<PortalEditorSection, 
     welcome: 'Welcome',
     rating: 'Rating & Google',
     'private-note': 'Private note',
-    linktree: 'Guest links',
+    linktree: 'Customer links',
     footer: 'Footer',
     languages: 'Languages',
-    group: 'Reporting group',
+    group: 'Portal group',
     responsible: 'Managers',
   }
 
@@ -38,7 +38,7 @@ export type PortalEditorSectionGroup = Readonly<{
 
 export const PORTAL_EDITOR_SECTION_GROUPS: ReadonlyArray<PortalEditorSectionGroup> = [
   {
-    heading: 'Guest page',
+    heading: 'Customer page',
     sections: [
       'look',
       'welcome',

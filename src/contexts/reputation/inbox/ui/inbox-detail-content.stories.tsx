@@ -571,7 +571,7 @@ export const FeedbackDetail: Story = {
       ).toBeVisible(),
     )
     await waitFor(() =>
-      expect(dialog.getByText(/never shown to the guest/i)).toBeVisible(),
+      expect(dialog.getByText(/never shown to the customer/i)).toBeVisible(),
     )
   },
 }

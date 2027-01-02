@@ -23,8 +23,8 @@ export function WelcomeSection({ resources, canEdit }: PortalEditorSectionProps)
       section="welcome"
       description={
         canEdit
-          ? 'The first words guests read. Changes save as you type.'
-          : 'The first words guests read.'
+          ? 'The first words customers read. Changes save as you type.'
+          : 'The first words customers read.'
       }
     >
       {portalExperience && portalExperienceActions ? (

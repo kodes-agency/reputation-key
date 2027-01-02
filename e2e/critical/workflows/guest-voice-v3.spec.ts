@@ -220,7 +220,7 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
 
     for (const question of [
       'Anything urgent?',
-      'Are guests happier lately?',
+      'Are customers happier lately?',
       'What should we fix first?',
       'What are we doing well?',
     ]) {
@@ -264,7 +264,9 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
     await expect(
       sheet.getByRole('heading', { name: /Reported health concern/u }),
     ).toBeVisible()
-    await expect(sheet.getByText(/A guest report, not a verified finding/u)).toBeVisible()
+    await expect(
+      sheet.getByText(/A customer report, not a verified finding/u),
+    ).toBeVisible()
     await expectPhoneLayout(page)
     await sheet.getByRole('button', { name: /Back to Air conditioning/u }).click()
     await expect(sheet.getByText('With this issue')).toBeVisible()
@@ -444,7 +446,7 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
     })
     await expect(page.getByText('Not enough comments to spot patterns yet')).toBeVisible()
     await expect(
-      page.getByRole('heading', { name: 'What are guests saying?' }),
+      page.getByRole('heading', { name: 'What are customers saying?' }),
     ).toBeVisible()
     await expect(
       page.getByRole('link', { name: 'Search this period in the Inbox', exact: true }),
@@ -455,7 +457,7 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
       page.getByRole('heading', { name: 'What should we fix first?' }),
     ).toHaveCount(0)
     await expect(
-      page.getByRole('link', { name: 'Invite guests to review' }),
+      page.getByRole('link', { name: 'Invite customers to review' }),
     ).toBeVisible()
     await assertNoAxeViolations(page, 'Small Guest voice with a concern')
   })
@@ -465,7 +467,7 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
   }) => {
     await signIn(page, fixture.manager.email, fixture.manager.password, BASE_ORIGIN)
     await page.goto(`/properties/${fixture.propertyId}/guests?detail=topic:food_drink`)
-    await expect(page.getByRole('dialog').getByText('What guests liked')).toBeVisible({
+    await expect(page.getByRole('dialog').getByText('What customers liked')).toBeVisible({
       timeout: 20_000,
     })
     await clickWhenReady(
@@ -478,7 +480,7 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
       page.getByRole('heading', { name: 'Matching reviews · 3' }),
     ).toBeVisible()
     await page.getByRole('link', { name: 'Back to Customer voice' }).click()
-    await expect(page.getByRole('dialog').getByText('What guests liked')).toBeVisible()
+    await expect(page.getByRole('dialog').getByText('What customers liked')).toBeVisible()
     await page.keyboard.press('Escape')
     await page.getByRole('combobox', { name: 'Time range' }).click()
     await page.getByRole('option', { name: '30 days', exact: true }).click()
@@ -584,7 +586,7 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
 
       await signIn(page, manager.email, manager.password, BASE_ORIGIN)
       await page.goto(`/inbox?itemId=${itemId}`)
-      await expect(page.getByText(/The guest reports a risk to safety/)).toBeVisible({
+      await expect(page.getByText(/The customer reports a risk to safety/)).toBeVisible({
         timeout: 20_000,
       })
       await expect(page.getByRole('list', { name: 'Review topics' })).toBeVisible()
@@ -621,7 +623,7 @@ test.describe('Critical workflow: Guest voice 2.0 and the Inbox reading, v3 anal
     const detail = page.getByRole('dialog')
     await expect(detail.getByText(/health/iu).first()).toBeVisible({ timeout: 20_000 })
     await expect(
-      detail.getByText(/\b1\b[^.\n]*\b(report|review|guest)\b/iu).first(),
+      detail.getByText(/\b1\b[^.\n]*\b(report|review|customer)\b/iu).first(),
     ).toBeVisible()
     const direct = detail.locator(`a[href*="${loneItemId}"]`).first()
     await expect(direct).toBeVisible()

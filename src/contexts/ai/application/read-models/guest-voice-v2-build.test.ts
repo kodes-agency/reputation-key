@@ -649,7 +649,7 @@ describe('projectGuestVoiceClaims', () => {
     ])
     expect(claims.inShort.map((line) => line.text)).toEqual([
       'Air conditioning is the top problem: 20 of 60 assessed reviews.',
-      'Staff and service is what guests praise most: 20 of 60 assessed reviews.',
+      'Staff and service is what customers praise most: 20 of 60 assessed reviews.',
       'Air conditioning complaints are rising: 20 of 60 assessed reviews now, more often than in the 12 months before.',
     ])
     // No guest's words, review ids, quotes or legacy cause strings travel.

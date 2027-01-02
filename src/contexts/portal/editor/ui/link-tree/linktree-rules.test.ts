@@ -70,7 +70,7 @@ describe('describeLinkCap', () => {
 
   it('counts the tiles guests cannot see, so a full list is not taken for a live one', () => {
     expect(describeLinkCap(4, 4, 1)).toEqual({
-      text: '4 of 4 tiles in use · 1 hidden from guests',
+      text: '4 of 4 tiles in use · 1 hidden from customers',
       isFull: true,
     })
     expect(describeLinkCap(2, 4, 0).text).toBe('2 of 4 tiles in use')

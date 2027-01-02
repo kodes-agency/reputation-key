@@ -9,6 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select'
+import { chosenLabel } from '#/components/ui/select-chosen-label'
 import { cn } from '#/shared/class-names/utils'
 import { describedByOf, FormFieldFrame } from './form-field-frame'
 
@@ -30,6 +31,11 @@ type Props<Value extends string> = Readonly<{
   invalid?: boolean
   errors?: Array<{ message?: string } | undefined>
   disabled?: boolean
+  /**
+   * `field` fills its column, as in a form. `filter` narrows a list: from `sm` it is 16rem
+   * wide, so it can stand beside the list's other filters; a phone gives it the whole row.
+   */
+  width?: 'field' | 'filter'
   className?: string
   /** Merged onto the select itself; it fills the field unless told otherwise. */
   triggerClassName?: string
@@ -65,6 +71,7 @@ export function FormSelectField<Value extends string>({
   invalid = false,
   errors,
   disabled = false,
+  width = 'field',
   className,
   triggerClassName,
   onBlur,
@@ -77,7 +84,7 @@ export function FormSelectField<Value extends string>({
       description={description}
       invalid={invalid}
       errors={invalid ? errors : undefined}
-      className={className}
+      className={cn(width === 'filter' && 'sm:w-64', className)}
     >
       <Select
         value={value}
@@ -91,7 +98,9 @@ export function FormSelectField<Value extends string>({
           className={cn('w-full min-w-0', triggerClassName)}
           onBlur={onBlur}
         >
-          <SelectValue placeholder={placeholder} />
+          <SelectValue placeholder={placeholder}>
+            {chosenLabel(options, value)}
+          </SelectValue>
         </SelectTrigger>
         <SelectOptions options={options} />
       </Select>

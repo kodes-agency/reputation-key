@@ -228,14 +228,14 @@ function StartTask({
   if (task === 'portal')
     return (
       <section className="space-y-5">
-        <SectionTitle>Where will guests scan the code?</SectionTitle>
+        <SectionTitle>Where will customers scan the code?</SectionTitle>
         <p>
           Start a new draft for a location such as reception or a table. Choose the
-          languages guests can use and who receives their feedback.
+          languages customers can use and who receives their feedback.
         </p>
         <ol className="list-inside list-decimal space-y-3 text-muted-foreground">
           <li>Name the portal and choose its placement.</li>
-          <li>Choose the look and the links guests see.</li>
+          <li>Choose the look and the links customers see.</li>
           <li>Check the phone preview, then review and publish.</li>
         </ol>
         {/* The step is open beside a draft too, and nothing read here knows of one. */}

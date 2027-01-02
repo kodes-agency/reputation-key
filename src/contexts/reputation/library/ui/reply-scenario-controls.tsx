@@ -12,6 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '#/components/ui/select'
+import { chosenLabel } from '#/components/ui/select-chosen-label'
 import type {
   ScenarioScope,
   ScenarioState,
@@ -91,7 +92,7 @@ function ChoiceControl({
   return (
     <Select value={value} onValueChange={onChange} disabled={disabled}>
       <SelectTrigger id={id} aria-label={label}>
-        <SelectValue placeholder="Choose" />
+        <SelectValue placeholder="Choose">{chosenLabel(choices, value)}</SelectValue>
       </SelectTrigger>
       <SelectContent>
         {choices.map((choice) => (

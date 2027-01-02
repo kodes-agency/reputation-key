@@ -69,7 +69,7 @@ export function PortalLanguageRow({
           <div className="min-w-0 flex-1 basis-40">
             <p className="flex flex-wrap items-center gap-2 font-medium">
               <span lang={locale}>{name.native}</span>
-              {isFallback ? <Badge variant="secondary">Fallback</Badge> : null}
+              {isFallback ? <Badge variant="secondary">Main language</Badge> : null}
             </p>
             {subline === null ? null : (
               <p className="text-sm text-muted-foreground">{subline}</p>
@@ -196,7 +196,7 @@ function MissingTextAction({
       search={{ tab: 'page', section: action.section }}
       className="min-h-8 py-1"
     >
-      Write it in {action.section === 'welcome' ? 'Welcome' : 'Linktree'}
+      Write it in {action.section === 'welcome' ? 'Welcome' : 'Customer links'}
     </TouchInlineLink>
   )
 }

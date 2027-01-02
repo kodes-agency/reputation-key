@@ -641,7 +641,9 @@ test.describe('Critical workflow: Guest voice keeps up with an import', () => {
         })
         await open.click()
         const dialog = page.getByRole('dialog')
-        await expect(dialog.getByText('A guest report', { exact: false })).toBeVisible()
+        await expect(
+          dialog.getByText('A customer report', { exact: false }),
+        ).toBeVisible()
         await expect(dialog.locator('a[href*="/inbox"]')).toHaveCount(0)
         const links = page.locator('main a[href*="/inbox"]')
         await expect(links).toHaveCount(0)
@@ -706,7 +708,7 @@ test.describe('Critical workflow: Guest voice keeps up with an import', () => {
         await complaint.click()
         const detail = page.getByRole('dialog')
         await expect(
-          detail.getByText(/\b3\b[^.\n]*\b(guests|reviews)\b/iu).first(),
+          detail.getByText(/\b3\b[^.\n]*\b(customers|reviews)\b/iu).first(),
         ).toBeVisible()
         const issueId = new URL(page.url()).searchParams
           .get('detail')
@@ -728,7 +730,7 @@ test.describe('Critical workflow: Guest voice keeps up with an import', () => {
               .first(),
           ).toContainText('4 reviews', { timeout: 200 })
           await expect(
-            detail.getByText(/\b4\b[^.\n]*\b(guests|reviews)\b/iu).first(),
+            detail.getByText(/\b4\b[^.\n]*\b(customers|reviews)\b/iu).first(),
           ).toBeVisible({ timeout: 200 })
           await expect(detail.locator(':focus')).toHaveCount(1, { timeout: 200 })
         })

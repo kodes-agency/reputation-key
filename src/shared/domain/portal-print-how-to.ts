@@ -68,7 +68,7 @@ export function printCutStep(key: SheetKey): string {
   // An A4 sheet of four Counter cards is quarters: its cuts are the sheet's halves, with no ticks.
   return printSheet(key).kind === 'quarters'
     ? 'Cut the sheet in half each way.'
-    : 'Cut on the grey ticks.'
+    : 'Cut on the gray ticks.'
 }
 
 const ACTUAL_SIZE = 'Actual size (100%)'

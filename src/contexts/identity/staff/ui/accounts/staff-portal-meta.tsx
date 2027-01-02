@@ -46,10 +46,10 @@ export function StaffPortalMeta({
 export function StaffRatingHint() {
   return (
     <Popover>
-      <ExplainTrigger touch>High rating from few guests</ExplainTrigger>
+      <ExplainTrigger touch>High rating from few customers</ExplainTrigger>
       <PopoverContent>
-        Their average is high, but few guests scanned this code compared with colleagues.
-        It may be worth checking the code is offered to everyone.
+        Their average is high, but few customers scanned this code compared with
+        colleagues. It may be worth checking the code is offered to everyone.
       </PopoverContent>
     </Popover>
   )

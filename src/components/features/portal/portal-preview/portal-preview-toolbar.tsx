@@ -1,5 +1,5 @@
 // The preview's controls: which language, the draft or the live version, and
-// "Try as guest". The language switch is absent for a portal with one language,
+// "Try the page". The language switch is absent for a portal with one language,
 // as the guest page shows no chip then.
 
 import { Smartphone } from 'lucide-react'
@@ -72,7 +72,7 @@ export function PortalPreviewToolbar({
         onClick={() => onTryChange(!isTrying)}
       >
         <Smartphone aria-hidden="true" />
-        {isTrying ? 'Stop trying' : 'Try as guest'}
+        {isTrying ? 'Stop trying' : 'Try the page'}
       </Button>
     </div>
   )

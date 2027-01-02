@@ -160,7 +160,7 @@ const PASSED_TITLE: Readonly<Record<ReviewCheck['code'], string>> = {
   language_packs: 'Every language is ready',
   time_zone: 'The property’s time zone is valid',
   personal_portal_name_private: 'Staff names stay private',
-  omitted_links: 'Every guest link has an approved address',
+  omitted_links: 'Every customer link has an approved address',
   copied_text: 'Every text is written in every language',
 }
 
@@ -168,16 +168,16 @@ const PRIVATE_FIELDS: Record<
   NonNullable<ReviewCheck['privateField']>,
   readonly [string, PortalEditorSection]
 > = {
-  wordmark: ['the wordmark', 'look'],
+  wordmark: ['the short name', 'look'],
   heroAlt: ['the photo description', 'look'],
   title: ['the welcome line', 'welcome'],
   shortDescription: ['the link preview', 'welcome'],
-  linktreeTitle: ['the guest links heading', 'linktree'],
+  linktreeTitle: ['the customer links heading', 'linktree'],
   label: ['a link label', 'linktree'],
   line: ['a link description', 'linktree'],
   headline: ['the heading', 'welcome'],
   subline: ['the description', 'welcome'],
-  text: ['the guest wording', 'welcome'],
+  text: ['the customer wording', 'welcome'],
 }
 
 type Finding = Readonly<{
@@ -208,7 +208,7 @@ function blockedFinding(check: ReviewCheck, context: ReviewCheckContext): Findin
     case 'google_destination':
       return finding(
         'No verified Google link',
-        'Guests cannot continue to Google until the property’s Google link is connected and refreshed.',
+        'Customers cannot continue to Google until the property’s Google link is connected and refreshed.',
       )
     case 'responsible_manager':
       return finding(
@@ -219,7 +219,7 @@ function blockedFinding(check: ReviewCheck, context: ReviewCheckContext): Findin
     case 'public_address':
       return finding(
         'No working code',
-        'Make a code on the Share tab so guests have an address to open.',
+        'Make a code on the Share tab so customers have an address to open.',
         { tab: 'share' },
       )
     case 'primary_text':
@@ -236,8 +236,8 @@ function blockedFinding(check: ReviewCheck, context: ReviewCheckContext): Findin
       return {
         title:
           locale === null
-            ? [plain('A language has no guest wording yet')]
-            : [nativeLanguage(locale), plain(' has no guest wording yet')],
+            ? [plain('A language has no customer wording yet')]
+            : [nativeLanguage(locale), plain(' has no customer wording yet')],
         detail: [plain('Remove it from the portal’s languages to publish.')],
         fix: { tab: 'page', section: 'languages' },
       }
@@ -272,21 +272,23 @@ function warningFinding(check: ReviewCheck, context: ReviewCheckContext): Findin
     else if (hidden) links.push([plain(plural(hidden, 'other link', 'other links'))])
     return {
       title: [
-        plain(plural(labels.length, 'guest link', 'guest links') + ' will be left out'),
+        plain(
+          plural(labels.length, 'customer link', 'customer links') + ' will be left out',
+        ),
       ],
       detail: [
         ...joinPhrases(links),
         plain(single ? ' needs an approved address.' : ' need approved addresses.'),
       ],
       note: single
-        ? 'Change the address in Guest links, then publish to include this link.'
-        : 'Change the addresses in Guest links, then publish to include these links.',
+        ? 'Change the address in Customer links, then publish to include this link.'
+        : 'Change the addresses in Customer links, then publish to include these links.',
       fix: { tab: 'page', section: 'linktree' },
     }
   }
   const { locale, keys } = check
   const language = locale === null ? null : englishLanguage(locale)
-  const guests = language === null ? 'Guests' : `${language} guests`
+  const guests = language === null ? 'Customers' : `${language} customers`
   // Languages lists wording and link labels, but not photo descriptions.
   const hasPhoto = keys.includes('heroAlt')
   const photoOnly = hasPhoto && keys.length === 1

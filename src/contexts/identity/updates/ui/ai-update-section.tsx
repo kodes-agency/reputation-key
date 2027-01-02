@@ -4,7 +4,7 @@ import type { MerchantAiNoticeUpdate } from '#/shared/merchant-ai-notice/merchan
 import { MerchantAiNoticeUpdateDetails } from '#/contexts/identity/consent/ui/merchant-ai-notice-update-details'
 import { TONE_FILL, TONE_INK } from '#/components/ui/tone'
 import { SectionTitle } from '#/components/ui/section-title'
-import { formatDayMonthYear } from '#/shared/format/format'
+import { formatDate } from '#/shared/format/format'
 
 /**
  * The AI notice update that leads What's new for an AccountAdmin: the same words
@@ -29,7 +29,7 @@ export function AiUpdateSection({
         </p>
         <SectionTitle level={2}>{update.title}</SectionTitle>
         <p className="text-sm text-muted-foreground">
-          Updated automatically on {formatDayMonthYear(update.renewedAt)}
+          Updated automatically on {formatDate(update.renewedAt)}
         </p>
         <MerchantAiNoticeUpdateDetails update={update} onFollow={onFollow} />
       </div>

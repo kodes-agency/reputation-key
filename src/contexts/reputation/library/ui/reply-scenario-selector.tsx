@@ -39,10 +39,11 @@ export type SituationMarks = Readonly<{
   changed: ReadonlySet<ReplyScenario>
 }>
 
-function mark(scenario: ReplyScenario, marks: SituationMarks): string {
-  if (marks.changed.has(scenario)) return ' · unsaved change'
-  if (marks.customised.has(scenario)) return ' · customised'
-  return ''
+/** A situation with its mark, in the list and once chosen. */
+function situationWords(scenario: ReplyScenario, marks: SituationMarks): string {
+  const name = SITUATION_LABEL[scenario]
+  if (marks.changed.has(scenario)) return `${name} · unsaved change`
+  return marks.customised.has(scenario) ? `${name} · customized` : name
 }
 
 /** Choose one situation, its subject and its language. */
@@ -92,7 +93,7 @@ export function ScenarioSelector({
             id={`${id}-situation`}
             aria-describedby={written ? undefined : descriptionIdOf(`${id}-situation`)}
           >
-            <SelectValue />
+            <SelectValue>{situationWords(scope.scenario, marks)}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             {situationGroups(prospective).map((group) => (
@@ -100,8 +101,7 @@ export function ScenarioSelector({
                 <SelectLabel>{group.label}</SelectLabel>
                 {group.situations.map((scenario) => (
                   <SelectItem key={scenario} value={scenario}>
-                    {SITUATION_LABEL[scenario]}
-                    {mark(scenario, marks)}
+                    {situationWords(scenario, marks)}
                   </SelectItem>
                 ))}
               </SelectGroup>
@@ -128,7 +128,7 @@ export function ScenarioSelector({
               id={`${id}-topic`}
               aria-describedby={descriptionIdOf(`${id}-topic`)}
             >
-              <SelectValue />
+              <SelectValue>{TOPIC_LABEL[scope.topic]}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               {SCENARIO_TOPIC_OPTIONS.map((topic) => (

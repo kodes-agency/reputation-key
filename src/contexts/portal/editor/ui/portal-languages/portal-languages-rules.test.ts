@@ -247,16 +247,16 @@ describe('describeFallbackEffect', () => {
   it('says a missing link label is shown in the fallback language', () => {
     expect(
       describeFallbackEffect(row({ missing: [labelGap('l-1', 'Menu')] }), 'en'),
-    ).toBe('Bulgarian guests see 1 link label in English')
+    ).toBe('Bulgarian customers see 1 link label in English')
   })
 
   it('says a missing title or description in another language is read in the fallback language', () => {
     expect(describeFallbackEffect(row({ missing: [titleGap()] }), 'en')).toBe(
-      'Bulgarian guests see the welcome line in English',
+      'Bulgarian customers see the welcome line in English',
     )
     expect(
       describeFallbackEffect(row({ missing: [titleGap(), descriptionGap()] }), 'en'),
-    ).toBe('Bulgarian guests see the welcome line and the link preview in English')
+    ).toBe('Bulgarian customers see the welcome line and the link preview in English')
   })
 
   it('lists every kind of gap in one sentence', () => {
@@ -273,7 +273,7 @@ describe('describeFallbackEffect', () => {
         'en',
       ),
     ).toBe(
-      'Bulgarian guests see the welcome line, the link preview and 2 link labels in English',
+      'Bulgarian customers see the welcome line, the link preview and 2 link labels in English',
     )
   })
 

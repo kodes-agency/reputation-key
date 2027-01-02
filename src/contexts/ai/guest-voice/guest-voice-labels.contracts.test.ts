@@ -38,7 +38,7 @@ describe('the pinned object table', () => {
     const pinned = Object.entries(GUEST_VOICE_OBJECT_LABELS).sort()
     expect(pinned).toHaveLength(355)
     expect(GUEST_VOICE_OBJECT_LABELS_DIGEST).toBe(
-      '5bd2289b9de61bed5d795ad2587c47310d4e4cb634a33904044ade3b40115742',
+      '34a2a83533e25b308c67b99ce98c8a22c0d722418ec6ec622a8df165a30f2a27',
     )
     expect(sha256(JSON.stringify(pinned))).toBe(GUEST_VOICE_OBJECT_LABELS_DIGEST)
     expect(sha256(JSON.stringify(Object.keys(GUEST_VOICE_OBJECT_LABELS).sort()))).toBe(

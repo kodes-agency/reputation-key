@@ -208,7 +208,7 @@ function PhotoDescriptionFields({
         )
       })}
       <p id="photo-description-hint" className="text-sm text-muted-foreground">
-        Read aloud to guests who use screen readers.
+        Read aloud to customers who use screen readers.
       </p>
     </div>
   )
@@ -228,7 +228,7 @@ function PhotoFocalArea({ dialog }: Readonly<{ dialog: Dialog }>) {
   return (
     <div className="space-y-1.5">
       <p className="text-sm text-muted-foreground">
-        Drag the circle to what guests should always see.
+        Drag the circle to what customers should always see.
       </p>
       <FocalPointPicker
         src={photo.url}

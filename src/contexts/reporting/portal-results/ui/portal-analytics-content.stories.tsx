@@ -39,7 +39,7 @@ const PHONE = { viewport: { defaultViewport: 'mobileStaff' } } as const
 
 export const BusyPortal: Story = {
   play: playInThemes(async ({ canvas }) => {
-    await expect(canvas.getByText('Yes, 412 guests scanned the code')).toBeVisible()
+    await expect(canvas.getByText('Yes, 412 customers scanned the code')).toBeVisible()
     await expect(canvas.getByText('Mostly. 4.4★ from 118 ratings')).toBeVisible()
     // The Compare switch is on: the change is a number, and it names the dates.
     await expect(canvas.getAllByText(/\+31 · \+8\.1%/)[0]).toBeVisible()
@@ -47,7 +47,7 @@ export const BusyPortal: Story = {
     await expect(canvas.queryByRole('radio', { name: 'All time' })).toBeNull()
     await expect(canvas.queryByRole('table')).toBeNull()
     const answer = canvas
-      .getByText('Yes, 412 guests scanned the code')
+      .getByText('Yes, 412 customers scanned the code')
       .closest('section')!
     await expect(answer).toBeVisible()
     const previousStyle = answer.getAttribute('style')
@@ -79,7 +79,7 @@ export const UpdatingPeriod: Story = {
   // Dimmed by design, so it is read in the light theme only (as the Google page's is).
   play: async ({ canvas, canvasElement }) => {
     // The figures stay while the next period is read, and say so.
-    await expect(canvas.getByText('Yes, 412 guests scanned the code')).toBeVisible()
+    await expect(canvas.getByText('Yes, 412 customers scanned the code')).toBeVisible()
     await expect(
       canvas.getByRole('progressbar', { name: 'Loading results' }),
     ).toBeVisible()
@@ -96,7 +96,7 @@ export const OlderCode: Story = {
 }
 export const NoLinks: Story = {
   play: playInThemes(async ({ canvas }) => {
-    await expect(canvas.getByText('Yes, 412 guests scanned the code')).toBeVisible()
+    await expect(canvas.getByText('Yes, 412 customers scanned the code')).toBeVisible()
     await expect(canvas.queryByText(/Links? (you )?(removed|in these)/)).toBeNull()
     await expect(canvas.queryByRole('button', { name: /^Show \d+ more$/ })).toBeNull()
   }),
@@ -164,7 +164,7 @@ export const QuietWindow: Story = {
     },
   },
   play: playInThemes(async ({ canvas }) => {
-    await expect(canvas.getByText('No guests scanned in these days')).toBeVisible()
+    await expect(canvas.getByText('No customers scanned in these days')).toBeVisible()
     await expect(canvas.getByText(/No scans in these 28 days/)).toBeVisible()
     await expect(canvas.queryByRole('alert')).toBeNull()
   }),
@@ -173,7 +173,7 @@ export const FiguresUpdating: Story = {
   play: playInThemes(async ({ canvas }) => {
     await expect(canvas.getByText('Scans are updating')).toBeVisible()
     // An updating figure is unknown, not a zero.
-    await expect(canvas.queryByText('No guests scanned in these days')).toBeNull()
+    await expect(canvas.queryByText('No customers scanned in these days')).toBeNull()
     await expect(canvas.queryByText('No results yet')).toBeNull()
   }),
   args: {
@@ -246,7 +246,7 @@ export const NewPortal: Story = {
     },
   },
   play: playInThemes(async ({ canvas }) => {
-    await expect(canvas.getByText('1 guest rated their visit')).toBeVisible()
+    await expect(canvas.getByText('1 customer rated their visit')).toBeVisible()
     await expect(canvas.getByText(/An average shows from 5 ratings/)).toBeVisible()
   }),
 }
@@ -418,7 +418,7 @@ export const CompareOff: Story = {
   args: { data: RESULTS_COMPARE_OFF },
   play: playInThemes(async ({ canvas }) => {
     await expect(canvas.getByRole('switch', { name: 'Compare' })).not.toBeChecked()
-    await expect(canvas.getByText('Yes, 412 guests scanned the code')).toBeVisible()
+    await expect(canvas.getByText('Yes, 412 customers scanned the code')).toBeVisible()
     await expect(canvas.queryByText(/\+31/)).toBeNull()
     await expect(canvas.getByText('Counted through Sep 30, Sofia time')).toBeVisible()
     await expect(
@@ -465,7 +465,7 @@ export const CountingBeganPartWay: Story = {
       ),
     ).toBeVisible()
     // The headline is the whole period; the change is read over the days both have.
-    await expect(canvas.getByText('Yes, 412 guests scanned the code')).toBeVisible()
+    await expect(canvas.getByText('Yes, 412 customers scanned the code')).toBeVisible()
     // Both matched windows are named before the change; the total says it is the whole period.
     await expect(
       canvas.getAllByText(/Sep 17 – 30 against Aug 20 – Sep 2/)[0],
@@ -525,7 +525,7 @@ export const NoEarlierRecords: Story = {
         'First scan or rating on Sep 10: no counted days to compare with yet.',
       ),
     ).toBeVisible()
-    await expect(canvas.getByText('Yes, 412 guests scanned the code')).toBeVisible()
+    await expect(canvas.getByText('Yes, 412 customers scanned the code')).toBeVisible()
     await expect(canvas.queryByText(/\+31/)).toBeNull()
   }),
 }
@@ -554,7 +554,7 @@ export const ThinData: Story = {
       ),
     ).toBeVisible()
     await expect(canvas.queryByRole('group', { name: /Scans;/ })).toBeNull()
-    await expect(canvas.getByText('2 guests rated their visit')).toBeVisible()
+    await expect(canvas.getByText('2 customers rated their visit')).toBeVisible()
   }),
 }
 export const ThinData320: Story = { ...ThinData, parameters: NARROW }
@@ -564,9 +564,9 @@ export const ThinData390: Story = { ...ThinData, parameters: PHONE }
 export const CountsOnly: Story = {
   args: { data: RESULTS_THIN },
   play: playInThemes(async ({ canvas }) => {
-    await expect(canvas.getByText('2 guests rated their visit')).toBeVisible()
+    await expect(canvas.getByText('2 customers rated their visit')).toBeVisible()
     await expect(canvas.getAllByText(/An average shows from 5 ratings/)[0]).toBeVisible()
-    await expect(canvas.getByText('3 guests scanned the code')).toBeVisible()
+    await expect(canvas.getByText('3 customers scanned the code')).toBeVisible()
   }),
 }
 export const CountsOnly320: Story = { ...CountsOnly, parameters: NARROW }

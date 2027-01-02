@@ -106,7 +106,7 @@ function AnalysisOff({ propertyId }: Readonly<{ propertyId: string }>) {
       }
     >
       <p className="text-sm">
-        Turn on AI analysis to see what guests praise and complain about.
+        Turn on AI analysis to see what customers praise and complain about.
       </p>
       {canManage ? null : (
         <p className="text-sm text-muted-foreground">
@@ -502,7 +502,7 @@ export function OverviewGuestVoiceContent({
         // ("Turn on AI analysis") has a button, and a card without one is 16 px
         // shorter than the page it becomes (server HTML vs hydrated page).
         <Row action={<Skeleton className="h-9 w-40 shrink-0" aria-hidden="true" />}>
-          <p className="text-sm text-muted-foreground">Reading what guests said…</p>
+          <p className="text-sm text-muted-foreground">Reading what customers said…</p>
         </Row>
       )
     case 'denied':

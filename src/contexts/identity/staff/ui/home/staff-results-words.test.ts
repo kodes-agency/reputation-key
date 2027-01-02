@@ -22,12 +22,12 @@ const results = (over: Partial<Parameters<typeof staffRatingsAnswer>[0]>) => ({
 
 describe('My results in plain words', () => {
   it('answers whether guests are scanning, for each period', () => {
-    expect(staffScansAnswer(47, 'month')).toBe('Yes, 47 guests this month')
-    expect(staffScansAnswer(1, 'today')).toBe('Yes, 1 guest today')
+    expect(staffScansAnswer(47, 'month')).toBe('Yes, 47 customers this month')
+    expect(staffScansAnswer(1, 'today')).toBe('Yes, 1 customer today')
     expect(staffScansAnswer(0, 'week')).toBe('Not yet this week')
     expect(staffScansAnswer(0, 'last_month')).toBe('None last month')
-    expect(staffScansQuestion('last_month')).toBe('Did guests scan your code?')
-    expect(staffScansQuestion('month')).toBe('Are guests scanning your code?')
+    expect(staffScansQuestion('last_month')).toBe('Did customers scan your code?')
+    expect(staffScansQuestion('month')).toBe('Are customers scanning your code?')
   })
   it('never shows an average below five ratings', () => {
     expect(staffRatingsAnswer(results({ ratingCount: 3 }), 'week')).toBe(

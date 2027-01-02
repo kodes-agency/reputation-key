@@ -26,7 +26,7 @@ export function severalGoalWords(
     title: `${whom} · portal goal`,
     line:
       metric === 'portal_rating_average'
-        ? `The average private rating guests give at ${whom}. A month needs at least 10 ratings.`
+        ? `The average private rating customers give at ${whom}. A month needs at least 10 ratings.`
         : pageBodyLine(metric, [whom], propertyName),
   }
 }

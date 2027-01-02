@@ -164,7 +164,7 @@ export function ScenarioModeComparison({
       </SectionTitle>
       <p className="text-sm text-muted-foreground">
         These examples show how your choices sound. The wording is for illustration only.
-        No past replies were analysed.
+        No past replies were analyzed.
       </p>
       <ul className="grid gap-3 md:grid-cols-3">
         {comparison.modes.map((entry) => (
@@ -181,7 +181,7 @@ export function ScenarioModeComparison({
       </ul>
       {guest ? (
         <div className="flex flex-col gap-1">
-          <span className="text-sm font-medium">Example guest review</span>
+          <span className="text-sm font-medium">Example customer review</span>
           <blockquote className="border-l-2 pl-3 text-sm">{guest}</blockquote>
         </div>
       ) : null}

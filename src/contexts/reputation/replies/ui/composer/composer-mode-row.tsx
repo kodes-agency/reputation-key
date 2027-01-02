@@ -142,8 +142,8 @@ const MODE_ICON: Readonly<Record<ComposerMode, LucideIcon>> = {
  * the same way, so the pane makes one promise in one form wherever private
  * text is being read or written.
  */
-export const NOTE_SURFACE_NAME = 'Internal note, not visible to the guest'
-const NOTE_HEAD_STATE = 'Not visible to the guest'
+export const NOTE_SURFACE_NAME = 'Internal note, not visible to the customer'
+const NOTE_HEAD_STATE = 'Not visible to the customer'
 
 /**
  * The segment's track, sized from the canvas's `.seg`: 2 px of track around

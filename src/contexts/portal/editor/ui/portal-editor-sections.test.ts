@@ -29,9 +29,9 @@ describe('the portal editor section registry', () => {
     ])
   })
 
-  it('groups them as "Guest page" and "Management" without losing or repeating one', () => {
+  it('groups them as "Customer page" and "Management" without losing or repeating one', () => {
     expect(PORTAL_EDITOR_SECTION_GROUPS.map((group) => group.heading)).toEqual([
-      'Guest page',
+      'Customer page',
       'Management',
     ])
     expect(PORTAL_EDITOR_SECTION_GROUPS.flatMap((group) => group.sections)).toEqual(
@@ -47,10 +47,10 @@ describe('the portal editor section registry', () => {
       'Welcome',
       'Rating & Google',
       'Private note',
-      'Guest links',
+      'Customer links',
       'Languages',
       'Footer',
-      'Reporting group',
+      'Portal group',
       'Managers',
     ])
   })

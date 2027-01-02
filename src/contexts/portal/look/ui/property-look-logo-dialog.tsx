@@ -74,7 +74,7 @@ function LogoDialogBody({
       <DialogHeader>
         <DialogTitle>{hasLogo ? 'Replace logo' : 'Upload logo'}</DialogTitle>
         <DialogDescription>
-          {description ?? 'Replaces the wordmark at the top of every guest page.'}
+          {description ?? 'Replaces the short name at the top of every customer page.'}
         </DialogDescription>
       </DialogHeader>
       <div className="space-y-4">

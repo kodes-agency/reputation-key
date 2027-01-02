@@ -175,8 +175,11 @@ describe('InvitationTable facts', () => {
     expect(renderTable([PENDING])).toContain('>Invitations<')
   })
 
-  it('says who is unknown when the inviter has left', () => {
-    expect(renderTable([EXPIRED])).toContain('Unknown')
+  it('leaves the sender out when their name is not known', () => {
+    const html = renderTable([EXPIRED])
+
+    expect(html).toContain('>Sent Sep 20, 2026<')
+    expect(html).not.toContain('Unknown')
   })
 })
 

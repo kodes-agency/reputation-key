@@ -35,7 +35,10 @@ describe('normaliseWordmark', () => {
       WORDMARK_MAX_LENGTH,
     )
     expect(() => normaliseWordmark('a'.repeat(WORDMARK_MAX_LENGTH + 1))).toThrow(
-      expect.objectContaining({ code: 'invalid_description' }),
+      expect.objectContaining({
+        code: 'invalid_description',
+        message: `Short name must be at most ${WORDMARK_MAX_LENGTH} characters`,
+      }),
     )
   })
 

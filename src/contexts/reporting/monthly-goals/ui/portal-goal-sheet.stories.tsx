@@ -166,7 +166,7 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 const ASK_EVERY_GUEST =
-  'Ask every guest, not only happy ones. Low and high ratings count the same.'
+  'Ask every customer, not only happy ones. Low and high ratings count the same.'
 const RECOMMENDED = 'Recommended · a bit above your usual over the last 2 weeks'
 
 /** Opens the sheet from its door and waits for its title. */

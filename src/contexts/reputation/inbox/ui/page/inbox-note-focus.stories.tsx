@@ -139,7 +139,7 @@ function noteStory(end: 'rewrite' | 'leave' | 'revoke'): Story {
           expect(sheet.getByRole('textbox', { name: 'Add a note' })).toBe(field)
           expect(field).toHaveFocus()
           const group = sheet.getByRole('group', {
-            name: 'Internal note, not visible to the guest',
+            name: 'Internal note, not visible to the customer',
           })
           expect(group).toContainElement(field)
           expect(group).not.toHaveAttribute('tabindex')

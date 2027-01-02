@@ -232,7 +232,7 @@ describe('likelyChange', () => {
   it('compares from twenty reviews in the 12 months before, the number the glossary tells a manager', () => {
     expect(CHANGE_BASELINE_MIN_REVIEWS).toBe(20)
     expect(DASHBOARD_GLOSSARY['likely-change'].definition).toContain(
-      `at least ${CHANGE_BASELINE_MIN_REVIEWS} analysed reviews`,
+      `at least ${CHANGE_BASELINE_MIN_REVIEWS} analyzed reviews`,
     )
     expect(
       likelyChange({

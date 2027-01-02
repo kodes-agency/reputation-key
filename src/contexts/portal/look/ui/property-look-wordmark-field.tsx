@@ -28,7 +28,7 @@ export function PropertyLookWordmarkField({
   return (
     <FormFieldFrame
       id={id}
-      label="Wordmark"
+      label="Short name at the top"
       description={description}
       invalid={tooLong}
       errors={tooLong ? [{ message: `At most ${WORDMARK_MAX} characters` }] : undefined}

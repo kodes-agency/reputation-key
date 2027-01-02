@@ -304,7 +304,7 @@ function alignmentNoteOf(source: Source, columns = false): string | null {
   if (period.kind === 'preset') {
     const withYear =
       earlier.startLocalDate.slice(0, 4) !== period.current.endLocalDate.slice(0, 4)
-    return `${columns ? 'Grey' : 'Dashed'}: ${rangeWords(earlier.startLocalDate, earlier.endLocalDate, withYear)}, same weekdays`
+    return `${columns ? 'Gray' : 'Dashed'}: ${rangeWords(earlier.startLocalDate, earlier.endLocalDate, withYear)}, same weekdays`
   }
   const now = weekdayOf(period.current.startLocalDate)
   const before = weekdayOf(earlier.startLocalDate)

@@ -55,7 +55,7 @@ describe('where the planned average comes from', () => {
 
   it('says why, for each source', () => {
     expect(averageWhyText(planOf(HARBORLINE))).toBe(
-      'Guests who write on their own are often the unhappy ones, so guests you ask usually rate you higher. Your real average takes over step by step as reviews arrive.',
+      'Customers who write on their own are often the unhappy ones, so customers you ask usually rate you higher. Your real average takes over step by step as reviews arrive.',
     )
     expect(averageWhyText(planOf(HARBORLINE, { ownAverageTenths: 47 }))).toBe(
       'You set this. Your real average takes over step by step as reviews arrive.',
@@ -126,13 +126,13 @@ describe('the note under the pace', () => {
 
   it('says why the pace is recommended, quiet or busy', () => {
     expect(paceWhyText(planOf(HARBORLINE))).toBe(
-      'Places that ask every guest manage at least 1 a day, so we suggest 1 a day.',
+      'Places that ask every customer manage at least 1 a day, so we suggest 1 a day.',
     )
     expect(paceWhyText(planOf(SEAVIEW))).toBe(
-      'Your busiest month brought 46, about 1.5 a day; places that ask every guest usually do more, so we suggest 2 a day.',
+      'Your busiest month brought 46, about 1.5 a day; places that ask every customer usually do more, so we suggest 2 a day.',
     )
     expect(paceWhyText(planOf(TAVOLA))).toBe(
-      'Your busiest month brought 152, about 5.1 a day; places that ask every guest usually do more, so we suggest 7 a day.',
+      'Your busiest month brought 152, about 5.1 a day; places that ask every customer usually do more, so we suggest 7 a day.',
     )
   })
 })
@@ -141,10 +141,10 @@ describe('how we worked out the goal', () => {
   it('walks through Harborline’s 4.1', () => {
     expect(paragraphs(HARBORLINE)).toEqual([
       'Google shows 3.9 from 261 reviews today. 81 new reviews averaging 4.5 stars make the average 4.05, which Google shows as 4.1.',
-      '4.1 is the highest number you can count on within 6 months at 1 a day, even if new reviews average 0.1 stars lower than planned. Places that ask every guest manage at least 1 a day, so we suggest 1 a day.',
+      '4.1 is the highest number you can count on within 6 months at 1 a day, even if new reviews average 0.1 stars lower than planned. Places that ask every customer manage at least 1 a day, so we suggest 1 a day.',
       'We plan new reviews at 4.5 stars, never at today’s 3.9: your best year, 2024 averaged 4.5. As new reviews arrive, their real average takes over step by step: we count 4.5 stars as if 15 reviews gave it, so after 15 new ones both weigh the same. If 10 or more new reviews average too low for your goal, their own average counts alone.',
       '“Likely 9 weeks to 4 months” allows for new reviews averaging 0.1 stars lower or higher, and for asking 10% less or more. At today’s 2 a month, the same 81 reviews would take more than 3 years.',
-      '4.5 stars is, for example, 5 in 10 guests giving 5 stars and the other 5 giving 4. It is a forecast from your own history, not a target for guests or staff.',
+      '4.5 stars is, for example, 5 in 10 customers giving 5 stars and the other 5 giving 4. It is a forecast from your own history, not a target for customers or staff.',
     ])
   })
 
@@ -155,13 +155,13 @@ describe('how we worked out the goal', () => {
 
   it('says halfway, and why, without evidence (Olive Tree)', () => {
     expect(paragraphs(OLIVE_TREE)[2]).toBe(
-      'We plan new reviews at 4.6 stars, never at today’s 4.2: halfway between 4.2 and 5, because asked guests rate higher than those who write on their own. As new reviews arrive, their real average takes over step by step: we count 4.6 stars as if 15 reviews gave it, so after 15 new ones both weigh the same. If 10 or more new reviews average too low for your goal, their own average counts alone.',
+      'We plan new reviews at 4.6 stars, never at today’s 4.2: halfway between 4.2 and 5, because asked customers rate higher than those who write on their own. As new reviews arrive, their real average takes over step by step: we count 4.6 stars as if 15 reviews gave it, so after 15 new ones both weigh the same. If 10 or more new reviews average too low for your goal, their own average counts alone.',
     )
   })
 
   it('suggests the next step up when nothing is within six months (4.6)', () => {
     expect(paragraphs(EDGE_46)[1]).toBe(
-      '4.7 is the next step up from today, so we suggest it. Places that ask every guest manage at least 1 a day, so we suggest 1 a day.',
+      '4.7 is the next step up from today, so we suggest it. Places that ask every customer manage at least 1 a day, so we suggest 1 a day.',
     )
     expect(paragraphs(EDGE_46)[3]).toBe(
       '“Likely 3 months or more” allows for new reviews averaging 0.1 stars lower or higher, and for asking 10% less or more.',
@@ -170,7 +170,7 @@ describe('how we worked out the goal', () => {
 
   it('names the goal chosen and the one suggested', () => {
     expect(paragraphs(SEAVIEW, { pin: 45 })[1]).toBe(
-      'You chose 4.5. We suggest 4.4: the highest you can count on within 6 months at 2 a day. Your busiest month brought 46, about 1.5 a day; places that ask every guest usually do more, so we suggest 2 a day.',
+      'You chose 4.5. We suggest 4.4: the highest you can count on within 6 months at 2 a day. Your busiest month brought 46, about 1.5 a day; places that ask every customer usually do more, so we suggest 2 a day.',
     )
   })
 
@@ -202,20 +202,20 @@ describe('how we worked out the goal', () => {
 
   it('gives an example around a low planned average (2.5 plans 3.8★)', () => {
     expect(paragraphs(LOW_RATING)[4]).toBe(
-      '3.8 stars is, for example, 8 in 10 guests giving 4 stars and the other 2 giving 3. It is a forecast from your own history, not a target for guests or staff.',
+      '3.8 stars is, for example, 8 in 10 customers giving 4 stars and the other 2 giving 3. It is a forecast from your own history, not a target for customers or staff.',
     )
   })
 })
 
 describe('an example of a planned average', () => {
   it.each([
-    [47, '7 in 10 guests giving 5 stars and the other 3 giving 4'],
-    [45, '5 in 10 guests giving 5 stars and the other 5 giving 4'],
-    [38, '8 in 10 guests giving 4 stars and the other 2 giving 3'],
-    [40, 'every guest giving 4 stars'],
-    [50, 'every guest giving 5 stars'],
-    [10, 'every guest giving 1 star'],
-    [11, '1 in 10 guests giving 2 stars and the other 9 giving 1'],
+    [47, '7 in 10 customers giving 5 stars and the other 3 giving 4'],
+    [45, '5 in 10 customers giving 5 stars and the other 5 giving 4'],
+    [38, '8 in 10 customers giving 4 stars and the other 2 giving 3'],
+    [40, 'every customer giving 4 stars'],
+    [50, 'every customer giving 5 stars'],
+    [10, 'every customer giving 1 star'],
+    [11, '1 in 10 customers giving 2 stars and the other 9 giving 1'],
   ])('words %i as %s', (tenths, words) => {
     expect(exampleText(tenths)).toBe(words)
   })

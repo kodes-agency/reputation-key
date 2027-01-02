@@ -67,7 +67,7 @@ describe('ReviewAnalysisProgressCard counters', () => {
     const html = renderCard({ status: 'caught_up', ...counts })
     expect(html).toContain('Up to date')
     expect(html).not.toContain('role="progressbar"')
-    expect(html).not.toContain('Not analysable')
+    expect(html).not.toContain('Not analyzable')
     expect(html).not.toContain('History verified complete')
   })
 
@@ -75,8 +75,12 @@ describe('ReviewAnalysisProgressCard counters', () => {
     'keeps the bar and the four counts while the status is %s',
     (status) => {
       const html = renderCard({ status, ...counts })
+      expect(html).toContain(status === 'analysing' ? 'Analyzing' : 'Needs attention')
       expect(html).toContain('role="progressbar"')
       expect(html.match(/<dt/gu)).toHaveLength(4)
+      expect(html).toContain('aria-label="Reviews analyzed"')
+      expect(html).toContain('Analyzed')
+      expect(html).toContain('Not analyzable')
     },
   )
 })

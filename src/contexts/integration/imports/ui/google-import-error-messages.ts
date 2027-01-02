@@ -70,9 +70,9 @@ export function connectionCallbackErrorMessage(
     case 'account_already_connected':
       return 'That Google account is already connected. Select it above instead of authorizing again.'
     case 'denied':
-      return 'Google authorization was cancelled.'
+      return 'Google authorization was canceled.'
     case 'scope_not_granted':
-      return 'Google didn’t give RepKey access to Business Profile. Connect again and tick the Business Profile permission on Google’s screen.'
+      return 'Google didn’t give RepKey access to Business Profile. Connect again and check the Business Profile permission on Google’s screen.'
     case 'connection_failed':
       return 'Google could not be connected. Try again.'
   }

@@ -144,7 +144,7 @@ export function GooglePerformanceDiscoveryBand({
           <CompareKey
             shape="category"
             categoryInks={CATEGORY_INKS}
-            shown={`${words.shown} · a colour for each`}
+            shown={`${words.shown} · a color for each`}
             compared={words.compared}
           />
         )}

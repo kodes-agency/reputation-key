@@ -356,7 +356,7 @@ const WORDS: readonly Case[] = [
       issueId: ISSUE_ID,
       topic: 'cleanliness',
       label: CLEANLINESS,
-      text: 'Cleanliness is what guests praise most: 6 of 30 assessed reviews.',
+      text: 'Cleanliness is what customers praise most: 6 of 30 assessed reviews.',
     }),
   ],
   [
@@ -382,7 +382,9 @@ const WORDS: readonly Case[] = [
   ['urgency no report of the issue backs', fixCard({ urgentReason: 'safety' })],
   [
     'a share text with words',
-    fixCard({ statistics: { ...statistics(6, 'rising'), shareText: '6 of 30 guests' } }),
+    fixCard({
+      statistics: { ...statistics(6, 'rising'), shareText: '6 of 30 customers' },
+    }),
   ],
 ]
 

@@ -380,12 +380,12 @@ export const GuestVoiceMonday: Story = {
     'normal',
   ),
   play: async ({ args }) => {
-    expect(args.subject).toBe('Your Guest voice this week at Harbour Lodge')
+    expect(args.subject).toBe('Your Customer voice this week at Harbour Lodge')
     expect(args.html).not.toContain('Needs attention')
-    expect(args.html).toContain('Open Guest voice')
+    expect(args.html).toContain('Open Customer voice')
     for (const line of [
       'Fix first: Facilities and equipment, in 19 of 128 reviews, worth up to about 0.2★ on your 90-day average.',
-      'Guests love: Staff and service, in 61 of 128 reviews.',
+      'Customers love: Staff and service, in 61 of 128 reviews.',
       'Cleanliness complaints are rising.',
     ]) {
       expect(args.html).toContain(line)
@@ -412,7 +412,7 @@ export const GuestVoiceMonthlyRoundup: Story = {
     'normal',
   ),
   play: async ({ args }) => {
-    expect(args.subject).toBe('Your Guest voice this month at Harbour Lodge')
+    expect(args.subject).toBe('Your Customer voice this month at Harbour Lodge')
     expect(args.html).toContain('Nothing stands out. Open it for every topic.')
   },
 }

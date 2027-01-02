@@ -36,7 +36,7 @@ export const saveLinktreeSettings =
   async (input: SaveLinktreeSettingsInput, ctx: AuthContext): Promise<void> => {
     const portal = await loadPortalOrThrow(deps, ctx, portalId(input.portalId), {
       permission: 'portal.update',
-      forbiddenMessage: 'Insufficient permissions to update the Linktree',
+      forbiddenMessage: 'Insufficient permissions to update the customer links',
     })
     const titles = input.titles ?? []
     if (input.enabled === undefined && titles.length === 0) {

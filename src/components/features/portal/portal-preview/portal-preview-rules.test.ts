@@ -10,7 +10,7 @@ describe('describeUnavailable', () => {
   it('explains why Review cannot draw private wording', () => {
     expect(describeUnavailable('private_wording')).toEqual({
       title: 'Preview hidden to protect staff privacy',
-      body: 'Remove the staff name from the guest wording to see the saved draft.',
+      body: 'Remove the staff name from the customer wording to see the saved draft.',
     })
   })
 
@@ -59,7 +59,7 @@ describe('TRY_AS_GUEST_NOTICE', () => {
 describe('TILE_PLACEHOLDER_NOTE', () => {
   it('tells a request awaiting an admin from an address that is not approved at all', () => {
     expect(TILE_PLACEHOLDER_NOTE.awaiting_approval).toBe('Waiting for approval')
-    expect(TILE_PLACEHOLDER_NOTE.not_approved).toBe('Hidden from guests')
+    expect(TILE_PLACEHOLDER_NOTE.not_approved).toBe('Hidden from customers')
     expect(TILE_PLACEHOLDER_NOTE.not_approved).not.toContain('Waiting')
   })
 })

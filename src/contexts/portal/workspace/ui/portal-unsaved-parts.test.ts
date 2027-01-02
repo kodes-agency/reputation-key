@@ -23,15 +23,16 @@ describe('unsavedPartName', () => {
   // A portal's own look has keys of its own, so the prompt never says "the
   // property look" for an edit that was only about one portal.
   it('names a portal’s own look apart from the property’s', () => {
-    expect(unsavedPartName('portal-look-colours')).toBe('this portal’s colours')
-    expect(unsavedPartName('portal-look-wordmark')).toBe('this portal’s wordmark')
+    expect(unsavedPartName('portal-look-colours')).toBe('this portal’s colors')
+    expect(unsavedPartName('portal-look-wordmark')).toBe('this portal’s short name')
     expect(unsavedPartName('portal-photo-focal')).toBe('this portal’s photo focus point')
     expect(unsavedPartName('look')).toBe('the property look')
     expect(unsavedPartName('photo-focal')).toBe('the photo’s focus point')
   })
 
   it('names a link without its id', () => {
-    expect(unsavedPartName('link-texts:7f3c')).toBe('a Linktree link’s words')
+    expect(unsavedPartName('link-texts:7f3c')).toBe('a customer link’s words')
+    expect(unsavedPartName('linktree-title')).toBe('the customer links title')
   })
 
   it('leaves out a key it cannot name', () => {
@@ -67,7 +68,7 @@ describe('describeUnsaved', () => {
         explicit: ['content-bg'],
       }).line,
     ).toBe(
-      'Not saved: the portal’s name, a Linktree link’s words and the property wording in Bulgarian.',
+      'Not saved: the portal’s name, a customer link’s words and the property wording in Bulgarian.',
     )
   })
 

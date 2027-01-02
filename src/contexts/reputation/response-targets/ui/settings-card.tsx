@@ -46,7 +46,7 @@ type OrganizationPolicy =
  * no column records which rule closed a target, so the sentence needs this date.
  * Set it to the actual deploy date before the release goes out.
  */
-const GOOGLE_TIME_CUTOVER_DATE = '21 October 2026'
+const GOOGLE_TIME_CUTOVER_DATE = 'October 21, 2026'
 
 /**
  * Google reviews only. A low-rated review is the work that goes wrong fastest,
@@ -280,7 +280,7 @@ export function ResponseTargetSettingsCard({
         <TargetPolicyForm
           key={`feedback:${settings.organization.privateFeedbackHandling.policyVersion ?? 'default'}`}
           label="Private feedback handling"
-          description="Applies to new feedback handling cycles unless a Property override is enabled."
+          description="Applies to new private feedback unless a Property has its own target."
           policy={settings.organization.privateFeedbackHandling}
           updatePolicy={updatePolicy}
         />

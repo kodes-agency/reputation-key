@@ -33,7 +33,7 @@ export function GuestVoiceRatingTrend({
   const open = chosenOpen ?? !phone
   const comparison = (
     <div className="flex flex-col gap-1 text-sm">
-      <p className="text-muted-foreground">Guests who left a comment gave</p>
+      <p className="text-muted-foreground">Customers who left a comment gave</p>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {[trend.before, trend.recent].map((period, index) => (
           <p key={period.startLocalDate}>
@@ -59,7 +59,7 @@ export function GuestVoiceRatingTrend({
   )
   return (
     <GuestVoiceSection
-      title="Are guests happier lately?"
+      title="Are customers happier lately?"
       icon={withheld ? 'reviews' : trend.verdict === 'slipping' ? 'down' : 'up'}
       answer={
         withheld && trend.reason === 'analysis_incomplete'

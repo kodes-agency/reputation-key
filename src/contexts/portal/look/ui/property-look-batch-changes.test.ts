@@ -57,7 +57,7 @@ describe('changeMixOf', () => {
   it('keeps the review warning without counting the omitted edit as published', () => {
     const link = edit('links')
     if (link.type !== 'edit') throw new Error('Expected a link edit')
-    const warning = '1 guest link will be left out'
+    const warning = '1 customer link will be left out'
     const mix = changeMixOf([edit('look'), { ...link, omitted: true }], warning)
     expect(mix.other).toBe(0)
     expect(mix.omissionWarning).toBe(warning)
@@ -117,7 +117,7 @@ describe('changeMixOf', () => {
   it('requires an explicit choice to move guests off the earlier design', () => {
     const mix = changeMixOf([edit('look'), { type: 'earlier_design' }])
     expect(hasOtherEdits(mix)).toBe(true)
-    expect(describeMix(mix, false)).toContain('moves guests to the new page design')
+    expect(describeMix(mix, false)).toContain('moves customers to the new page design')
     expect(describeMix(mix, false)).not.toContain('the look only')
   })
 

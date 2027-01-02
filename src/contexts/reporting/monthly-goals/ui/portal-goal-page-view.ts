@@ -221,8 +221,8 @@ export function howItCountsWords(
 ): string {
   const months = `Months follow ${timeZoneCity(timezone)} time, from the 1st to the last day. A month’s result arrives about a day after it ends.`
   return measure === 'qualified_scans'
-    ? `Counts guests who open a portal from its code. The same visit counts once per portal in any 24 hours. Bots don’t count. ${months}`
-    : `Counts the 1–5 star private ratings guests give at ${where}. Low and high ratings count the same. ${months} If a guest corrects or withdraws a rating, the month updates.`
+    ? `Counts customers who open a portal from its code. The same visit counts once per portal in any 24 hours. Bots don’t count. ${months}`
+    : `Counts the 1–5 star private ratings customers give at ${where}. Low and high ratings count the same. ${months} If a customer corrects or withdraws a rating, the month updates.`
 }
 
 /**

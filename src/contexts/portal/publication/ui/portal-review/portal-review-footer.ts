@@ -6,12 +6,7 @@ import type { ReviewPreviewData } from '#/components/features/portal/portal-revi
 
 export type ReviewFooterFacts = Pick<
   PortalReview,
-  | 'action'
-  | 'canPublish'
-  | 'nothingToPublish'
-  | 'publishesAsVersion'
-  | 'checkCounts'
-  | 'reviewDigest'
+  'action' | 'canPublish' | 'nothingToPublish' | 'checkCounts' | 'reviewDigest'
 > &
   Readonly<{
     live: Readonly<{ version: number }> | null
@@ -20,9 +15,9 @@ export type ReviewFooterFacts = Pick<
 
 export type ReviewFooterView = Readonly<{
   /**
-   * "Publishes as version 6", or "Version 5 is live · nothing waiting" when the
-   * live page already says what the draft says; null for a portal that cannot
-   * be published.
+   * "Version 5 is live · nothing waiting" when the live page already says what
+   * the draft says; null when there is something to publish or the portal is
+   * archived.
    */
   versionLine: string | null
   /** What publishing does to codes already printed. */
@@ -64,8 +59,8 @@ export function describeReviewFooter(facts: ReviewFooterFacts): ReviewFooterView
       hint: 'This portal is archived.',
     }
   }
-  // Nothing waits to go live: the version to be and what it does to printed
-  // codes would describe a publication that cannot happen. A blocked check
+  // Nothing waits to go live: what publishing does to printed codes would
+  // describe a publication that cannot happen. A blocked check
   // still shows in Checks; it does not make a publication of nothing possible.
   if (nothingToPublish && live !== null) {
     return {
@@ -77,7 +72,7 @@ export function describeReviewFooter(facts: ReviewFooterFacts): ReviewFooterView
     }
   }
   const shared = {
-    versionLine: `Publishes as version ${facts.publishesAsVersion}`,
+    versionLine: null,
     note: NOTE[action],
     backIsPrimary: false,
   }

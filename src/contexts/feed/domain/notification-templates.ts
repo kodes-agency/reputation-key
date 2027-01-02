@@ -154,14 +154,14 @@ const renderInboxEscalationResolved = (p: NotificationPayload): RendererCopy => 
  * the generic clause, as does a row recorded before the reason was passed.
  */
 const REOPEN_REASON_CLAUSES: Partial<Record<NotificationReopenReason, string>> = {
-  guest_follow_up_still_needed: 'The guest still needs a follow-up.',
+  guest_follow_up_still_needed: 'The customer still needs a follow-up.',
   internal_follow_up_still_needed: 'The team still needs a follow-up.',
   new_information: 'New information came in.',
   correcting_handling_status: 'Its handling status was wrong.',
   provider_reply_deleted: 'The published reply was removed from Google.',
   provider_reply_diverged: 'The reply on Google is no longer the one published.',
   // The reply on Google answered the review before the guest changed it.
-  material_revision_changed: 'The guest changed their review after it was handled.',
+  material_revision_changed: 'The customer changed their review after it was handled.',
 }
 
 const renderInboxReopened = (p: NotificationPayload): RendererCopy => {
@@ -214,7 +214,7 @@ const targetTimeFormatters = new Map<string, Intl.DateTimeFormat>()
 /**
  * "Tue, Sep 29, 14:00" on the reader's clock. The weekday alone would be
  * ambiguous: an Organization policy may set a target up to 30 days out. Copy
- * is English everywhere in this module, so the label is formatted in en-GB
+ * is English everywhere in this module, so the label is formatted in en-US
  * rather than the reader's language, and only the ZONE follows them.
  */
 const targetTime = (
@@ -347,17 +347,17 @@ const renderPortalResponsibilityNeeded = (p: NotificationPayload): RendererCopy 
  */
 const PORTAL_HEALTH_BODIES: Record<NotificationPortalHealthReason, string> = {
   publication_snapshot_unavailable:
-    'Its published version is missing, so guests cannot load it. Publish it again.',
+    'Its published version is missing, so customers cannot load it. Publish it again.',
   public_address_unavailable:
-    'Its web address no longer resolves, so guests cannot reach it. Check the address.',
+    'Its web address no longer resolves, so customers cannot reach it. Check the address.',
   google_destination_unavailable:
     'Its Google review destination is gone, so the Google step is broken. Choose another.',
 }
 
 /** `unavailable` means guests cannot use it at all; `degraded` means partly. */
 const PORTAL_HEALTH_TITLES: Record<NotificationPortalHealthStatus, string> = {
-  unavailable: 'Guest portal is offline',
-  degraded: 'Guest portal needs attention',
+  unavailable: 'Customer portal is offline',
+  degraded: 'Customer portal needs attention',
 }
 
 const renderPortalHealthAttention = (p: NotificationPayload): RendererCopy => {
@@ -366,7 +366,7 @@ const renderPortalHealthAttention = (p: NotificationPayload): RendererCopy => {
   return {
     title:
       status === undefined
-        ? `A guest portal${atProperty(p)} may need attention`
+        ? `A customer portal${atProperty(p)} may need attention`
         : `${PORTAL_HEALTH_TITLES[status]}${atProperty(p)}`,
     body:
       reason === undefined
@@ -390,17 +390,17 @@ const renderPortalLinkApprovalNeeded = (p: NotificationPayload): RendererCopy =>
   const others = p.otherPortalCount ?? 0
   const more = others === 0 ? '' : ` and ${others} other portal${others === 1 ? '' : 's'}`
   const body = sentence(
-    `Guests will not see links to ${p.siteHost ?? 'this site'} until an account admin approves it.`,
+    `Customers will not see links to ${p.siteHost ?? 'this site'} until an account admin approves it.`,
     p.portalName === undefined
       ? ''
-      : `Approve it in the Linktree of the ${p.portalName} portal${more}.`,
+      : `Approve it under Customer links of the ${p.portalName} portal${more}.`,
   )
   return {
-    title: `A Linktree link${atProperty(p)} is waiting for approval`,
+    title: `A customer link${atProperty(p)} is waiting for approval`,
     body,
     detail: body,
     actionLabel: 'Review link',
-    summary: factsAt(p, 'Linktree link waiting for approval'),
+    summary: factsAt(p, 'Customer link waiting for approval'),
   }
 }
 

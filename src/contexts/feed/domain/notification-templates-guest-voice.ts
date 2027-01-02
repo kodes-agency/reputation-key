@@ -102,7 +102,7 @@ function summaryLine(
   if (line.kind === 'fix_first') {
     return `Fix first: ${topic}, in ${share} reviews${worthUpTo(line, window)}.`
   }
-  if (line.kind === 'protect') return `Guests love: ${topic}, in ${share} reviews.`
+  if (line.kind === 'protect') return `Customers love: ${topic}, in ${share} reviews.`
   const moving = line.change === 'falling' ? 'falling' : 'rising'
   return line.polarity === 'praise'
     ? `Praise for ${topic} is ${moving}.`
@@ -122,13 +122,13 @@ export const renderGuestVoiceSummary = (p: NotificationPayload): GuestVoiceNotic
   const body =
     lines.length === 0 ? 'Nothing stands out. Open it for every topic.' : lines.join(' ')
   return {
-    title: `Your Guest voice ${monthly ? 'this month' : 'this week'}${
+    title: `Your Customer voice ${monthly ? 'this month' : 'this week'}${
       p.propertyName === undefined ? '' : ` at ${p.propertyName}`
     }`,
     body,
     detail: body,
     ...(lines.length === 0 ? {} : { lines }),
-    actionLabel: 'Open Guest voice',
+    actionLabel: 'Open Customer voice',
     summary: `${p.propertyName === undefined ? '' : `${p.propertyName} · `}${
       monthly ? 'monthly roundup' : 'weekly summary'
     }`,

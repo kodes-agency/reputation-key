@@ -21,7 +21,7 @@ export function RatingSection({ resources, canEdit }: PortalEditorSectionProps) 
   return (
     <PortalEditorSectionFrame
       section="rating"
-      description="Every guest gets the same option to leave a public review, whatever rating they choose."
+      description="Every customer gets the same option to leave a public review, whatever rating they choose."
     >
       <PortalPrivateNoteForm
         section="rating"

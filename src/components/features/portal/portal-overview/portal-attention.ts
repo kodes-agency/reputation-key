@@ -66,21 +66,21 @@ const ISSUES: Readonly<Record<PortalIssueCode, Omit<PortalIssue, 'code'>>> = {
   property_unavailable: {
     title: 'The property is unavailable',
     short: 'Property unavailable',
-    detail: 'Guests cannot open this portal while its property is paused or removed.',
+    detail: 'Customers cannot open this portal while its property is paused or removed.',
     fix: 'page',
     severity: 'blocking',
   },
   no_live_version: {
     title: 'No live version',
     short: 'No live version',
-    detail: 'Guests have nothing to see yet. Review and publish the portal again.',
+    detail: 'Customers have nothing to see yet. Review and publish the portal again.',
     fix: 'page',
     severity: 'blocking',
   },
   no_code: {
     title: 'No working code',
     short: 'No working code',
-    detail: 'Guests cannot reach this portal. Make a code on the Share tab.',
+    detail: 'Customers cannot reach this portal. Make a code on the Share tab.',
     fix: 'share',
     severity: 'blocking',
   },
@@ -99,14 +99,14 @@ const ISSUES: Readonly<Record<PortalIssueCode, Omit<PortalIssue, 'code'>>> = {
     title: 'The Google link is on hold',
     short: 'Google link on hold',
     detail:
-      'Guests are not sent to Google. Relink the property to Google, then publish this portal again.',
+      'Customers are not sent to Google. Relink the property to Google, then publish this portal again.',
     fix: 'google',
     severity: 'blocking',
   },
   google_unavailable: {
     title: 'The Google link is unavailable',
     short: 'Google link unavailable',
-    detail: 'Guests cannot be sent to Google. Check the property’s Google connection.',
+    detail: 'Customers cannot be sent to Google. Check the property’s Google connection.',
     fix: 'google',
     severity: 'blocking',
   },
@@ -185,7 +185,7 @@ export function attentionLine(attention: PortalAttention): string | null {
     case 'archived':
       return 'Archived'
     case 'disabled':
-      return 'Disabled · guests cannot open it'
+      return 'Disabled · customers cannot open it'
     case 'draft':
       return 'Draft · not published'
     case 'pending':

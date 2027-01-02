@@ -200,7 +200,7 @@ export function PrintWhoStep({
             }
           >
             <SelectTrigger id="print-final-paper" className="w-28">
-              <SelectValue />
+              <SelectValue>{PRINT_PAPER_NAMES[print.paper]}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               {PRINT_KIT_PAPERS.map((paper) => (

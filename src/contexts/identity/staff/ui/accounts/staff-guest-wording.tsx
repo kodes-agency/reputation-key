@@ -20,10 +20,10 @@ export function StaffGuestWording({
   busy: boolean
 }>) {
   if (!wording.canWrite)
-    return <p>An account admin has to write this property's guest wording first.</p>
+    return <p>An account admin has to write this property's customer wording first.</p>
   return (
-    <section className="space-y-3" aria-label="Guest wording">
-      <SectionTitle>First, what guests will read at this property</SectionTitle>
+    <section className="space-y-3" aria-label="Customer wording">
+      <SectionTitle>First, what customers will read at this property</SectionTitle>
       <FormFieldFrame id="staff-guest-title" label="Title" invalid={false}>
         <Input
           id="staff-guest-title"

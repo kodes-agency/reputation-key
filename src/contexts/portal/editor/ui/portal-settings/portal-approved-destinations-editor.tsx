@@ -55,7 +55,7 @@ export function PortalApprovedDestinationsEditor({
       </CollapsibleTrigger>
       <CollapsibleContent className="space-y-3 border-t p-4">
         <p className="text-sm text-muted-foreground">
-          Guests can follow a link only to a site on this list. Recognised services are
+          Customers can follow a link only to a site on this list. Recognized services are
           approved automatically; any other site waits here for an account admin.
         </p>
         <PortalApprovedDestinationRequestForm

@@ -88,7 +88,7 @@ describe('staff home views', () => {
     expect(html).toContain('Up to last night')
   })
   it('shows the month numbers, including real zeroes', () => {
-    expect(render('month')).toContain('Yes, 47 guests this month')
+    expect(render('month')).toContain('Yes, 47 customers this month')
     expect(render('month')).toContain('4.6★ from 12 ratings')
     expect(render('month', { ...STAFF_RESULTS_FIXTURE, scans: 0 })).toContain(
       'Not yet this month',
@@ -144,7 +144,7 @@ describe('staff home views', () => {
     )
     expect(html).toContain('Before you start')
     expect(html).toContain(
-      'Offer your code to every guest, not only those who seem happy.',
+      'Offer your code to every customer, not only those who seem happy.',
     )
     expect(html).toContain(
       'If your manager turns on the staff list, colleagues here can see your scan count.',

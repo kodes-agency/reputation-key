@@ -150,7 +150,7 @@ describe('renderNotification — the copy that was broken', () => {
     ],
     [
       'guest_follow_up_still_needed',
-      'The guest still needs a follow-up. Open it to see where it stands.',
+      'The customer still needs a follow-up. Open it to see where it stands.',
     ],
     [
       'correcting_handling_status',
@@ -169,19 +169,19 @@ describe('renderNotification — the copy that was broken', () => {
     [
       'publication_snapshot_unavailable',
       'unavailable',
-      'Guest portal is offline at Riverside Hotel',
-      'Its published version is missing, so guests cannot load it.',
+      'Customer portal is offline at Riverside Hotel',
+      'Its published version is missing, so customers cannot load it.',
     ],
     [
       'public_address_unavailable',
       'unavailable',
-      'Guest portal is offline at Riverside Hotel',
-      'Its web address no longer resolves, so guests cannot reach it.',
+      'Customer portal is offline at Riverside Hotel',
+      'Its web address no longer resolves, so customers cannot reach it.',
     ],
     [
       'google_destination_unavailable',
       'degraded',
-      'Guest portal needs attention at Riverside Hotel',
+      'Customer portal needs attention at Riverside Hotel',
       'Its Google review destination is gone, so the Google step is broken.',
     ],
   ] as const)(
@@ -238,7 +238,7 @@ describe('renderNotification — the copy that was broken', () => {
 
   it('falls back to the vague portal notice only when the health fact is missing', () => {
     expect(renderNotification('portal.health_attention', {}).title).toBe(
-      'A guest portal may need attention',
+      'A customer portal may need attention',
     )
   })
 
@@ -620,7 +620,7 @@ const EXACT_COPY: ReadonlyArray<ExactCopyCase> = [
     undefined,
     copy({
       title: 'Review updated at Riverside Hotel',
-      body: 'The guest changed their review. Open it to check the latest details.',
+      body: 'The customer changed their review. Open it to check the latest details.',
       actionLabel: 'Review update',
       summary: 'Riverside Hotel · updated review',
     }),

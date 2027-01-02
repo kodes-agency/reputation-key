@@ -30,7 +30,7 @@ describe('the back page’s words', () => {
   it('names the option and what it prints, in the app’s words', () => {
     expect(PRINT_BACK_LABEL).toBe('Print a back page')
     expect(PRINT_BACK_HELP).toBe(
-      'The logo and the property name on the back, for a holder guests see from both sides. No code on it.',
+      'The logo and the property name on the back, for a holder customers see from both sides. No code on it.',
     )
   })
 
@@ -98,7 +98,7 @@ describe('the back page’s words', () => {
     expect(printSheetCaption(cards, 3, true)).toBe(
       '3 cards per sheet. Each back sits behind its front when the sheet is turned over like the page of a book. Cut from the front, on its marks.',
     )
-    expect(printSheetCaption(cards, 3)).toBe('3 cards per sheet. Cut on the grey ticks.')
+    expect(printSheetCaption(cards, 3)).toBe('3 cards per sheet. Cut on the gray ticks.')
   })
 
   it('captions the back page: its size, its orientation and what is on it', () => {

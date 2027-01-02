@@ -139,9 +139,9 @@ const wordingNameOf = (key: PublicationTextKey): string =>
 function describeBlocker(blocker: PublicationBlocker): string {
   switch (blocker.code) {
     case 'primary_text_missing':
-      return `Write the ${wordingNameOf(blocker.key)} in the primary language (${GUEST_LOCALE_METADATA[blocker.locale].englishName}) before publishing`
+      return `Write the ${wordingNameOf(blocker.key)} in the main language (${GUEST_LOCALE_METADATA[blocker.locale].englishName}) before publishing`
     case 'language_pack_missing':
-      return `The guest wording for ${GUEST_LOCALE_METADATA[blocker.locale].englishName} isn’t ready yet, so that language can’t be published`
+      return `The customer wording for ${GUEST_LOCALE_METADATA[blocker.locale].englishName} isn’t ready yet, so that language can’t be published`
     case 'time_zone_invalid':
       return 'Set a valid time zone for this Property before publishing'
   }

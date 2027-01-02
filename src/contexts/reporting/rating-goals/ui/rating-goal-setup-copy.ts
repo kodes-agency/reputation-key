@@ -65,7 +65,7 @@ export function averageWhyText(plan: SetupPlan): string {
   }
   if (average.source === 'own') return `You set this. ${SWITCH}`
   if (average.source === 'earlier') return `Kept from your plan. ${SWITCH}`
-  return `Guests who write on their own are often the unhappy ones, so guests you ask usually rate you higher. ${SWITCH}`
+  return `Customers who write on their own are often the unhappy ones, so customers you ask usually rate you higher. ${SWITCH}`
 }
 
 /**
@@ -95,10 +95,10 @@ export function paceWhyText(plan: SetupPlan): string {
   const { chips, recommendedIndex, busiest30, provenDayTenths } = plan.pace
   const recommended = chips[recommendedIndex]
   if (recommended === undefined || chips[0]?.kind === 'a_few_a_week') {
-    return 'Places that ask every guest manage at least 1 a day, so we suggest 1 a day.'
+    return 'Places that ask every customer manage at least 1 a day, so we suggest 1 a day.'
   }
   const proven = formatNumber(provenDayTenths / 10, { maximumFractionDigits: 1 })
-  return `Your busiest month brought ${formatNumber(busiest30)}, about ${proven} a day; places that ask every guest usually do more, so we suggest ${paceText(recommended.tenthsPerWeek)}.`
+  return `Your busiest month brought ${formatNumber(busiest30)}, about ${proven} a day; places that ask every customer usually do more, so we suggest ${paceText(recommended.tenthsPerWeek)}.`
 }
 
 /** "7 in 10 guests giving 5 stars and the other 3 giving 4", "every guest giving 5 stars". */
@@ -106,8 +106,8 @@ export function exampleText(qualityTenths: number): string {
   const whole = Math.floor(qualityTenths / 10)
   const tenths = qualityTenths % 10
   const stars = (count: number) => `${count} ${count === 1 ? 'star' : 'stars'}`
-  if (tenths === 0) return `every guest giving ${stars(whole)}`
-  return `${tenths} in 10 guests giving ${stars(whole + 1)} and the other ${10 - tenths} giving ${whole}`
+  if (tenths === 0) return `every customer giving ${stars(whole)}`
+  return `${tenths} in 10 customers giving ${stars(whole + 1)} and the other ${10 - tenths} giving ${whole}`
 }
 
 /** "{T} is the highest…", "You chose…": why this goal. */
@@ -145,7 +145,7 @@ function planText(plan: SetupPlan): string {
   const why =
     average.evidence !== null && average.source !== 'halfway'
       ? `${evidenceLabel(average.evidence)} averaged ${tenthsText(average.evidence.tenths)}.`
-      : `halfway between ${shows} and 5, because asked guests rate higher than those who write on their own.`
+      : `halfway between ${shows} and 5, because asked customers rate higher than those who write on their own.`
   return `We plan new reviews at ${q} stars, never at today’s ${shows}: ${why} ${takesOverText(q)}`
 }
 
@@ -187,7 +187,7 @@ export function workedOutParagraphs(
     ],
     [
       {
-        text: `${q} stars is, for example, ${exampleText(plan.average.tenths)}. It is a forecast from your own history, not a target for guests or staff.`,
+        text: `${q} stars is, for example, ${exampleText(plan.average.tenths)}. It is a forecast from your own history, not a target for customers or staff.`,
       },
     ],
   ]

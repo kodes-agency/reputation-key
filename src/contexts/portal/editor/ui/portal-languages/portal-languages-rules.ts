@@ -245,7 +245,7 @@ export function describeFallbackEffect(
       : null
   const shown =
     readInFallback.length > 0
-      ? `${needs === null ? `${language} guests` : 'its guests'} see ${describeReadInFallback(readInFallback)} in ${fallback}`
+      ? `${needs === null ? `${language} customers` : 'its customers'} see ${describeReadInFallback(readInFallback)} in ${fallback}`
       : null
   return needs !== null && shown !== null ? `${needs}, and ${shown}` : (needs ?? shown)
 }

@@ -54,7 +54,7 @@ export const MESSAGE_PROSE_CLASS = 'max-w-[62ch] whitespace-pre-wrap wrap-anywhe
  * not the reviewer of anything. A role noun says who wrote it without implying
  * an identity we do not have.
  */
-const FEEDBACK_AUTHOR = 'Guest'
+const FEEDBACK_AUTHOR = 'Customer'
 
 /**
  * A null `reviewerName` has TWO meanings and the pane may only claim one of
@@ -68,7 +68,7 @@ function resolveReviewerName(detail: InboxItemDetailResult): string {
   const { reviewerName } = detail.item
   if (reviewerName !== null) return reviewerName
   return detail.reviewContentStatus === 'available'
-    ? 'Anonymous guest'
+    ? 'Anonymous customer'
     : 'Reviewer name unavailable'
 }
 
@@ -366,7 +366,7 @@ export function GuestMessage({
     // the person glyph (`GuestIndicator`) and the header prints the role noun.
     return (
       <GuestNode indicator={<GuestIndicator name={null} photoUrl={null} />}>
-        <article aria-label="Guest feedback" className="flex min-w-0 flex-col gap-4">
+        <article aria-label="Customer feedback" className="flex min-w-0 flex-col gap-4">
           {/* Feedback's number is `feedbackRatingValue`, from the feedback
             lookup, and nothing else. `item.rating` cannot stand in for it:
             the detail read builds `item` through `inboxItemFromRow`, which
@@ -434,7 +434,7 @@ export function GuestMessage({
 
   return (
     <GuestNode indicator={indicator}>
-      <article aria-label="Guest review" className="flex min-w-0 flex-col gap-4">
+      <article aria-label="Customer review" className="flex min-w-0 flex-col gap-4">
         <MessageHeader
           name={reviewerName}
           /* `detail.reviewRating` is the rating carried from the same

@@ -147,7 +147,7 @@ describe('the notes’ copy', () => {
 
   it('asks the Letter Counter card for Actual size, and the lower strip cut off first', () => {
     expect(textsOf('counter', 'upright', 'letter')).toEqual([
-      'Print at Actual size (100%): each cream code square measures 1.5 in (3.8 cm). Cut the lower strip off first, then each card on the grey ticks.',
+      'Print at Actual size (100%): each cream code square measures 1.5 in (3.8 cm). Cut the lower strip off first, then each card on the gray ticks.',
     ])
   })
 
@@ -165,13 +165,13 @@ describe('the notes’ copy', () => {
 
   it('counts the Small card sheet’s cuts from its geometry: 3 lines down and 6 across when wide, the reverse upright', () => {
     expect(textsOf('small', 'wide', 'letter')[1]).toBe(
-      'Cut on the grey ticks: 3 lines down, 6 across.',
+      'Cut on the gray ticks: 3 lines down, 6 across.',
     )
     expect(textsOf('small', 'upright', 'letter')[1]).toBe(
-      'Cut on the grey ticks: 6 lines down, 3 across.',
+      'Cut on the gray ticks: 6 lines down, 3 across.',
     )
     expect(textsOf('small', 'wide', 'a4')[1]).toBe(
-      'Cut on the grey ticks: 3 lines down, 6 across.',
+      'Cut on the gray ticks: 3 lines down, 6 across.',
     )
   })
 
@@ -192,7 +192,7 @@ describe('the notes’ copy', () => {
     it('cuts no lower strip off when no card lies across it', () => {
       for (const pieces of [1, 2]) {
         expect(notesFor('counter', 'upright', pieces)[0]?.text).toBe(
-          'Print at Actual size (100%): each cream code square measures 1.5 in (3.8 cm). Cut each card on the grey ticks.',
+          'Print at Actual size (100%): each cream code square measures 1.5 in (3.8 cm). Cut each card on the gray ticks.',
         )
       }
       expect(notesFor('counter', 'wide', 1)[0]?.text).not.toContain('strip')
@@ -206,13 +206,13 @@ describe('the notes’ copy', () => {
 
     it('counts the cuts of the cards that are there', () => {
       expect(notesFor('small', 'wide', 10)[1]?.text).toBe(
-        'Cut on the grey ticks: 3 lines down, 6 across.',
+        'Cut on the gray ticks: 3 lines down, 6 across.',
       )
       expect(notesFor('small', 'wide', 2)[1]?.text).toBe(
-        'Cut on the grey ticks: 3 lines down, 2 across.',
+        'Cut on the gray ticks: 3 lines down, 2 across.',
       )
       expect(notesFor('small', 'upright', 1)[1]?.text).toBe(
-        'Cut on the grey ticks: 2 lines down, 2 across.',
+        'Cut on the gray ticks: 2 lines down, 2 across.',
       )
     })
 

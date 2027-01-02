@@ -403,6 +403,17 @@ export const PhoneStartsOnOneEdge: Story = {
     for (const start of starts) {
       await expect(Math.abs(start - gutter)).toBeLessThanOrEqual(1)
     }
+
+    // The preview's language, its version and the trial stand in one row.
+    const middles = [
+      canvas.getByRole('radiogroup', { name: 'Preview language' }),
+      canvas.getByRole('radiogroup', { name: 'Preview version' }),
+      canvas.getByRole('button', { name: 'Try the page' }),
+    ].map((control) => {
+      const { top, height } = control.getBoundingClientRect()
+      return top + height / 2
+    })
+    await expect(Math.max(...middles) - Math.min(...middles)).toBeLessThanOrEqual(1)
   },
 }
 
@@ -426,7 +437,9 @@ export const LinktreeSection: Story = {
   args: { ...baseArgs, section: 'linktree' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByRole('heading', { name: 'Guest links' })).toBeInTheDocument()
+    await expect(
+      canvas.getByRole('heading', { name: 'Customer links' }),
+    ).toBeInTheDocument()
     await expect(canvas.getByText('Google Reviews')).toBeInTheDocument()
   },
 }

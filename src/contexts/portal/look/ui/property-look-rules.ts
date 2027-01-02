@@ -127,10 +127,10 @@ export function readoutOf(draft: LookDraft): LookReadout | null {
  */
 export function lookProblemOf(draft: LookDraft): string | null {
   if (draft.wordmark.trim().length > WORDMARK_MAX) {
-    return `The wordmark can be at most ${WORDMARK_MAX} characters`
+    return `The short name can be at most ${WORDMARK_MAX} characters`
   }
   const readout = readoutOf(draft)
-  if (readout === null) return 'Enter the colours as six hex digits'
+  if (readout === null) return 'Enter the colors as six hex digits'
   if (!readout.smallText.isReadable) {
     return 'Page text cannot be read on this background'
   }

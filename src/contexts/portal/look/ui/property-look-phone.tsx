@@ -73,7 +73,7 @@ export function PropertyLookPhone({
     <div className="flex flex-col items-center gap-3">
       <PreviewPhone
         scale={scale}
-        label={`Preview of the guest page: ${portal.name}, ${initial.state.phase === 'arrival' ? 'arrival' : initial.name}`}
+        label={`Preview of the customer page: ${portal.name}, ${initial.state.phase === 'arrival' ? 'arrival' : initial.name}`}
       >
         <div inert>
           <PreviewGuestPage

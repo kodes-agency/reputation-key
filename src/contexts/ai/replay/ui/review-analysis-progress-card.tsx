@@ -21,7 +21,7 @@ type Props = Readonly<{
 export const REVIEW_ANALYSIS_STATUS: StatusMap<
   'analysing' | 'caught_up' | 'needs_attention'
 > = {
-  analysing: { label: 'Analysing', tone: 'neutral' },
+  analysing: { label: 'Analyzing', tone: 'neutral' },
   caught_up: { label: 'Up to date', tone: 'positive' },
   needs_attention: { label: 'Needs attention', tone: 'warn' },
 }
@@ -41,7 +41,7 @@ function ReviewAnalysisCounts({ progress }: Readonly<{ progress: CountedProgress
     <CardContent className="flex flex-col gap-4">
       <div
         role="progressbar"
-        aria-label="Reviews analysed"
+        aria-label="Reviews analyzed"
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(share * 100)}
@@ -53,7 +53,7 @@ function ReviewAnalysisCounts({ progress }: Readonly<{ progress: CountedProgress
         />
       </div>
       <MetricStrip aria-label="Review analysis counts">
-        <Metric label="Analysed">
+        <Metric label="Analyzed">
           <MetricValue value={formatNumber(progress.analysed)} />
         </Metric>
         <Metric label="Waiting">
@@ -62,7 +62,7 @@ function ReviewAnalysisCounts({ progress }: Readonly<{ progress: CountedProgress
         <Metric label="Running">
           <MetricValue value={formatNumber(progress.inProgress)} />
         </Metric>
-        <Metric label="Not analysable">
+        <Metric label="Not analyzable">
           <MetricValue value={formatNumber(progress.notAnalysable)} />
         </Metric>
       </MetricStrip>
@@ -71,7 +71,7 @@ function ReviewAnalysisCounts({ progress }: Readonly<{ progress: CountedProgress
           disagree with a server-rendered line. */}
       <p className="text-xs text-muted-foreground">
         {progress.verifiedThroughEpochMillis === null
-          ? 'Not analysable means the review has no text, is in an unsupported language, or its Google content has expired.'
+          ? 'Not analyzable means the review has no text, is in an unsupported language, or its Google content has expired.'
           : `History verified complete ${formatTimestamp(progress.verifiedThroughEpochMillis, 'viewer')}.`}
       </p>
     </CardContent>

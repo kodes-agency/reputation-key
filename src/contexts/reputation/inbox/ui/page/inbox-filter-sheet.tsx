@@ -136,7 +136,7 @@ export function InboxFilterSheet({
           </SheetClose>
         </div>
         <SheetDescription className="sr-only">
-          Choices apply to the list straight away.
+          Choices apply to the list right away.
         </SheetDescription>
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4 py-4">
           {rowSpacing && (

@@ -1,5 +1,5 @@
-// The footer of the review page: which version this publishes as, what it does
-// to printed codes, the way back, and the one publish button. It stays at the
+// The footer of the review page: what publishing does to printed codes, the way
+// back, and the one publish button. It stays at the
 // bottom of the screen while the page scrolls: below `lg` across the whole page,
 // so it is still there under the phones; from `lg` at the foot of the lists'
 // column. The button is the one the review read says the server will accept;

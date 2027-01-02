@@ -53,7 +53,7 @@ export const FIELD_LABEL: Readonly<Record<ScenarioField, string>> = {
   length: 'Length of the main text',
   variety: 'Vary the first sentence',
   emojiMode: 'Emoji',
-  useFirstName: 'Guest’s first name',
+  useFirstName: 'Customer’s first name',
   namePlacement: 'Where the name goes',
   greeting: 'Greeting',
   contact: 'Contact',

@@ -20,7 +20,7 @@ export const NeedsConnectionForPropertyManager: Story = {
   decorators: [withRole('PropertyManager')],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText(/guests cannot continue to Google/i)).toBeVisible()
+    await expect(canvas.getByText(/customers cannot continue to Google/i)).toBeVisible()
     await expect(
       canvas.getByText(/ask an account admin to connect or refresh Google/i),
     ).toBeVisible()

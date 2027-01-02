@@ -80,7 +80,7 @@ function AdminInvitationLine({
         description={`The link stops working. While ${organizationName} has no Account Admin you can invite this address again, or another one.`}
         cancelLabel="Keep invitation"
         confirmLabel="Cancel invitation"
-        pendingLabel="Cancelling…"
+        pendingLabel="Canceling…"
         onConfirm={() => cancel(input)}
       />
     </li>

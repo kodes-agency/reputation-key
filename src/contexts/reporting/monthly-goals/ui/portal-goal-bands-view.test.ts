@@ -148,7 +148,7 @@ describe('todoBand: what can you do this week?', () => {
   const asking = {
     title: 'What can you do this week?',
     icon: 'flag',
-    answer: 'Ask every guest',
+    answer: 'Ask every customer',
     tone: 'neutral',
   } as const
 
@@ -162,7 +162,7 @@ describe('todoBand: what can you do this week?', () => {
   it('says where to put the codes for scans', () => {
     expect(todoBand('qualified_scans', RUNNING)).toEqual({
       ...asking,
-      hint: 'Put your codes where guests can see them.',
+      hint: 'Put your codes where customers can see them.',
     })
   })
 
@@ -178,13 +178,13 @@ describe('todoBand: what can you do this week?', () => {
 
   it('asks every guest when the pace was not judged, or no figure or month is there', () => {
     expect(todoBand('portal_rating_count', { ...RUNNING, belowPace: null }).answer).toBe(
-      'Ask every guest',
+      'Ask every customer',
     )
     expect(
       todoBand('portal_rating_count', { ...RUNNING, value: null, belowPace: null })
         .answer,
-    ).toBe('Ask every guest')
-    expect(todoBand('portal_rating_count', null).answer).toBe('Ask every guest')
+    ).toBe('Ask every customer')
+    expect(todoBand('portal_rating_count', null).answer).toBe('Ask every customer')
   })
 })
 

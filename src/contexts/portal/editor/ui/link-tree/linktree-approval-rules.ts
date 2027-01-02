@@ -15,7 +15,7 @@ type ApprovalViewer = Readonly<{
   canApprove?: boolean
 }>
 
-const CONTACT_APPROVAL_TEXT = 'No approval needed · guests tap it to call or write'
+const CONTACT_APPROVAL_TEXT = 'No approval needed · customers tap it to call or write'
 
 /** The one line under a tile's address: who vouched for it, or why guests cannot see it yet. */
 export function describeLinkApproval(
@@ -35,7 +35,7 @@ export function describeLinkApproval(
         destination.sourceType === 'recognized' ||
         destination.sourceType === 'provider'
       ) {
-        return { tone: 'ok', text: `${name} · recognised service` }
+        return { tone: 'ok', text: `${name} · recognized service` }
       }
       const approver =
         destination.approvedByUserId === null
@@ -46,35 +46,35 @@ export function describeLinkApproval(
     case 'pending':
       return {
         tone: 'warn',
-        text: `${name} · guests will not see this link until ${viewer.canApprove === true ? 'you approve it' : 'an account admin approves it'}`,
+        text: `${name} · customers will not see this link until ${viewer.canApprove === true ? 'you approve it' : 'an account admin approves it'}`,
       }
     case 'disabled':
       return {
         tone: 'warn',
-        text: `${name} · an account admin turned this address off, so guests do not see this link`,
+        text: `${name} · an account admin turned this address off, so customers do not see this link`,
       }
     case 'quarantined':
       return {
         tone: 'warn',
-        text: `${name} · this address did not pass a safety check, so guests do not see this link`,
+        text: `${name} · this address did not pass a safety check, so customers do not see this link`,
       }
     case 'unclassified':
       return {
         tone: 'warn',
-        text: `${name} · guests will not see this link until its address is checked`,
+        text: `${name} · customers will not see this link until its address is checked`,
       }
   }
 }
 
 /**
- * What a collapsed tile says when guests cannot see it: "Hidden from guests ·
+ * What a collapsed tile says when guests cannot see it: "Hidden from customers ·
  * waiting for approval". Null for an approved tile, which stays quiet.
  */
 export function describeHiddenFromGuests(
   destination: PortalLinktreeDestination,
 ): string | null {
   if (destination.state === 'approved') return null
-  return `Hidden from guests · ${LINK_APPROVAL_NAMES[destination.state].toLowerCase()}`
+  return `Hidden from customers · ${LINK_APPROVAL_NAMES[destination.state].toLowerCase()}`
 }
 
 /** How many tiles guests cannot see because their address is not approved. */

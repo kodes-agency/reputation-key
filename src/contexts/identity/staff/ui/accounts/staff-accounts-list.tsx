@@ -226,6 +226,7 @@ function StaffListToolbar({
         <FormSelectField
           id="staff-group-filter"
           label="Group"
+          width="filter"
           value={group}
           onValueChange={onGroup}
           options={[

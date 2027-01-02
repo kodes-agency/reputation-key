@@ -155,7 +155,10 @@ it('starts the Add form on one editable person with the source before the option
     ),
   )
   expect(html.match(/<fieldset/g)).toHaveLength(1)
-  expect(html.indexOf('Guests see the same page as')).toBeLessThan(html.indexOf('Group'))
+  expect(html).toContain('Customers see the same page as')
+  expect(html.indexOf('Customers see the same page as')).toBeLessThan(
+    html.indexOf('Group'),
+  )
   expect(html).toContain('Add another')
   expect(html).not.toContain('Remove person 1')
 })

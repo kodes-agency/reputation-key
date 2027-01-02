@@ -14,7 +14,7 @@ import type { PortalNewField, PortalNewGroup } from './portal-new-types'
 /** Radix Select cannot hold an empty value, so "no group" has a word of its own. */
 const NO_GROUP = 'none'
 
-const GROUP_HELP = "For shared results and goals. Guests don't see groups."
+const GROUP_HELP = "For shared results and goals. Customers don't see groups."
 
 export function PortalNewGroupField({
   field,

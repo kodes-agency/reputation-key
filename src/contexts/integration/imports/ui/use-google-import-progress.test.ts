@@ -202,7 +202,7 @@ describe('import progress actions', () => {
         expect(toast.error).not.toHaveBeenCalled()
       } else {
         expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-          'The import could not be cancelled. Refresh its status and try again.',
+          'The import could not be canceled. Refresh its status and try again.',
         )
       }
     },
@@ -219,7 +219,7 @@ describe('import progress actions', () => {
     expect(cancel).toHaveBeenCalledOnce()
     expect(getStatus).toHaveBeenCalledOnce()
     expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-      'The import could not be cancelled. Refresh its status and try again.',
+      'The import could not be canceled. Refresh its status and try again.',
     )
   })
 })

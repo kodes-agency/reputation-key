@@ -21,16 +21,16 @@ const ready = (
 describe('describeLeftOut — the line of a portal that is not ticked', () => {
   it('says why a portal with other draft edits waits, and what ticking it does', () => {
     expect(describeLeftOut(ready({ look: 1, other: 2 }))).toBe(
-      'Left out · also has 2 other draft edits · ticking it publishes them too',
+      'Left out · also has 2 other draft edits · selecting it publishes them too',
     )
     expect(describeLeftOut(ready({ look: 1, hasUnlisted: true }))).toBe(
-      'Left out · also has other draft edits · ticking it publishes them too',
+      'Left out · also has other draft edits · selecting it publishes them too',
     )
   })
 
   it('says a look-only portal the manager unticked stays as it is', () => {
     expect(describeLeftOut(ready({ look: 1 }))).toBe(
-      'Left out · stays as it is for guests',
+      'Left out · stays as it is for customers',
     )
   })
 })
@@ -60,7 +60,7 @@ describe('totals and the summary line', () => {
 
   it('says it all in one line', () => {
     expect(describeBatchSummary(totalsOf(entries))).toBe(
-      '2 to publish · 1 with other draft edits, unticked · 1 with nothing new · 1 cannot be published · 2 not available',
+      '2 to publish · 1 with other draft edits, not selected · 1 with nothing new · 1 cannot be published · 2 not available',
     )
   })
 
@@ -78,7 +78,7 @@ describe('totals and the summary line', () => {
     expect(describeBatchSummary(none)).toBe('No live portals')
     // Every ready portal carries other edits: none starts ticked.
     expect(describeBatchSummary({ ...none, ready: 2, withOtherEdits: 2 })).toBe(
-      '2 with other draft edits, unticked',
+      '2 with other draft edits, not selected',
     )
   })
 })

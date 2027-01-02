@@ -39,7 +39,7 @@ export type LinkCapFact = Readonly<{ text: string; isFull: boolean }>
 export function describeLinkCap(count: number, max: number, hidden = 0): LinkCapFact {
   const used = `${count} of ${max} tiles in use`
   return {
-    text: hidden > 0 ? `${used} · ${hidden} hidden from guests` : used,
+    text: hidden > 0 ? `${used} · ${hidden} hidden from customers` : used,
     isFull: count >= max,
   }
 }

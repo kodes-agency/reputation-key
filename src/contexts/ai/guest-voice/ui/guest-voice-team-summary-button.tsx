@@ -65,7 +65,7 @@ export function GuestVoiceTeamSummaryButton({
           ? 'Couldn’t copy. Select and copy the note below.'
           : outcome === 'copied'
             ? 'Team summary copied.'
-            : 'A short note with the dates, how many comments were assessed and the topic counts. No guests’ words.'}
+            : 'A short note with the dates, how many comments were assessed and the topic counts. No customers’ words.'}
       </p>
       {outcome === 'failed' ? (
         <Textarea

@@ -86,7 +86,7 @@ export function stopWords(
       goal.status !== 'scheduled' || first === undefined
         ? ''
         : `${monthName(first)} has not started, so nothing has counted yet. `
-    return { ...buttons, description: `${before}You can set a new goal straight away.` }
+    return { ...buttons, description: `${before}You can set a new goal right away.` }
   }
   const next = goal.change?.nextMonthKey ?? monthAfter(counting)
   return {

@@ -85,13 +85,13 @@ export function localDateKey(now: Date, timezone: string): string {
 }
 
 /**
- * `Friday 21 August` for the local-date key `2026-08-21` — the human date for
+ * `Friday, August 21` for the local-date key `2026-08-21` — the human date for
  * the digest subject and heading. It is derived from the key a batch is frozen
  * with, not from the clock, so a retry that crosses midnight (or follows a
  * timezone change) renders the same mail under the same idempotency key.
  */
 export function localDateLabel(localDate: string): string {
-  return new Intl.DateTimeFormat('en-GB', {
+  return new Intl.DateTimeFormat('en-US', {
     timeZone: 'UTC',
     weekday: 'long',
     day: 'numeric',

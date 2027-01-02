@@ -386,7 +386,7 @@ describe('renderScenarioReply for a rating without a review', () => {
       }),
     ).toEqual({
       status: 'unavailable',
-      reason: 'The guest’s words do not match a reviewed short reply.',
+      reason: 'The customer’s words do not match a reviewed short reply.',
     })
   })
 

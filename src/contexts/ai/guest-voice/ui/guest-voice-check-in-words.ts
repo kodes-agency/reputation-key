@@ -126,9 +126,9 @@ export const praiseAnswer = (
   coverage?: CoverageWords,
 ) => answer(items, `No repeated praise stands out${assessedScope(coverage)}`)
 export const otherConcernsLabel = (count: number) =>
-  `${formatNumber(count)} other ${count === 1 ? 'concern' : 'concerns'} guests raised`
+  `${formatNumber(count)} other ${count === 1 ? 'concern' : 'concerns'} customers raised`
 export const morePraiseLabel = (count: number) =>
-  `${formatNumber(count)} more ${count === 1 ? 'thing' : 'things'} guests love`
+  `${formatNumber(count)} more ${count === 1 ? 'thing' : 'things'} customers love`
 export const lastReportedText = (day: string) =>
   `Last reported ${formatLocalDate(day, { year: false }) ?? day}`
 export const lastMentionedText = (day: string) =>

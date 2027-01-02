@@ -82,7 +82,7 @@ function StaffPersonManagers({ member }: Readonly<{ member: StaffMember }>) {
       : 'No responsible manager'
   }
   return (
-    <DescriptionItem term="Guest notes go to">
+    <DescriptionItem term="Customer notes go to">
       <StaffPersonValue>
         <span>{text}</span>
         <PortalPageLink portalId={member.portalId!}>Change</PortalPageLink>
@@ -125,7 +125,7 @@ function StaffPersonGuestPage({ member }: Readonly<{ member: StaffMember }>) {
   if (portals.isError) text = 'Unavailable'
   if (portals.isSuccess) text = pageState(portal?.publicationState)
   return (
-    <DescriptionItem term="Guest page">
+    <DescriptionItem term="Customer page">
       <StaffPersonValue>
         <span>{text}</span>
         <PortalPageLink portalId={member.portalId!}>Edit</PortalPageLink>

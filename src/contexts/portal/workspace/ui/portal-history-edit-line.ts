@@ -39,7 +39,7 @@ const SETTING_ACTION: Readonly<Record<string, string>> = {
   slug: 'changed the portal’s address',
   description: 'reworded the description',
   hero_image: 'changed the hero photo',
-  theme: 'changed the colours',
+  theme: 'changed the colors',
   feedback_threshold: 'changed the private feedback threshold',
   skip_private_rating: 'changed whether the portal skips the private rating',
   primary_language: 'changed the main language',
@@ -47,10 +47,10 @@ const SETTING_ACTION: Readonly<Record<string, string>> = {
 }
 
 const LOOK_ACTION: Readonly<Record<string, string>> = {
-  accent: 'changed the accent colour',
-  field: 'changed the background colour',
-  text: 'changed the text colour',
-  wordmark: 'changed the wordmark',
+  accent: 'changed the accent color',
+  field: 'changed the background color',
+  text: 'changed the text color',
+  wordmark: 'changed the short name',
   logo: 'changed the logo',
   photo: 'changed the photo',
   images: 'changed the logo or photo',
@@ -63,9 +63,9 @@ const LOOK_ACTION: Readonly<Record<string, string>> = {
  * starts with. The wordmark is the "name" of the editor's Name and logo group.
  */
 const PORTAL_LOOK_ACTION: Readonly<Record<string, string>> = {
-  accent: 'changed this portal’s accent colour',
-  field: 'changed this portal’s background colour',
-  wordmark: 'changed this portal’s name',
+  accent: 'changed this portal’s accent color',
+  field: 'changed this portal’s background color',
+  wordmark: 'changed this portal’s short name',
   logo: 'changed this portal’s logo',
   photo: 'changed this portal’s photo',
   layout: 'changed this portal’s layout',
@@ -180,12 +180,12 @@ function describeEditSubject(
       return out(
         [
           plain('reworded '),
-          strong(`the ${englishLanguage(subject.locale)} Linktree title`),
+          strong(`the ${englishLanguage(subject.locale)} customer links title`),
         ],
         subject.locale,
       )
     case 'link_section_switch':
-      return out([plain('changed whether the Linktree shows')], null, false)
+      return out([plain('changed whether customer links show')], null, false)
     case 'links_reordered':
     case 'categories_reordered':
       return out([plain('reordered '), strong('the tiles')], null, false)

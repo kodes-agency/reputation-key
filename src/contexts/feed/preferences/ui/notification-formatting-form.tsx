@@ -4,17 +4,10 @@ import { toast } from 'sonner'
 import type { Action } from '#/components/hooks/use-action'
 import { FormActions } from '#/components/forms/form-actions'
 import { describedByOf, FormFieldFrame } from '#/components/forms/form-field-frame'
+import { FormSelectField } from '#/components/forms/form-select-field'
 import { submitHandler } from '#/components/forms/form-submit'
 import { SubmitButton } from '#/components/forms/submit-button'
 import { TimezoneCombobox } from '#/components/forms/timezone-combobox'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '#/components/ui/select'
 import type {
   EffectiveNotificationSettings,
   NotificationTimezoneSource,
@@ -154,7 +147,7 @@ export function NotificationFormattingForm({
       </form.Field>
       <form.Field name="locale">
         {(field) => (
-          <FormFieldFrame
+          <FormSelectField
             id="profile-locale"
             label="Date and time format"
             description={
@@ -163,29 +156,14 @@ export function NotificationFormattingForm({
                 {formatSample(field.state.value, settings.timezone)}.
               </span>
             }
+            options={localeOptions(settings.locale)}
+            value={field.state.value}
+            onValueChange={field.handleChange}
+            disabled={pending}
             invalid={field.state.meta.errors.length > 0}
             errors={field.state.meta.errors}
             className="min-w-0"
-          >
-            <Select
-              value={field.state.value}
-              onValueChange={field.handleChange}
-              disabled={pending}
-            >
-              <SelectTrigger id="profile-locale" className="w-full min-w-0">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  {localeOptions(settings.locale).map((option) => (
-                    <SelectItem key={option.value} value={option.value}>
-                      {option.label}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-          </FormFieldFrame>
+          />
         )}
       </form.Field>
       <FormActions form={form} error={updateUserSettings.error} className="sm:col-span-2">

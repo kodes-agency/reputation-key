@@ -18,7 +18,7 @@ const AVERAGE_GOAL_NAME = goalMetricLabel('portal_rating_average')
 
 /** What the average is, under its title. */
 export const AVERAGE_GOAL_LINE =
-  'The average private rating guests give at your portals. A month needs at least 10 ratings.'
+  'The average private rating customers give at your portals. A month needs at least 10 ratings.'
 
 /**
  * Stop and the change sheet on a goal other than the Monthly portal goal, which
@@ -82,7 +82,7 @@ export function averageGoalLine(subject: PortalGoalSingleSubject): string {
   const place = subjectPlace(subject)
   return place === null
     ? AVERAGE_GOAL_LINE
-    : `The average private rating guests give at ${place}. A month needs at least 10 ratings.`
+    : `The average private rating customers give at ${place}. A month needs at least 10 ratings.`
 }
 
 /** "4.5": an average's figure, to one decimal. */

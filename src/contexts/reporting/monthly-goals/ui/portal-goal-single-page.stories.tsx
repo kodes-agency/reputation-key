@@ -290,7 +290,7 @@ export const AverageForAPortal: Story = {
     await expect(outline(canvasElement)[0]).toBe('h1 Reception · Average private rating')
     await expect(
       canvas.getByText(
-        'The average private rating guests give at Reception. A month needs at least 10 ratings.',
+        'The average private rating customers give at Reception. A month needs at least 10 ratings.',
       ),
     ).toBeVisible()
   },
@@ -337,7 +337,7 @@ export const SinglePortal320: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'How this goal counts' }))
     await expect(
       await canvas.findByText(
-        /^Counts the 1–5 star private ratings guests give at Reception\. /u,
+        /^Counts the 1–5 star private ratings customers give at Reception\. /u,
       ),
     ).toBeVisible()
   },
@@ -480,7 +480,7 @@ export const AverageGoal: Story = {
     ])
     await expect(
       canvas.getByText(
-        'The average private rating guests give at your portals. A month needs at least 10 ratings.',
+        'The average private rating customers give at your portals. A month needs at least 10 ratings.',
       ),
     ).toBeVisible()
     const tiles = tilesOf(canvasElement)

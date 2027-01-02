@@ -345,8 +345,8 @@ describe('issue detail', () => {
 
   it('counts reviews, not guests, and labels both averages as assessed reviews', () => {
     const markup = issue()
-    expect(markup).not.toMatch(/guests? brought it up/u)
-    expect(markup).not.toContain('These guests')
+    expect(markup).not.toMatch(/customers? brought it up/u)
+    expect(markup).not.toContain('These customers')
     expect(markup).toContain('Average stars of assessed reviews')
     expect(markup).toContain(
       'With this issue<span class="sr-only">: 2.0 stars · 3 reviews',
@@ -459,7 +459,7 @@ describe('serious report detail', () => {
   it('leads with the reported reason, counts reports alone and opens the exact item', () => {
     const markup = render(createElement(GuestVoiceConcernDetails, { drawer: CONCERN }))
     expect(markup).toContain('Reported health concern · 1 review · ')
-    expect(markup).toContain('A guest report, not a verified finding.')
+    expect(markup).toContain('A customer report, not a verified finding.')
     expect(markup).not.toContain('Related issue')
     expect(markup).toContain(`itemId=${ITEM(3)}`)
     expect(markup).toContain('queue=open')
@@ -524,8 +524,8 @@ describe('topic detail', () => {
     expect(markup).toContain('10 reviews')
     expect(markup.match(/Pool · 3/gu)).toHaveLength(1)
     expect(markup).not.toContain('Neutral')
-    expect(markup.indexOf('What guests disliked')).toBeLessThan(
-      markup.indexOf('What guests liked'),
+    expect(markup.indexOf('What customers disliked')).toBeLessThan(
+      markup.indexOf('What customers liked'),
     )
   })
   it('leads with praise when it is more common and handles a single mixed review', () => {
@@ -556,7 +556,7 @@ describe('topic detail', () => {
     )
     expect(badge).toContain('Neutral feedback')
     expect(badge).not.toContain('Needs attention')
-    expect(markup).not.toContain('What guests disliked')
+    expect(markup).not.toContain('What customers disliked')
     expect(markup).toContain('All 6 reviews were neutral about this topic.')
     expect(markup).not.toContain('Needs attention')
     expect(markup).not.toContain('%')

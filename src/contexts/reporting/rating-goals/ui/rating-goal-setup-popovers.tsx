@@ -92,8 +92,8 @@ export function RatingGoalSetupPopovers(props: Props) {
       <span aria-hidden="true">·</span>
       <Explanation
         which="ask"
-        label="Why every guest"
-        title="Why ask every guest"
+        label="Why every customer"
+        title="Why ask every customer"
         props={props}
       >
         <p>{PLAN_POLICY_LINE}</p>

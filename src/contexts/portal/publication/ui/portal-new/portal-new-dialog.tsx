@@ -39,8 +39,8 @@ export function PortalNewDialog({
         <DialogHeader>
           <DialogTitle>New portal</DialogTitle>
           <DialogDescription>
-            The page guests open from a QR code, an NFC tag or a link to rate their visit,
-            leave a private note and find your Google review page.
+            The page customers open from a QR code, an NFC tag or a link to rate their
+            visit, leave a private note and find your Google review page.
           </DialogDescription>
         </DialogHeader>
         {data ? (

@@ -165,7 +165,7 @@ export const SaysWhereTheNameShowsAndWhereTheColoursAre: Story = {
     const canvas = within(canvasElement)
     for (const sentence of [
       /Customers see this at the top of every portal/,
-      /The colours, photo and logo every portal starts with are in/,
+      /The colors, photo and logo every portal starts with are in/,
     ]) {
       await expect(canvas.getByText(sentence)).toBeVisible()
     }

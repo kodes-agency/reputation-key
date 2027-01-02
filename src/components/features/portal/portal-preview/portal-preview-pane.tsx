@@ -1,6 +1,6 @@
 // The editor's live preview (board A8): the guest page as the saved draft would
 // publish it, or as it is live now, in any of the Portal's languages and
-// guest states, and "Try as guest" to click through it.
+// guest states, and "Try the page" to click through it.
 //
 // It reads one server function (`getPortalPreview`), handed in by the route the
 // way the Results tab's read is, and writes nothing. The query key sits where

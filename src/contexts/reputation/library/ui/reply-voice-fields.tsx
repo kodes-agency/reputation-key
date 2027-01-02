@@ -302,7 +302,7 @@ function MoreVoiceOptions({
             disabled={pending}
           >
             <SelectTrigger id="reply-voice-visit-word">
-              <SelectValue />
+              <SelectValue>{draft.visitWordKey}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               {['visit', 'stay', 'appointment', 'meal', 'trip', 'session'].map((word) => (

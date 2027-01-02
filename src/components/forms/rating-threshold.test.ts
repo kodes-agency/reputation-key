@@ -10,6 +10,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { selectValues } from '#/shared/testing/select-values'
 import {
   RATING_THRESHOLDS,
   ratingThresholdWords,
@@ -62,6 +63,18 @@ describe('RatingThresholdField', () => {
     )
     expect(html).toContain('id="threshold"')
     expect(html).toContain('data-slot="select-trigger"')
+  })
+
+  it('prints the chosen rating before the list has mounted, for the eye and the ear', () => {
+    expect(selectValues(render({ value: 3 }))).toEqual(['3★ or lower3 stars or lower'])
+  })
+
+  it('prints its Off word when there is no threshold', () => {
+    expect(selectValues(render({ offLabel: 'Off', value: null }))).toEqual(['Off'])
+  })
+
+  it('stays empty for a rating it does not offer', () => {
+    expect(selectValues(render({ thresholds: [1, 2], value: 5 }))).toEqual([''])
   })
 
   it('names its help as the select description', () => {

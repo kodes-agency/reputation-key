@@ -33,7 +33,7 @@ export const REPLY_CHECK_COPY = {
   differentReply:
     'Google shows a different reply on this review, so RepKey stopped publishing this one.',
   reviewMissing: 'Google no longer returns this review.',
-  cancelled: 'Publishing was cancelled.',
+  cancelled: 'Publishing was canceled.',
 } as const
 
 /** The fields of a reply that decide whether a status line still describes it. */

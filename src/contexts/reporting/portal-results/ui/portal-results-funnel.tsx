@@ -77,7 +77,7 @@ export function PortalResultsFunnel({ data }: Readonly<{ data: PortalAnalyticsDa
   }))
   return (
     <section className="space-y-3" aria-labelledby="results-funnel">
-      <SectionTitle id="results-funnel">How guests moved</SectionTitle>
+      <SectionTitle id="results-funnel">How customers moved</SectionTitle>
       {funnel.matchedDays !== null ? (
         <p className="text-sm text-muted-foreground">
           On the {funnel.matchedDays} days counted in both periods.
@@ -90,7 +90,7 @@ export function PortalResultsFunnel({ data }: Readonly<{ data: PortalAnalyticsDa
         <PairedBars
           rows={bars}
           labelWidth="6.5rem"
-          aria-label="How guests moved, step by step"
+          aria-label="How customers moved, step by step"
         />
       </div>
       <div className="sr-only">

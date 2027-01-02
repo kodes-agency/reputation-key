@@ -144,7 +144,7 @@ export const OwnQuestion: Story = {
       WAIT,
     )
     await expect(field).toHaveAccessibleDescription(
-      /guests will see the Heritage layout when you publish/,
+      /customers will see the Heritage layout when you publish/,
     )
     await userEvent.click(field)
     await userEvent.click(

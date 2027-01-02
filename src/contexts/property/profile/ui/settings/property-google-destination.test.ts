@@ -10,7 +10,7 @@ describe('Google review destination text on the settings card', () => {
         ...linked,
         googleReviewDestination: { state: 'verified' },
       }),
-    ).toBe('Verified — guests can leave a Google review')
+    ).toBe('Verified — customers can leave a Google review')
   })
 
   it('says an archived, still linked Property gets its review link back on restore', () => {

@@ -183,7 +183,7 @@ const EMPTY_COPY: Readonly<Record<InboxQueue, QueueEmptyCopy>> = {
   feedback: {
     title: 'No feedback to handle',
     description:
-      'Guests who rate low can send a private note from your guest page. It arrives here, never on Google.',
+      'Customers who rate low can send a private note from your customer page. It arrives here, never on Google.',
   },
   handled: {
     title: 'Nothing handled yet',

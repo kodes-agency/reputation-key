@@ -27,7 +27,7 @@ export function PropertyLookNameGate({
         <EmptyState
           icon={Palette}
           title="Set the public display name first"
-          description="The look is the property’s public display name dressed in its colours. Set the name below to start."
+          description="The look is the property’s public display name dressed in its colors. Set the name below to start."
         />
         <PropertyPublicDisplayNameCard
           propertyId={propertyId}
@@ -43,7 +43,7 @@ export function PropertyLookNameGate({
     <EmptyState
       icon={Palette}
       title="Set the public display name first"
-      description="The look is the property’s public display name dressed in its colours. Ask an account admin to set it."
+      description="The look is the property’s public display name dressed in its colors. Ask an account admin to set it."
     />
   )
 }

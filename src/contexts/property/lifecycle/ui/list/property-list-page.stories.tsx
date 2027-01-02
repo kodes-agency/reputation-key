@@ -3,13 +3,14 @@
 // holds the URL search in state the way the route holds it in the URL.
 // Routing and permissions come from decorators.
 import { useState, type MouseEvent } from 'react'
-import type { Meta, StoryObj } from '@storybook/react'
+import type { Decorator, Meta, StoryObj } from '@storybook/react'
 import { expect, userEvent, within } from 'storybook/test'
 import {
   withRole,
   withPermissions,
 } from '../../../../../../.storybook/AuthedRouterDecorator'
 import { playInThemes } from '../../../../../../.storybook/play-in-themes'
+import { textLines } from '../../../../../../.storybook/text-box'
 import type { PropertySetupStep } from '#/contexts/reporting/public-api'
 import {
   PropertyListPage,
@@ -285,9 +286,17 @@ export const Default: Story = {
   }),
 }
 
+/** The width the table gets beside the app's sidebar on a laptop. */
+const besideTheSidebar: Decorator = (Story) => (
+  <div style={{ maxWidth: 1000 }}>
+    <Story />
+  </div>
+)
+
 /** The Google goal column (decision 13): a goal's target and status, "Set goal", or a dash. */
 export const GoogleGoalColumn: Story = {
   args: ready,
+  decorators: [besideTheSidebar],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(canvas.getByRole('columnheader', { name: 'Google goal' })).toBeVisible()
@@ -302,11 +311,15 @@ export const GoogleGoalColumn: Story = {
       }),
     ).toBeVisible()
     // No goal, ten Google reviews or more, a manager who may set one.
-    expect(
-      canvas.getByRole('link', {
-        name: 'Set goal: Google rating goal for Harborline Suites',
-      }),
-    ).toHaveAttribute('href', '/properties/prop-harborline/goals?start=rating-goal')
+    const setGoal = canvas.getByRole('link', {
+      name: 'Set goal: Google rating goal for Harborline Suites',
+    })
+    expect(setGoal).toHaveAttribute(
+      'href',
+      '/properties/prop-harborline/goals?start=rating-goal',
+    )
+    // Its words alone: the arrow beside them has a box of its own.
+    expect(textLines(setGoal.firstChild!)).toBe(1)
     // Too few Google reviews, no Google numbers, or paused: nothing to set.
     expect(canvas.getAllByRole('link', { name: /^Set goal:/ })).toHaveLength(1)
   },
@@ -363,13 +376,7 @@ export const GoogleGoalLongStatuses: Story = {
       ['prop-elmwood', progress(6, nextStep('rating_goal', 'goals'))],
     ]),
   },
-  decorators: [
-    (Story) => (
-      <div style={{ maxWidth: 1000 }}>
-        <Story />
-      </div>
-    ),
-  ],
+  decorators: [besideTheSidebar],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     expect(

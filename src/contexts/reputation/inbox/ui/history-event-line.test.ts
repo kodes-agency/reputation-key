@@ -112,7 +112,7 @@ const lineFor = (detail: Detail, over: Partial<InboxHistoryEntry> = {}) =>
 // Every sentence this build can write, in both leads: `alone` is the actor-less sentence,
 // `led` is what follows `Maria Petrova `.
 const REOPEN_WORDS = [
-  ['guest_follow_up_still_needed', 'guest follow-up still needed'],
+  ['guest_follow_up_still_needed', 'customer follow-up still needed'],
   ['internal_follow_up_still_needed', 'internal follow-up still needed'],
   ['new_information', 'new information'],
   ['correcting_handling_status', 'correcting the handling status'],
@@ -122,7 +122,7 @@ const REOPEN_WORDS = [
 const CLOSE_WORDS = [
   ['confirmed_on_google', 'the reply is confirmed on Google'],
   ['external_reply_observed', 'a reply was already on Google'],
-  ['guest_withdrawn', 'the guest withdrew'],
+  ['guest_withdrawn', 'the customer withdrew'],
   ['private_feedback_handled', 'the feedback was handled'],
   ['source_ineligible', 'the source is no longer eligible'],
   ['superseded_by_source_revision', 'a newer version superseded it'],
@@ -199,7 +199,7 @@ describe('historyEventLine — cycle_opened', () => {
   it.each([
     ['legacy_backfill', 'Earlier handling'],
     ['review_observed', 'Opened from Google'],
-    ['feedback_submitted', 'Opened from guest feedback'],
+    ['feedback_submitted', 'Opened from customer feedback'],
     ['material_revision_changed', 'Reopened — the review was edited'],
     ['provider_reply_deleted', 'Reopened — the reply was removed from Google'],
     ['provider_reply_diverged', 'Reopened — the reply on Google no longer matches'],
@@ -248,7 +248,7 @@ describe('historyEventLine — cycle_transition', () => {
         transitionReason: 'guest_withdrawn',
         actorType: actorType as ActorType,
       })
-      expect(spoken(lineFor(detail))).toBe('Closed — the guest withdrew')
+      expect(spoken(lineFor(detail))).toBe('Closed — the customer withdrew')
     },
   )
 

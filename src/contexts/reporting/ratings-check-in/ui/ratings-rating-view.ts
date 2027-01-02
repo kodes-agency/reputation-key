@@ -139,7 +139,7 @@ function earlierHint(report: RatingsCheckIn, current: StarMix, earlier: StarMix)
 
 function plainHint(current: StarMix): string {
   return total(current) >= MIN_EVENTS
-    ? 'The average of the stars guests gave in these days. The public rating covers the whole listing.'
+    ? 'The average of the stars customers gave in these days. The public rating covers the whole listing.'
     : `An average shows from ${MIN_EVENTS} reviews. The stars are below.`
 }
 

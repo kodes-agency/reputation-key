@@ -1,4 +1,4 @@
-// "See every guest state": the guest page at each step (arrival, after each
+// "See every customer view": the guest page at each step (arrival, after each
 // rating, done) as small pictures. Choosing one shows it in the phone of the
 // guest preview (beside the lists from `lg`, under them on a smaller screen,
 // where the phone is brought into view); the pair returns when the manager asks
@@ -48,7 +48,7 @@ export function ReviewStates({ data, view, onViewChange, languageCount }: Props)
             aria-hidden="true"
             className="shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-90"
           />
-          <span className="font-medium">See every guest state</span>
+          <span className="font-medium">See every customer view</span>
           <span className="min-w-0 whitespace-normal text-xs text-muted-foreground">
             {describeStatesSummary(languageCount, direct)}
           </span>

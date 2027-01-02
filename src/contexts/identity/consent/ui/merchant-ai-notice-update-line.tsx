@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import type { MerchantAiNoticeUpdate } from '#/shared/merchant-ai-notice/merchant-ai-notice-announcements'
 import { Button } from '#/components/ui/button'
-import { formatDayMonthYear } from '#/shared/format/format'
+import { formatDate } from '#/shared/format/format'
 import { MerchantAiNoticeUpdateDialog } from './merchant-ai-notice-update-dialog'
 
 export function MerchantAiNoticeUpdateLine({
@@ -15,7 +15,7 @@ export function MerchantAiNoticeUpdateLine({
   const trigger = useRef<HTMLButtonElement>(null)
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-      <span>AI notice updated on {formatDayMonthYear(update.renewedAt)}</span>
+      <span>AI notice updated on {formatDate(update.renewedAt)}</span>
       <Button
         ref={trigger}
         size="inline"

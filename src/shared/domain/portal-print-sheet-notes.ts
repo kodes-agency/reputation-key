@@ -86,8 +86,8 @@ const sized =
 const SCORE_AND_FOLD =
   'Cut on the crop marks. Score the fold with a ruler and a dry ballpoint, then fold on the dashed marks.'
 const COUNTER_BLEED_LETTER =
-  'Cut on the crop marks: the colour runs 1/8 in past each edge.'
-const COUNTER_BLEED_A4 = 'Cut on the crop marks: the colour runs 3 mm past each edge.'
+  'Cut on the crop marks: the color runs 1/8 in past each edge.'
+const COUNTER_BLEED_A4 = 'Cut on the crop marks: the color runs 3 mm past each edge.'
 
 /** Where each Immersive sheet's note goes, in the paper's unit; the Letter upright Small card sheet has no free paper. */
 const IMMERSIVE_LETTER: Readonly<Record<string, readonly ImmersiveNoteRow[]>> = {
@@ -95,7 +95,7 @@ const IMMERSIVE_LETTER: Readonly<Record<string, readonly ImmersiveNoteRow[]>> = 
     {
       box: [1.125, 0.38, 8.75, 0.24],
       text: sized(
-        'Cut on the crop marks: the colour runs 1/8 in past each edge, so a cut that wanders does not show white.',
+        'Cut on the crop marks: the color runs 1/8 in past each edge, so a cut that wanders does not show white.',
       ),
     },
   ],
@@ -157,12 +157,12 @@ function textOf(
   if (says === 'strip') {
     // The turned card lies across the strip: with no card there, there is no strip to cut off.
     const stripHasCard = cells.some((cell) => cell.turned)
-    if (!stripHasCard) return `${SIZE_SENTENCE(tile)} Cut each card on the grey ticks.`
+    if (!stripHasCard) return `${SIZE_SENTENCE(tile)} Cut each card on the gray ticks.`
     const side = sheet.orientation === 'upright' ? 'lower' : 'right-hand'
-    return `${SIZE_SENTENCE(tile)} Cut the ${side} strip off first, then each card on the grey ticks.`
+    return `${SIZE_SENTENCE(tile)} Cut the ${side} strip off first, then each card on the gray ticks.`
   }
   const cuts = printSheetCuts(sheet, cells)
-  return `Cut on the grey ticks: ${cuts.xsPt.length} lines down, ${cuts.ysPt.length} across.`
+  return `Cut on the gray ticks: ${cuts.xsPt.length} lines down, ${cuts.ysPt.length} across.`
 }
 
 /**

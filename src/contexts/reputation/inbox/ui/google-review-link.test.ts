@@ -121,7 +121,7 @@ describe('GoogleLinkedText', () => {
   it("links the property's reviews the same way when that is all there is", () => {
     const html = render(sentence, { kind: 'property', href: PROPERTY_PAGE })
 
-    expect(html).toContain(`href="${PROPERTY_PAGE.replace('&', '&amp;')}"`)
+    expect(html).toContain(`href="${PROPERTY_PAGE.replaceAll('&', '&amp;')}"`)
     expect(html).toContain('referrerPolicy="no-referrer"')
   })
 
@@ -141,7 +141,7 @@ describe('GoogleLinkedText', () => {
 
   it('leaves a sentence without the words plain text even with a link', () => {
     expect(
-      render('Publishing was cancelled.', { kind: 'review', href: REVIEW_PAGE }),
-    ).toBe('Publishing was cancelled.')
+      render('Publishing was canceled.', { kind: 'review', href: REVIEW_PAGE }),
+    ).toBe('Publishing was canceled.')
   })
 })

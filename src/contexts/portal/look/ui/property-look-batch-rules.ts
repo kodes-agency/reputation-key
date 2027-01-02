@@ -76,10 +76,10 @@ const briefOf = (check: ReviewCheck, languages: PortalReview['languages']): stri
     describeReviewCheck(check, reviewCheckContext(languages, check.locale)).title,
   ).replace(/\.$/u, '')
 
-/** "Deutsch and Français have no guest wording yet": a language-by-language check said once. */
+/** "Deutsch and Français have no customer wording yet": a language-by-language check said once. */
 function languagePacksBrief(locales: readonly GuestLocale[]): string {
   const names = joinPhrases(locales.map((locale) => [nativeLanguage(locale)]))
-  return `${phraseText(names)} ${locales.length === 1 ? 'has' : 'have'} no guest wording yet`
+  return `${phraseText(names)} ${locales.length === 1 ? 'has' : 'have'} no customer wording yet`
 }
 
 /**
@@ -199,14 +199,14 @@ export function describeEntry(entry: BatchEntry): string {
  */
 export function describeLeftOut(entry: BatchEntry): string {
   if (entry.kind !== 'ready' || !startsLeftOut(entry)) {
-    return 'Left out · stays as it is for guests'
+    return 'Left out · stays as it is for customers'
   }
   if (entry.mix.leavesEarlierDesign) return readyLine(entry, 'Left out')
   const others = describeOthers(entry.mix, entry.changesMayBeIncomplete)
   if (entry.mix.googleDestinationMoved || entry.mix.omissionWarning) {
-    return readyLine(entry, 'Left out', others && `ticking it also publishes ${others}`)
+    return readyLine(entry, 'Left out', others && `selecting it also publishes ${others}`)
   }
-  return `Left out · also has ${others ?? 'other draft edits'} · ticking it publishes them too`
+  return `Left out · also has ${others ?? 'other draft edits'} · selecting it publishes them too`
 }
 
 export type BatchTotals = Readonly<{
@@ -275,16 +275,16 @@ export function describeBatchSummary(
   const parts = [
     ticked > 0 ? `${ticked} to publish` : null,
     selectedCount !== undefined && ticked < totals.ready
-      ? `${totals.ready - ticked} unticked`
+      ? `${totals.ready - ticked} not selected`
       : null,
     selectedCount === undefined && totals.withOtherEdits > 0
-      ? `${totals.withOtherEdits} with other draft edits, unticked`
+      ? `${totals.withOtherEdits} with other draft edits, not selected`
       : null,
     selectedCount === undefined && totals.withEarlierDesign > 0
-      ? `${totals.withEarlierDesign} on the earlier page design, unticked`
+      ? `${totals.withEarlierDesign} on the earlier page design, not selected`
       : null,
     selectedCount === undefined && totals.withOmittedLinks > 0
-      ? `${totals.withOmittedLinks} with guest links left out, unticked`
+      ? `${totals.withOmittedLinks} with customer links left out, not selected`
       : null,
     totals.nothing > 0 ? `${totals.nothing} with nothing new` : null,
     totals.blocked > 0 ? `${totals.blocked} cannot be published` : null,

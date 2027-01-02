@@ -131,7 +131,48 @@ describe('volumeBandView', () => {
     })
     if (view.evidence.kind !== 'bars') throw new Error('expected bars')
     expect(view.evidence.bars[0]?.axisLabel).toBe('Dec 26 – Jan 1')
-    expect(view.evidence.bars[0]?.label).toBe('Dec 26, 2026 – Jan 1, 2027')
+    expect(view.evidence.bars[0]?.label).toBe('Dec 26 – Jan 1')
+  })
+
+  it('names no year on a week of an earlier year, which the header already says', () => {
+    const view = volumeBandView({
+      ...BUSY,
+      period: {
+        ...BUSY.period,
+        current: {
+          startLocalDate: '2026-12-05',
+          endLocalDate: '2027-01-01',
+          dayCount: 28,
+        },
+        throughLocalDate: '2027-01-01',
+      },
+      bars: [
+        {
+          startLocalDate: '2026-12-05',
+          endLocalDate: '2026-12-11',
+          unit: 'week',
+          stars: [0, 0, 0, 4, 8],
+        },
+      ],
+    })
+    if (view.evidence.kind !== 'bars') throw new Error('expected bars')
+    expect(view.evidence.bars[0]?.label).toBe('Dec 5 – 11')
+  })
+
+  it('names the year on each week once the page spans more than twelve months', () => {
+    const view = volumeBandView({
+      ...BUSY_COMPARING,
+      period: {
+        ...BUSY_COMPARING.period,
+        comparison: {
+          startLocalDate: '2025-10-07',
+          endLocalDate: '2025-11-03',
+          dayCount: 28,
+        },
+      },
+    })
+    if (view.evidence.kind !== 'bars') throw new Error('expected bars')
+    expect(view.evidence.bars[0]?.label).toMatch(/, 2026$/u)
   })
 
   it('says so when nothing came', () => {

@@ -147,7 +147,7 @@ function useImportCancellation(
         const recovered = await refresh()
         if (!recovered || !isImportParentTerminal(recovered.status)) {
           toast.error(
-            'The import could not be cancelled. Refresh its status and try again.',
+            'The import could not be canceled. Refresh its status and try again.',
           )
         }
       }

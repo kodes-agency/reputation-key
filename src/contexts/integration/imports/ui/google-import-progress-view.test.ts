@@ -166,14 +166,14 @@ describe('GoogleImportProgressView finished import', () => {
       imported: 20,
       byPerson: 40,
       bySystem: 0,
-      sentence: '20 properties ready · 40 cancelled',
+      sentence: '20 properties ready · 40 canceled',
     },
-    { imported: 1, byPerson: 1, bySystem: 0, sentence: '1 property ready · 1 cancelled' },
+    { imported: 1, byPerson: 1, bySystem: 0, sentence: '1 property ready · 1 canceled' },
     {
       imported: 2,
       byPerson: 3,
       bySystem: 1,
-      sentence: '2 properties ready · 1 needs attention · 3 cancelled',
+      sentence: '2 properties ready · 1 needs attention · 3 canceled',
     },
     { imported: 0, byPerson: 3, bySystem: 0, sentence: 'No properties were imported.' },
   ])('sums up "$sentence"', ({ imported, byPerson, bySystem, sentence }) => {
@@ -210,6 +210,39 @@ describe('GoogleImportProgressView finished import', () => {
     expect(beforeSetup!.match(/<article/gu)).toHaveLength(1)
     expect(beforeSetup).toContain('Harborline 3')
     expect(afterSetup).toContain('Import details')
+  })
+
+  it.each([
+    {
+      other: [],
+      counts: { cancelled: 1 },
+      heading: 'Import stopped',
+      pill: 'Stopped',
+    },
+    {
+      other: [item(3, 'failed')],
+      counts: { cancelled: 1, failed: 1 },
+      heading: 'Import complete with issues',
+      pill: 'Complete with issues',
+    },
+    {
+      other: [stopped(3, 'authorization_changed')],
+      counts: { cancelled: 2 },
+      heading: 'Import complete with issues',
+      pill: 'Complete with issues',
+    },
+  ])('heads a part-cancelled import "$heading"', ({ other, counts, heading, pill }) => {
+    const items = [item(1, 'imported'), stopped(2), ...other]
+    const html = renderProgress(
+      {
+        ...finishedWith({ imported: 1, ...counts }, 'completed_with_issues'),
+        items,
+      },
+      false,
+    )
+
+    expect(html).toContain(`>${heading}</h2>`)
+    expect(html).toContain(`>${pill}<`)
   })
 
   it('has one polite line that is empty until the import ends, then sums it up', () => {

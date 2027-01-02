@@ -160,12 +160,12 @@
         {
           "id": "en-complaint-1c",
           "style": ["formal", "regret", "specific", "issue_first"],
-          "text": "We are sorry to learn that noise from the air conditioning disturbed your sleep throughout the night. We understand how important a quiet room is when you are travelling."
+          "text": "We are sorry to learn that noise from the air conditioning disturbed your sleep throughout the night. We understand how important a quiet room is when you are traveling."
         },
         {
           "id": "en-complaint-1d",
           "style": ["neutral", "acknowledgement", "specific", "issue_first"],
-          "text": "We understand how frustrating a noisy air conditioner can be at night. A broken night’s sleep can colour the whole trip, and we’re sorry to hear yours was disrupted."
+          "text": "We understand how frustrating a noisy air conditioner can be at night. A broken night’s sleep can color the whole trip, and we’re sorry to hear yours was disrupted."
         },
         {
           "id": "en-complaint-1e",

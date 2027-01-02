@@ -202,7 +202,7 @@ export const ViewShowsThePageOfTheVersion: Story = {
       'region',
       {
         name: (name: string) =>
-          name.startsWith('Preview of the guest page: Version 4 · Arrival · English'),
+          name.startsWith('Preview of the customer page: Version 4 · Arrival · English'),
       },
       { timeout: 10_000 },
     )
@@ -246,7 +246,7 @@ export const RelinkedGoogleFirstVersion: Story = {
     const dialog = within(await within(document.body).findByRole('dialog'))
     const phone = within(
       await dialog.findByRole('region', {
-        name: /^Preview of the guest page: Version 4/,
+        name: /^Preview of the customer page: Version 4/,
       }),
     )
     await expect(phone.getByText('How was your experience?')).toBeVisible()
@@ -271,7 +271,7 @@ export const ViewShowsAnotherLanguageAndState: Story = {
         {
           name: (name: string) =>
             name.startsWith(
-              'Preview of the guest page: Version 4 · After 5★ · Bulgarian',
+              'Preview of the customer page: Version 4 · After 5★ · Bulgarian',
             ),
         },
         { timeout: 10_000 },

@@ -16,9 +16,7 @@ const UNAVAILABLE_REVIEW_SENTENCE: Readonly<
 
 /** What the row can show of the guest's words; null when it has none to show. */
 function inboxRowText(item: InboxItem): string | null {
-  if (item.contentAvailability === 'rating_only') {
-    return 'Rating only — the guest left no text'
-  }
+  if (item.contentAvailability === 'rating_only') return 'Rating only'
   if (item.contentAvailability === 'unavailable') return null
   return item.snippet?.trim() || null
 }
@@ -41,7 +39,7 @@ function unavailableSentence(item: InboxItem): string {
  */
 function inboxRowName(item: InboxItem, text: string | null): string {
   if (item.reviewerName != null) return item.reviewerName
-  if (item.sourceType === 'feedback') return 'Guest feedback'
+  if (item.sourceType === 'feedback') return 'Customer feedback'
   return text === null ? 'Review' : 'Anonymous'
 }
 

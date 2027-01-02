@@ -11,7 +11,7 @@ export const GUEST_VOICE_SENTENCE_WORDS: ReadonlySet<string> = new Set([
   'top',
   'problem',
   'what',
-  'guests',
+  'customers',
   'praise',
   'most',
   'for',

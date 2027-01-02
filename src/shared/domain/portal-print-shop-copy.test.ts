@@ -91,7 +91,7 @@ describe('printWhoLine', () => {
 describe('printShopNote', () => {
   it('is the technical line, in the shop’s words, for a Letter Counter card with no marks', () => {
     expect(printShopNote(counter, inPt(1.5))).toBe(
-      'Print-ready PDF. One card per page. Trim 4 × 6 in (TrimBox). Bleed 1/8 in on every side (BleedBox 4.25 × 6.25 in); the photo and colour run into it. Crop marks: none; the page is the bleed box. Colour: RGB; please convert to your press profile. Print at 100%, no scaling: the cream code square measures 1.5 in (3.8 cm). Stock: 14–16 pt, matte, one side.',
+      'Print-ready PDF. One card per page. Trim 4 × 6 in (TrimBox). Bleed 1/8 in on every side (BleedBox 4.25 × 6.25 in); the photo and color run into it. Crop marks: none; the page is the bleed box. Color: RGB; please convert to your press profile. Print at 100%, no scaling: the cream code square measures 1.5 in (3.8 cm). Stock: 14–16 pt, matte, one side.',
     )
   })
 
@@ -116,7 +116,7 @@ describe('printShopNote', () => {
         mmPt(32),
       ),
     ).toBe(
-      'Print-ready PDF. One card per page: the front on page 1, the back on page 2. Trim 85 × 54 mm (TrimBox). Bleed 3 mm on every side (BleedBox 91 × 60 mm); it is white. Crop marks: on, along the trim lines, 1.5 mm beyond the bleed and 4.5 mm long; the page is 103 × 72 mm. Colour: RGB; please convert to your press profile. Print at 100%, no scaling: the cream code square measures 32 mm. Stock: 300–350 g/m², matte, both sides.',
+      'Print-ready PDF. One card per page: the front on page 1, the back on page 2. Trim 85 × 54 mm (TrimBox). Bleed 3 mm on every side (BleedBox 91 × 60 mm); it is white. Crop marks: on, along the trim lines, 1.5 mm beyond the bleed and 4.5 mm long; the page is 103 × 72 mm. Color: RGB; please convert to your press profile. Print at 100%, no scaling: the cream code square measures 32 mm. Stock: 300–350 g/m², matte, both sides.',
     )
   })
 
@@ -152,7 +152,7 @@ describe('the preview of the file’s page', () => {
 
   it('says the page’s size and what the margin is, for Immersive', () => {
     expect(printShopPageCaption(printShopPage({ face, cropMarks: false }), false)).toBe(
-      '4.25 × 6.25 in. One card per page, with a 1/8 in print margin round it. The photo and colour run into it. The dashed line is where the card is cut.',
+      '4.25 × 6.25 in. One card per page, with a 1/8 in print margin round it. The photo and color run into it. The dashed line is where the card is cut.',
     )
   })
 

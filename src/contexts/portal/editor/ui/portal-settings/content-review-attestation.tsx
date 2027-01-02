@@ -54,7 +54,7 @@ export function ContentReviewAttestation({
         disabled={busy}
         onCheckedChange={onAttestedChange}
       >
-        I opened the Google link and every Linktree link on {live}, and each one opens the
+        I opened the Google link and every customer link on {live}, and each one opens the
         page it should.
       </ConsentCheckbox>
       <FormErrorBanner error={mutation.error} />

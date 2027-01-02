@@ -170,7 +170,7 @@ describe('blockedReasons', () => {
       'No one is responsible for this portal',
       'No working code',
       'English · 1 text missing, Български · 2 texts missing',
-      'Deutsch and Français have no guest wording yet',
+      'Deutsch and Français have no customer wording yet',
       'No verified Google link',
       'The property’s time zone is not valid',
     ])
@@ -178,7 +178,7 @@ describe('blockedReasons', () => {
 
   it('says a single language by itself', () => {
     expect(blockedReasons([check('language_packs', 'blocked', 'de')], [])).toEqual([
-      'Deutsch has no guest wording yet',
+      'Deutsch has no customer wording yet',
     ])
   })
 
@@ -215,7 +215,7 @@ describe('describeEntry — the line under a portal', () => {
   const omitted = { ...linkEdit, omitted: true } as const
   const warning = { ...check('omitted_links', 'warning'), omittedLabels: ['Spa'] }
 
-  it('counts switching guest links off without recreating a warning from the hidden edit', () => {
+  it('counts switching customer links off without recreating a warning from the hidden edit', () => {
     const entry = batchEntryOf(
       review({
         changes: [
@@ -229,7 +229,7 @@ describe('describeEntry — the line under a portal', () => {
     expect(describeEntry(entry)).toBe(
       'Publishes as version 7 · also publishes 1 other draft edit',
     )
-    expect(describeLeftOut(entry)).not.toContain('guest link')
+    expect(describeLeftOut(entry)).not.toContain('customer link')
     expect(totalsOf([entry]).withOmittedLinks).toBe(0)
   })
 
@@ -245,14 +245,14 @@ describe('describeEntry — the line under a portal', () => {
       expect(entry).toMatchObject({ kind: 'ready', mix: { look: 1, other: 0 } })
       expect(startsLeftOut(entry)).toBe(true)
       for (const text of [describeLeftOut(entry), describeEntry(entry)]) {
-        expect(text).toContain('1 guest link will be left out')
+        expect(text).toContain('1 customer link will be left out')
         expect(text).toContain('‘Spa’ needs an approved address')
-        expect(text).toContain('Change the address in Guest links, then publish')
+        expect(text).toContain('Change the address in Customer links, then publish')
         expect(text).not.toContain('other draft edit')
         expect(text).not.toContain('the look only')
       }
       expect(describeBatchSummary(totalsOf([entry, ready({ look: 1 })]))).toBe(
-        '1 to publish · 1 with guest links left out, unticked',
+        '1 to publish · 1 with customer links left out, not selected',
       )
       expect(describeBatchSummary(totalsOf([entry, ready({ look: 1 })]), 2)).toBe(
         '2 to publish',
@@ -301,13 +301,13 @@ describe('describeEntry — the line under a portal', () => {
     )
     expect(startsLeftOut(entry)).toBe(true)
     for (const text of [describeLeftOut(entry), describeEntry(entry)]) {
-      expect(text).toContain('moves guests to the new page design')
+      expect(text).toContain('moves customers to the new page design')
       expect(text).toContain('cannot restore the earlier design')
       expect(text).not.toContain('the look only')
       expect(text).not.toContain('other draft edit')
     }
     expect(describeBatchSummary(totalsOf([entry, ready({ look: 1 })]))).toBe(
-      '1 to publish · 1 on the earlier page design, unticked',
+      '1 to publish · 1 on the earlier page design, not selected',
     )
   })
 
@@ -331,13 +331,13 @@ describe('describeEntry — the line under a portal', () => {
       )
       expect(startsLeftOut(entry)).toBe(true)
       expect(describeBatchSummary(totalsOf([entry]))).toBe(
-        '1 with guest links left out, unticked',
+        '1 with customer links left out, not selected',
       )
       for (const text of [describeLeftOut(entry), describeEntry(entry)]) {
-        if (earlier) expect(text).toContain('moves guests to the new page design')
+        if (earlier) expect(text).toContain('moves customers to the new page design')
         expect(text).toContain(earlier ? 'Original design → Poster' : 'Heritage → Poster')
         expect(text).toContain('a changed Google review link and 1 other draft edit')
-        expect(text).toContain('1 guest link will be left out')
+        expect(text).toContain('1 customer link will be left out')
         expect(text).not.toContain('Old ledger wording')
       }
     },

@@ -139,7 +139,7 @@ describe('replyCheckFeedback', () => {
       'Google shows a different reply on this review, so RepKey stopped publishing this one.',
     ],
     ['review_missing_on_google', 'Google no longer returns this review.'],
-    ['cancelled', 'Publishing was cancelled.'],
+    ['cancelled', 'Publishing was canceled.'],
   ] as const)('puts %s on the status line', (outcome, message) => {
     expect(replyCheckFeedback(result(outcome), at)).toEqual({ kind: 'status', message })
   })

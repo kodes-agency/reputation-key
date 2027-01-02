@@ -35,7 +35,7 @@ export function PortalPreviewFilmstrip({
 }: Props) {
   return (
     <ul
-      aria-label="Guest states"
+      aria-label="Customer states"
       className={cn(
         'flex flex-wrap gap-1',
         layout === 'beside'

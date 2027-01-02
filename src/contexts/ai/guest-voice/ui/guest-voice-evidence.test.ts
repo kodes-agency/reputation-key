@@ -119,7 +119,7 @@ describe('Guest voice examples', () => {
     expect(markup).toContain('5 stars')
     expect(markup).toContain('aria-label="Open the 2-star review from')
     expect(markup.match(/Open in the Inbox/gu)?.length).toBe(2)
-    expect(markup).not.toContain('In guests’ own words')
+    expect(markup).not.toContain('In customers’ own words')
     expect(markup).not.toContain('underlined')
   })
 

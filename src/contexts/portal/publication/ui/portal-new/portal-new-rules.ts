@@ -100,9 +100,9 @@ export function languageNote(selected: readonly OfferedGuestLocale[]): string {
   const [primary] = selected
   if (primary === undefined) return ''
   if (selected.length === 1) {
-    return `Guests see the page in ${nativeName(primary)}. No language switch.`
+    return `Customers see the page in ${nativeName(primary)}. No language switch.`
   }
-  return `Guests can switch between these. ${GUEST_LOCALE_METADATA[primary].englishName} is the fallback.`
+  return `Customers can switch between these. ${GUEST_LOCALE_METADATA[primary].englishName} is the main language.`
 }
 
 /** The languages of a portal that can be copied, primary first, without any not offered yet. */

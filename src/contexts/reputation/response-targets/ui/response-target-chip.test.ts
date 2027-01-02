@@ -172,14 +172,13 @@ describe('response target chip', () => {
       presentResponseTargetChip(feedbackTarget(completedTarget('on_time')), NOW),
     ).toMatchObject({
       label: 'Handled on time',
-      description: 'The feedback handling cycle was completed within its saved target.',
+      description: 'The feedback was handled within its target.',
     })
     expect(
       presentResponseTargetChip(feedbackTarget(completedTarget('late')), NOW),
     ).toMatchObject({
       label: 'Handled late',
-      description:
-        'The feedback handling cycle was completed and remains included in reporting.',
+      description: 'The feedback was handled. It still counts in reports.',
     })
   })
 

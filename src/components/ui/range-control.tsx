@@ -14,6 +14,7 @@ import {
   SelectValue,
 } from '#/components/ui/select'
 import { Spinner } from './button'
+import { chosenLabel } from './select-chosen-label'
 
 export type RangeOption<T extends string> = Readonly<{ value: T; label: string }>
 
@@ -57,7 +58,7 @@ export function RangeControl<T extends string>({
       <SelectTrigger aria-label={label}>
         <SelectValue>
           {isPending ? PENDING_ICON : <CalendarDays aria-hidden="true" />}
-          {options.find((option) => option.value === value)?.label}
+          {chosenLabel(options, value)}
         </SelectValue>
       </SelectTrigger>
       <SelectContent>

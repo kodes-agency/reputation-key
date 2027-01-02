@@ -32,7 +32,8 @@ export type UnpublishedCodeNotice = Readonly<{
   offersReview: boolean
 }>
 
-const UNAVAILABLE = 'Guests who scan this code see “This page isn’t available right now”'
+const UNAVAILABLE =
+  'Customers who scan this code see “This page isn’t available right now”'
 
 /**
  * A code works only while the portal is live: until then a scan opens the

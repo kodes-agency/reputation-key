@@ -78,7 +78,7 @@ export function PropertyLookBatchDialog({
           <DialogDescription>
             {shown !== null
               ? 'Here is what happened to each portal.'
-              : 'Publishing includes saved edits beyond the look. Only portals with look changes alone start ticked. Printed codes keep working.'}
+              : 'Publishing includes saved edits beyond the look. Only portals with look changes alone start selected. Printed codes keep working.'}
           </DialogDescription>
         </DialogHeader>
 

@@ -30,7 +30,7 @@ const createPortalFieldsSchema = z.object({
     .min(1, 'Choose at least one language')
     .max(MAX_ADDITIONAL_GUEST_LOCALES + 1)
     .refine((locales) => new Set(locales).size === locales.length, {
-      message: 'Guest locales must be unique',
+      message: 'Customer locales must be unique',
     })
     .optional(),
   startFrom: newPortalStartFromSchema.optional(),

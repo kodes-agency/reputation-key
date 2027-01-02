@@ -21,7 +21,7 @@ export function PortalLookSummary({ propertyId, profile, canManage }: Props) {
         <div className="flex items-center gap-3">
           <span
             role="img"
-            aria-label={`Accent colour ${profile.primaryColor}`}
+            aria-label={`Accent color ${profile.primaryColor}`}
             className="size-8 shrink-0 rounded-md border"
             style={{ backgroundColor: profile.primaryColor }}
           />

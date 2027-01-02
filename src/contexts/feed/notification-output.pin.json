@@ -537,13 +537,13 @@
       "default": {
         "urgent": {
           "subject": "Review edited to a low rating at Riverside Hotel",
-          "text": "3eaf7d9d6ec36a95",
-          "html": "72ef11aaf6c738d5"
+          "text": "39864d94a02d26a0",
+          "html": "eb57a802944cd35b"
         },
         "mandatory": {
           "subject": "Review edited to a low rating at Riverside Hotel",
-          "text": "4ab1ee8a0d51596d",
-          "html": "2f4d14311a252b27"
+          "text": "8860890f43de4156",
+          "html": "4d51bb1436c16888"
         },
         "digest": {
           "subject": "1 update at Riverside Hotel — Tue 3 Mar",
@@ -554,13 +554,13 @@
       "Europe/Sofia": {
         "urgent": {
           "subject": "Review edited to a low rating at Riverside Hotel",
-          "text": "3eaf7d9d6ec36a95",
-          "html": "72ef11aaf6c738d5"
+          "text": "39864d94a02d26a0",
+          "html": "eb57a802944cd35b"
         },
         "mandatory": {
           "subject": "Review edited to a low rating at Riverside Hotel",
-          "text": "4ab1ee8a0d51596d",
-          "html": "2f4d14311a252b27"
+          "text": "8860890f43de4156",
+          "html": "4d51bb1436c16888"
         },
         "digest": {
           "subject": "1 update at Riverside Hotel — Tue 3 Mar",
@@ -571,13 +571,13 @@
       "America/New_York": {
         "urgent": {
           "subject": "Review edited to a low rating at Riverside Hotel",
-          "text": "3eaf7d9d6ec36a95",
-          "html": "72ef11aaf6c738d5"
+          "text": "39864d94a02d26a0",
+          "html": "eb57a802944cd35b"
         },
         "mandatory": {
           "subject": "Review edited to a low rating at Riverside Hotel",
-          "text": "4ab1ee8a0d51596d",
-          "html": "2f4d14311a252b27"
+          "text": "8860890f43de4156",
+          "html": "4d51bb1436c16888"
         },
         "digest": {
           "subject": "1 update at Riverside Hotel — Tue 3 Mar",
@@ -716,53 +716,53 @@
     "email": {
       "default": {
         "urgent": {
-          "subject": "Low-rated guest feedback at Riverside Hotel",
-          "text": "15c67c6060083dc2",
-          "html": "07c7069a3f9a9d7f"
+          "subject": "Low-rated customer feedback at Riverside Hotel",
+          "text": "212cbc408ac9365f",
+          "html": "571e42e69c951d88"
         },
         "mandatory": {
-          "subject": "Low-rated guest feedback at Riverside Hotel",
-          "text": "f012cf2c6aa25fb1",
-          "html": "bbd8338093ece1bc"
+          "subject": "Low-rated customer feedback at Riverside Hotel",
+          "text": "4e4fa64f118c7402",
+          "html": "72292db93b70983b"
         },
         "digest": {
           "subject": "1 update at Riverside Hotel — Tue 3 Mar",
-          "text": "c9ced0e31d3a1d2f",
-          "html": "3f47344a90c290d6"
+          "text": "9d2d88f42dafb721",
+          "html": "639929f3195840dd"
         }
       },
       "Europe/Sofia": {
         "urgent": {
-          "subject": "Low-rated guest feedback at Riverside Hotel",
-          "text": "15c67c6060083dc2",
-          "html": "07c7069a3f9a9d7f"
+          "subject": "Low-rated customer feedback at Riverside Hotel",
+          "text": "212cbc408ac9365f",
+          "html": "571e42e69c951d88"
         },
         "mandatory": {
-          "subject": "Low-rated guest feedback at Riverside Hotel",
-          "text": "f012cf2c6aa25fb1",
-          "html": "bbd8338093ece1bc"
+          "subject": "Low-rated customer feedback at Riverside Hotel",
+          "text": "4e4fa64f118c7402",
+          "html": "72292db93b70983b"
         },
         "digest": {
           "subject": "1 update at Riverside Hotel — Tue 3 Mar",
-          "text": "c9ced0e31d3a1d2f",
-          "html": "3f47344a90c290d6"
+          "text": "9d2d88f42dafb721",
+          "html": "639929f3195840dd"
         }
       },
       "America/New_York": {
         "urgent": {
-          "subject": "Low-rated guest feedback at Riverside Hotel",
-          "text": "15c67c6060083dc2",
-          "html": "07c7069a3f9a9d7f"
+          "subject": "Low-rated customer feedback at Riverside Hotel",
+          "text": "212cbc408ac9365f",
+          "html": "571e42e69c951d88"
         },
         "mandatory": {
-          "subject": "Low-rated guest feedback at Riverside Hotel",
-          "text": "f012cf2c6aa25fb1",
-          "html": "bbd8338093ece1bc"
+          "subject": "Low-rated customer feedback at Riverside Hotel",
+          "text": "4e4fa64f118c7402",
+          "html": "72292db93b70983b"
         },
         "digest": {
           "subject": "1 update at Riverside Hotel — Tue 3 Mar",
-          "text": "c9ced0e31d3a1d2f",
-          "html": "3f47344a90c290d6"
+          "text": "9d2d88f42dafb721",
+          "html": "639929f3195840dd"
         }
       }
     },
@@ -1077,13 +1077,13 @@
       "default": {
         "urgent": {
           "subject": "Your reply is live on Google at Riverside Hotel",
-          "text": "5aafe249a848475f",
-          "html": "fedb98b6b55b637c"
+          "text": "9a701aa9ece0e718",
+          "html": "d83b694a46592ecc"
         },
         "mandatory": {
           "subject": "Your reply is live on Google at Riverside Hotel",
-          "text": "4144010e989d2501",
-          "html": "7d78b4a454bb8b67"
+          "text": "54f065f97ecd8d85",
+          "html": "d5d390b3c986af63"
         },
         "digest": {
           "subject": "1 update at Riverside Hotel — Tue 3 Mar",
@@ -1094,13 +1094,13 @@
       "Europe/Sofia": {
         "urgent": {
           "subject": "Your reply is live on Google at Riverside Hotel",
-          "text": "5aafe249a848475f",
-          "html": "fedb98b6b55b637c"
+          "text": "9a701aa9ece0e718",
+          "html": "d83b694a46592ecc"
         },
         "mandatory": {
           "subject": "Your reply is live on Google at Riverside Hotel",
-          "text": "4144010e989d2501",
-          "html": "7d78b4a454bb8b67"
+          "text": "54f065f97ecd8d85",
+          "html": "d5d390b3c986af63"
         },
         "digest": {
           "subject": "1 update at Riverside Hotel — Tue 3 Mar",
@@ -1111,13 +1111,13 @@
       "America/New_York": {
         "urgent": {
           "subject": "Your reply is live on Google at Riverside Hotel",
-          "text": "5aafe249a848475f",
-          "html": "fedb98b6b55b637c"
+          "text": "9a701aa9ece0e718",
+          "html": "d83b694a46592ecc"
         },
         "mandatory": {
           "subject": "Your reply is live on Google at Riverside Hotel",
-          "text": "4144010e989d2501",
-          "html": "7d78b4a454bb8b67"
+          "text": "54f065f97ecd8d85",
+          "html": "d5d390b3c986af63"
         },
         "digest": {
           "subject": "1 update at Riverside Hotel — Tue 3 Mar",
@@ -1150,21 +1150,21 @@
       "rendered": {
         "default": {
           "title": "Your reply is live on Google at Riverside Hotel",
-          "body": "Guests can see it now. No further action needed. This happened 3 times.",
+          "body": "Customers can see it now. No further action needed. This happened 3 times.",
           "actionLabel": "View reply",
           "summary": "Riverside Hotel · review · waited 1d",
           "detail": ""
         },
         "Europe/Sofia": {
           "title": "Your reply is live on Google at Riverside Hotel",
-          "body": "Guests can see it now. No further action needed. This happened 3 times.",
+          "body": "Customers can see it now. No further action needed. This happened 3 times.",
           "actionLabel": "View reply",
           "summary": "Riverside Hotel · review · waited 1d",
           "detail": ""
         },
         "America/New_York": {
           "title": "Your reply is live on Google at Riverside Hotel",
-          "body": "Guests can see it now. No further action needed. This happened 3 times.",
+          "body": "Customers can see it now. No further action needed. This happened 3 times.",
           "actionLabel": "View reply",
           "summary": "Riverside Hotel · review · waited 1d",
           "detail": ""
@@ -2506,53 +2506,53 @@
     "email": {
       "default": {
         "urgent": {
-          "subject": "Guest portal needs attention at Riverside Hotel",
-          "text": "961f71696ae09133",
-          "html": "77edf9da16e59387"
+          "subject": "Customer portal needs attention at Riverside Hotel",
+          "text": "045c31ab89f632dd",
+          "html": "132ab2f37ad13349"
         },
         "mandatory": {
-          "subject": "Guest portal needs attention at Riverside Hotel",
-          "text": "360b209cefd0e54e",
-          "html": "4cf08255322fdd5e"
+          "subject": "Customer portal needs attention at Riverside Hotel",
+          "text": "82111cb4b247970b",
+          "html": "100bff42563de1fb"
         },
         "digest": {
           "subject": "1 update at Riverside Hotel — Tue 3 Mar",
-          "text": "d595e78247225a2d",
-          "html": "6fe40e5daa1a3684"
+          "text": "5d955f43940886f3",
+          "html": "abac8b9bac0a5905"
         }
       },
       "Europe/Sofia": {
         "urgent": {
-          "subject": "Guest portal needs attention at Riverside Hotel",
-          "text": "961f71696ae09133",
-          "html": "77edf9da16e59387"
+          "subject": "Customer portal needs attention at Riverside Hotel",
+          "text": "045c31ab89f632dd",
+          "html": "132ab2f37ad13349"
         },
         "mandatory": {
-          "subject": "Guest portal needs attention at Riverside Hotel",
-          "text": "360b209cefd0e54e",
-          "html": "4cf08255322fdd5e"
+          "subject": "Customer portal needs attention at Riverside Hotel",
+          "text": "82111cb4b247970b",
+          "html": "100bff42563de1fb"
         },
         "digest": {
           "subject": "1 update at Riverside Hotel — Tue 3 Mar",
-          "text": "d595e78247225a2d",
-          "html": "6fe40e5daa1a3684"
+          "text": "5d955f43940886f3",
+          "html": "abac8b9bac0a5905"
         }
       },
       "America/New_York": {
         "urgent": {
-          "subject": "Guest portal needs attention at Riverside Hotel",
-          "text": "961f71696ae09133",
-          "html": "77edf9da16e59387"
+          "subject": "Customer portal needs attention at Riverside Hotel",
+          "text": "045c31ab89f632dd",
+          "html": "132ab2f37ad13349"
         },
         "mandatory": {
-          "subject": "Guest portal needs attention at Riverside Hotel",
-          "text": "360b209cefd0e54e",
-          "html": "4cf08255322fdd5e"
+          "subject": "Customer portal needs attention at Riverside Hotel",
+          "text": "82111cb4b247970b",
+          "html": "100bff42563de1fb"
         },
         "digest": {
           "subject": "1 update at Riverside Hotel — Tue 3 Mar",
-          "text": "d595e78247225a2d",
-          "html": "6fe40e5daa1a3684"
+          "text": "5d955f43940886f3",
+          "html": "abac8b9bac0a5905"
         }
       }
     },
@@ -2583,53 +2583,53 @@
     "email": {
       "default": {
         "urgent": {
-          "subject": "A Linktree link at Riverside Hotel is waiting for approval",
-          "text": "02a318186d825806",
-          "html": "1bff884df03983fb"
+          "subject": "A customer link at Riverside Hotel is waiting for approval",
+          "text": "a7876d83184c6d0d",
+          "html": "86e82c6e4b87e18c"
         },
         "mandatory": {
-          "subject": "A Linktree link at Riverside Hotel is waiting for approval",
-          "text": "f56ca017fc61b76e",
-          "html": "33069b793cfda65a"
+          "subject": "A customer link at Riverside Hotel is waiting for approval",
+          "text": "3c4a3f4104e4153a",
+          "html": "ef208d92e5b84a7f"
         },
         "digest": {
           "subject": "1 update at Riverside Hotel — Tue 3 Mar",
-          "text": "ef4d1fe1c6a468b8",
-          "html": "56e56a16b725cbcc"
+          "text": "42fa54f4d365f088",
+          "html": "98d7ee32fe98bc59"
         }
       },
       "Europe/Sofia": {
         "urgent": {
-          "subject": "A Linktree link at Riverside Hotel is waiting for approval",
-          "text": "02a318186d825806",
-          "html": "1bff884df03983fb"
+          "subject": "A customer link at Riverside Hotel is waiting for approval",
+          "text": "a7876d83184c6d0d",
+          "html": "86e82c6e4b87e18c"
         },
         "mandatory": {
-          "subject": "A Linktree link at Riverside Hotel is waiting for approval",
-          "text": "f56ca017fc61b76e",
-          "html": "33069b793cfda65a"
+          "subject": "A customer link at Riverside Hotel is waiting for approval",
+          "text": "3c4a3f4104e4153a",
+          "html": "ef208d92e5b84a7f"
         },
         "digest": {
           "subject": "1 update at Riverside Hotel — Tue 3 Mar",
-          "text": "ef4d1fe1c6a468b8",
-          "html": "56e56a16b725cbcc"
+          "text": "42fa54f4d365f088",
+          "html": "98d7ee32fe98bc59"
         }
       },
       "America/New_York": {
         "urgent": {
-          "subject": "A Linktree link at Riverside Hotel is waiting for approval",
-          "text": "02a318186d825806",
-          "html": "1bff884df03983fb"
+          "subject": "A customer link at Riverside Hotel is waiting for approval",
+          "text": "a7876d83184c6d0d",
+          "html": "86e82c6e4b87e18c"
         },
         "mandatory": {
-          "subject": "A Linktree link at Riverside Hotel is waiting for approval",
-          "text": "f56ca017fc61b76e",
-          "html": "33069b793cfda65a"
+          "subject": "A customer link at Riverside Hotel is waiting for approval",
+          "text": "3c4a3f4104e4153a",
+          "html": "ef208d92e5b84a7f"
         },
         "digest": {
           "subject": "1 update at Riverside Hotel — Tue 3 Mar",
-          "text": "ef4d1fe1c6a468b8",
-          "html": "56e56a16b725cbcc"
+          "text": "42fa54f4d365f088",
+          "html": "98d7ee32fe98bc59"
         }
       }
     },
@@ -3774,53 +3774,53 @@
     "email": {
       "default": {
         "urgent": {
-          "subject": "Your Guest voice this week at Riverside Hotel",
-          "text": "78666e4082ad4c30",
-          "html": "01af45e8d409e8d4"
+          "subject": "Your Customer voice this week at Riverside Hotel",
+          "text": "8cff266cb0ccaeeb",
+          "html": "fb1a635d26e2c369"
         },
         "mandatory": {
-          "subject": "Your Guest voice this week at Riverside Hotel",
-          "text": "74c2cbabfc84ecfc",
-          "html": "159b8c9cbd8baa6a"
+          "subject": "Your Customer voice this week at Riverside Hotel",
+          "text": "9d82628e705233f7",
+          "html": "2a47e373ceb1f02a"
         },
         "digest": {
           "subject": "1 update at Riverside Hotel — Tue 3 Mar",
-          "text": "e29292f6acf5fe3c",
-          "html": "d951acfdae3a8332"
+          "text": "7968568a70b87331",
+          "html": "d547aa1e28b490e7"
         }
       },
       "Europe/Sofia": {
         "urgent": {
-          "subject": "Your Guest voice this week at Riverside Hotel",
-          "text": "78666e4082ad4c30",
-          "html": "01af45e8d409e8d4"
+          "subject": "Your Customer voice this week at Riverside Hotel",
+          "text": "8cff266cb0ccaeeb",
+          "html": "fb1a635d26e2c369"
         },
         "mandatory": {
-          "subject": "Your Guest voice this week at Riverside Hotel",
-          "text": "74c2cbabfc84ecfc",
-          "html": "159b8c9cbd8baa6a"
+          "subject": "Your Customer voice this week at Riverside Hotel",
+          "text": "9d82628e705233f7",
+          "html": "2a47e373ceb1f02a"
         },
         "digest": {
           "subject": "1 update at Riverside Hotel — Tue 3 Mar",
-          "text": "e29292f6acf5fe3c",
-          "html": "d951acfdae3a8332"
+          "text": "7968568a70b87331",
+          "html": "d547aa1e28b490e7"
         }
       },
       "America/New_York": {
         "urgent": {
-          "subject": "Your Guest voice this week at Riverside Hotel",
-          "text": "78666e4082ad4c30",
-          "html": "01af45e8d409e8d4"
+          "subject": "Your Customer voice this week at Riverside Hotel",
+          "text": "8cff266cb0ccaeeb",
+          "html": "fb1a635d26e2c369"
         },
         "mandatory": {
-          "subject": "Your Guest voice this week at Riverside Hotel",
-          "text": "74c2cbabfc84ecfc",
-          "html": "159b8c9cbd8baa6a"
+          "subject": "Your Customer voice this week at Riverside Hotel",
+          "text": "9d82628e705233f7",
+          "html": "2a47e373ceb1f02a"
         },
         "digest": {
           "subject": "1 update at Riverside Hotel — Tue 3 Mar",
-          "text": "e29292f6acf5fe3c",
-          "html": "d951acfdae3a8332"
+          "text": "7968568a70b87331",
+          "html": "d547aa1e28b490e7"
         }
       }
     },
@@ -3847,39 +3847,39 @@
     "inApp": {
       "rendered": {
         "default": {
-          "title": "Your Guest voice this week at Riverside Hotel",
-          "body": "Fix first: Speed and waiting, in 19 of 128 reviews, worth up to about 0.2★ on your 90-day average. Guests love: Staff and service, in 40 of 128 reviews. Praise for Cleanliness is rising.",
-          "detail": "Fix first: Speed and waiting, in 19 of 128 reviews, worth up to about 0.2★ on your 90-day average. Guests love: Staff and service, in 40 of 128 reviews. Praise for Cleanliness is rising.",
+          "title": "Your Customer voice this week at Riverside Hotel",
+          "body": "Fix first: Speed and waiting, in 19 of 128 reviews, worth up to about 0.2★ on your 90-day average. Customers love: Staff and service, in 40 of 128 reviews. Praise for Cleanliness is rising.",
+          "detail": "Fix first: Speed and waiting, in 19 of 128 reviews, worth up to about 0.2★ on your 90-day average. Customers love: Staff and service, in 40 of 128 reviews. Praise for Cleanliness is rising.",
           "lines": [
             "Fix first: Speed and waiting, in 19 of 128 reviews, worth up to about 0.2★ on your 90-day average.",
-            "Guests love: Staff and service, in 40 of 128 reviews.",
+            "Customers love: Staff and service, in 40 of 128 reviews.",
             "Praise for Cleanliness is rising."
           ],
-          "actionLabel": "Open Guest voice",
+          "actionLabel": "Open Customer voice",
           "summary": "Riverside Hotel · weekly summary · waited 1d"
         },
         "Europe/Sofia": {
-          "title": "Your Guest voice this week at Riverside Hotel",
-          "body": "Fix first: Speed and waiting, in 19 of 128 reviews, worth up to about 0.2★ on your 90-day average. Guests love: Staff and service, in 40 of 128 reviews. Praise for Cleanliness is rising.",
-          "detail": "Fix first: Speed and waiting, in 19 of 128 reviews, worth up to about 0.2★ on your 90-day average. Guests love: Staff and service, in 40 of 128 reviews. Praise for Cleanliness is rising.",
+          "title": "Your Customer voice this week at Riverside Hotel",
+          "body": "Fix first: Speed and waiting, in 19 of 128 reviews, worth up to about 0.2★ on your 90-day average. Customers love: Staff and service, in 40 of 128 reviews. Praise for Cleanliness is rising.",
+          "detail": "Fix first: Speed and waiting, in 19 of 128 reviews, worth up to about 0.2★ on your 90-day average. Customers love: Staff and service, in 40 of 128 reviews. Praise for Cleanliness is rising.",
           "lines": [
             "Fix first: Speed and waiting, in 19 of 128 reviews, worth up to about 0.2★ on your 90-day average.",
-            "Guests love: Staff and service, in 40 of 128 reviews.",
+            "Customers love: Staff and service, in 40 of 128 reviews.",
             "Praise for Cleanliness is rising."
           ],
-          "actionLabel": "Open Guest voice",
+          "actionLabel": "Open Customer voice",
           "summary": "Riverside Hotel · weekly summary · waited 1d"
         },
         "America/New_York": {
-          "title": "Your Guest voice this week at Riverside Hotel",
-          "body": "Fix first: Speed and waiting, in 19 of 128 reviews, worth up to about 0.2★ on your 90-day average. Guests love: Staff and service, in 40 of 128 reviews. Praise for Cleanliness is rising.",
-          "detail": "Fix first: Speed and waiting, in 19 of 128 reviews, worth up to about 0.2★ on your 90-day average. Guests love: Staff and service, in 40 of 128 reviews. Praise for Cleanliness is rising.",
+          "title": "Your Customer voice this week at Riverside Hotel",
+          "body": "Fix first: Speed and waiting, in 19 of 128 reviews, worth up to about 0.2★ on your 90-day average. Customers love: Staff and service, in 40 of 128 reviews. Praise for Cleanliness is rising.",
+          "detail": "Fix first: Speed and waiting, in 19 of 128 reviews, worth up to about 0.2★ on your 90-day average. Customers love: Staff and service, in 40 of 128 reviews. Praise for Cleanliness is rising.",
           "lines": [
             "Fix first: Speed and waiting, in 19 of 128 reviews, worth up to about 0.2★ on your 90-day average.",
-            "Guests love: Staff and service, in 40 of 128 reviews.",
+            "Customers love: Staff and service, in 40 of 128 reviews.",
             "Praise for Cleanliness is rising."
           ],
-          "actionLabel": "Open Guest voice",
+          "actionLabel": "Open Customer voice",
           "summary": "Riverside Hotel · weekly summary · waited 1d"
         }
       },

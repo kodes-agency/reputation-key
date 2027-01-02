@@ -25,7 +25,7 @@ export const Code: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      await canvas.findByRole('img', { name: 'Code for guests to scan' }),
+      await canvas.findByRole('img', { name: 'Code for customers to scan' }),
     ).toBeVisible()
     await expect(canvas.queryByText('scans')).not.toBeInTheDocument()
     await expect(canvas.getByRole('button', { name: 'Account menu' })).toBeVisible()
@@ -51,7 +51,7 @@ export const Code1440: Story = {
 export const InTheManagerShell: Story = {
   args: { width: 960, embedded: true },
   play: async ({ canvasElement }) => {
-    await within(canvasElement).findByRole('img', { name: 'Code for guests to scan' })
+    await within(canvasElement).findByRole('img', { name: 'Code for customers to scan' })
     await expect(document.head.querySelector('meta[name="theme-color"]')).toBeNull()
     await expect(canvasElement.querySelector('main.staff-phone')).toBeNull()
   },
@@ -234,7 +234,7 @@ export const SwitchToPaused: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      await canvas.findByRole('img', { name: 'Code for guests to scan' }),
+      await canvas.findByRole('img', { name: 'Code for customers to scan' }),
     ).toBeVisible()
     await userEvent.click(canvas.getByRole('combobox', { name: 'Property' }))
     await userEvent.click(
@@ -242,7 +242,7 @@ export const SwitchToPaused: Story = {
     )
     await expect(canvas.getByText('Your code is paused. Ask your manager.')).toBeVisible()
     await expect(
-      canvas.queryByRole('img', { name: 'Code for guests to scan' }),
+      canvas.queryByRole('img', { name: 'Code for customers to scan' }),
     ).toBeNull()
   },
 }
@@ -252,14 +252,14 @@ export const AccountBesidePass: Story = {
     const canvas = within(canvasElement)
     const page = within(canvasElement.ownerDocument.body)
     await expect(
-      await canvas.findByRole('img', { name: 'Code for guests to scan' }),
+      await canvas.findByRole('img', { name: 'Code for customers to scan' }),
     ).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Account menu' }))
     await userEvent.click(page.getByRole('menuitem', { name: 'Change password' }))
     await expect(
       await page.findByRole('dialog', { name: 'Change password' }),
     ).toBeVisible()
-    expect(canvas.queryByAltText('Code for guests to scan')).toBeNull()
+    expect(canvas.queryByAltText('Code for customers to scan')).toBeNull()
   },
 }
 

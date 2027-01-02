@@ -272,8 +272,9 @@ it.each(QUIET)(
 )
 it('says when a person who is not quiet was last scanned', () => {
   const html = renderRow('2026-11-08T10:00:00Z')
-  expect(html).toContain('Last scan')
-  expect(html).toContain('Yesterday')
+  // The card reads as a sentence; under the table's column head the word stands alone.
+  expect(html).toContain('>Last scan yesterday<')
+  expect(html).toContain('>Yesterday<')
   expect(html).not.toContain('No scans')
 })
 
@@ -293,17 +294,17 @@ it.each([
   [
     'everyone live',
     { live: 3, paused: 0, notLive: [], failures: [], skipped: 0 },
-    ['3 guest pages updated.'],
+    ['3 customer pages updated.'],
   ],
   [
     'one live',
     { live: 1, paused: 0, notLive: [], failures: [], skipped: 0 },
-    ['1 guest page updated.'],
+    ['1 customer page updated.'],
   ],
   [
     'some failed, and it still counts the ones that went live',
     { live: 3, paused: 0, notLive: [], failures: ['Ana: refused'], skipped: 0 },
-    ['Ana: refused', '3 guest pages updated.'],
+    ['Ana: refused', '3 customer pages updated.'],
   ],
   [
     'nobody got through',
@@ -313,7 +314,7 @@ it.each([
   [
     'paused, which is not live',
     { live: 1, paused: 2, notLive: [], failures: [], skipped: 0 },
-    ['1 guest page updated.', '2 paused; their new page shows when they’re back.'],
+    ['1 customer page updated.', '2 paused; their new page shows when they’re back.'],
   ],
   [
     'saved but refused publishing',
@@ -329,8 +330,11 @@ it.each([
   [
     'unfinished setup',
     { live: 1, paused: 0, notLive: [], failures: [], skipped: 2 },
-    ['1 guest page updated.', '2 have unfinished setup; their guest pages were skipped.'],
+    [
+      '1 customer page updated.',
+      '2 have unfinished setup; their customer pages were skipped.',
+    ],
   ],
-])('says what really happened to the guest pages: %s', (_name, input, expected) => {
+])('says what really happened to the customer pages: %s', (_name, input, expected) => {
   expect(guestPageSummary(input)).toEqual(expected)
 })

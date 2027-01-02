@@ -168,7 +168,7 @@ describe('GooglePerformanceDiscoveryBand', () => {
 
   it('names the shown period as a run of category hues, not the picked violet swatch', () => {
     const markup = html(createElement(GooglePerformanceDiscoveryBand, { report }))
-    expect(markup).toContain('a colour for each')
+    expect(markup).toContain('a color for each')
     expect(markup).toContain('Oct 5 – Nov 1')
   })
 

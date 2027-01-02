@@ -34,7 +34,7 @@ const REOPEN_REASONS: ReadonlyArray<
 > = [
   {
     value: 'guest_follow_up_still_needed',
-    label: 'Guest follow-up is still needed',
+    label: 'Customer follow-up is still needed',
   },
   {
     value: 'internal_follow_up_still_needed',

@@ -40,10 +40,10 @@ export function guestPageSummary(
   return [
     ...failures,
     ...notLive,
-    ...(live ? [`${live} guest ${live === 1 ? 'page' : 'pages'} updated.`] : []),
+    ...(live ? [`${live} customer ${live === 1 ? 'page' : 'pages'} updated.`] : []),
     ...(paused ? [`${paused} paused; their new page shows when they’re back.`] : []),
     ...(skipped
-      ? [`${skipped} have unfinished setup; their guest pages were skipped.`]
+      ? [`${skipped} have unfinished setup; their customer pages were skipped.`]
       : []),
   ]
 }
@@ -170,7 +170,8 @@ function BulkGuestPages({ selected, active, run }: BulkProps) {
     .map((p) => ({ value: p.id, label: p.name }))
   const sourceName = sources.find((option) => option.value === source)?.label
   const pages = selected.filter(hasGuestPage)
-  const pageWords = pages.length === 1 ? 'guest page' : `${pages.length} guest pages`
+  const pageWords =
+    pages.length === 1 ? 'customer page' : `${pages.length} customer pages`
   const work = async () => {
     const outcomes = { live: 0, paused: 0, notLive: [] as string[] }
     const failures = await runStaffBatch(pages, async (member) => {
@@ -197,7 +198,7 @@ function BulkGuestPages({ selected, active, run }: BulkProps) {
       <div className="min-w-0 flex-1">
         <FormSelectField
           id="staff-bulk-guest-page"
-          label="Guests see the same page as"
+          label="Customers see the same page as"
           placeholder="Choose a portal…"
           value={source}
           onValueChange={setSource}
@@ -216,7 +217,7 @@ function BulkGuestPages({ selected, active, run }: BulkProps) {
         }
         tone="destructive"
         title={`Update ${pageWords}?`}
-        description={`${sourceName ?? 'This portal'}'s wording, links and look replace theirs and go live now. Anything customised on ${pages.length === 1 ? 'that page' : 'those pages'} is overwritten. Codes, results and who hears from guests stay the same.`}
+        description={`${sourceName ?? 'This portal'}'s wording, links and look replace theirs and go live now. Anything customized on ${pages.length === 1 ? 'that page' : 'those pages'} is overwritten. Codes, results and who hears from customers stay the same.`}
         cancelLabel="Cancel"
         confirmLabel="Update"
         pendingLabel="Updating…"

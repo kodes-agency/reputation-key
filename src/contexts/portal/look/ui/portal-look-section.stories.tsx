@@ -68,7 +68,7 @@ export const FollowsEverything: Story = {
     await group(canvasElement, 'Photo')
     await expect(section.getByText(/Pool & Terrace uses/)).toBeVisible()
     await expect(
-      section.getByText(/Give it its own layout, photo, colours or branding/),
+      section.getByText(/Give it its own layout, photo, colors or branding/),
     ).toBeVisible()
     for (const link of section.getAllByRole('link', { name: 'the property look' })) {
       await expect(link).toHaveAttribute('href', '/properties/prop-1/portals/look')
@@ -78,14 +78,14 @@ export const FollowsEverything: Story = {
       section.getByText(/currently accent #EAD6A8, automatic background/),
     ).toBeVisible()
     await expect(section.getByText('The property’s photo.')).toBeVisible()
-    await expect(section.getByText(/currently the wordmark AVELA/)).toBeVisible()
+    await expect(section.getByText(/currently the short name AVELA/)).toBeVisible()
     await expect(
-      section.getByText(/Guests see the business name Avela Resort, set in/),
+      section.getByText(/Customers see the business name Avela Resort, set in/),
     ).toBeVisible()
     for (const name of [
       'Use a different photo here',
       'No photo on this portal',
-      'Set colours for this portal',
+      'Set colors for this portal',
       'Set name and logo for this portal',
     ]) {
       await expect(section.getByRole('button', { name })).toBeVisible()
@@ -104,10 +104,12 @@ export const SinglePortalKeepsTodaysView: Story = {
   play: async ({ canvasElement }) => {
     const section = lookSection(canvasElement)
     await expect(
-      section.getByText('The layout, photo, colours and name guests see on this portal.'),
+      section.getByText(
+        'The layout, photo, colors and name customers see on this portal.',
+      ),
     ).toBeVisible()
     await expect(
-      section.getByRole('img', { name: /accent colour #EAD6A8/i }),
+      section.getByRole('img', { name: /accent color #EAD6A8/i }),
     ).toBeVisible()
     await expect(
       section.getByRole('link', { name: /edit the property look/i }),
@@ -137,8 +139,8 @@ export const OwnPhotoOnly: Story = {
     ).toBeVisible()
     // The other two groups still follow the property.
     await expect(
-      (await group(canvasElement, 'Colours')).getByRole('button', {
-        name: 'Set colours for this portal',
+      (await group(canvasElement, 'Colors')).getByRole('button', {
+        name: 'Set colors for this portal',
       }),
     ).toBeVisible()
     await expect(navLine(canvasElement).getByText('Own photo')).toBeVisible()
@@ -149,16 +151,16 @@ export const OwnPhotoOnly: Story = {
 export const OwnColoursOnly: Story = {
   args: { look: OWN_COLOURS },
   play: async ({ canvasElement }) => {
-    const colours = await group(canvasElement, 'Colours')
+    const colours = await group(canvasElement, 'Colors')
     await expect(colours.getByRole('textbox', { name: 'Accent' })).toHaveValue('#9AD6C8')
     await expect(colours.getByRole('list', { name: 'Readability' })).toHaveTextContent(
       'Easy to read on your pages.',
     )
     await expect(
-      colours.getByRole('button', { name: 'Use the property’s colours' }),
+      colours.getByRole('button', { name: 'Use the property’s colors' }),
     ).toBeVisible()
     await expect(colours.getByText(/Set here instead of/)).toBeVisible()
-    await expect(navLine(canvasElement).getByText('Own colours')).toBeVisible()
+    await expect(navLine(canvasElement).getByText('Own colors')).toBeVisible()
   },
 }
 
@@ -167,14 +169,16 @@ export const OwnNameAndLogo: Story = {
   args: { look: OWN_IDENTITY },
   play: async ({ canvasElement }) => {
     const identity = await group(canvasElement, 'Name and logo')
-    await expect(identity.getByRole('textbox', { name: 'Wordmark' })).toHaveValue('POOL')
+    await expect(
+      identity.getByRole('textbox', { name: 'Short name at the top' }),
+    ).toHaveValue('POOL')
     await expect(identity.getByRole('img', { name: 'Avela Resort logo' })).toBeVisible()
     await expect(identity.getByRole('button', { name: 'Replace logo' })).toBeVisible()
     await expect(
       identity.getByRole('button', { name: 'Use the property’s name and logo' }),
     ).toBeVisible()
     await expect(
-      identity.getByText(/Guests see the business name Avela Resort, set in/),
+      identity.getByText(/Customers see the business name Avela Resort, set in/),
     ).toBeVisible()
     await expect(navLine(canvasElement).getByText('Own name and logo')).toBeVisible()
   },
@@ -191,7 +195,7 @@ export const OwnLook: Story = {
     ).toBeNull()
     for (const name of [
       'Use the property’s photo',
-      'Use the property’s colours',
+      'Use the property’s colors',
       'Use the property’s name and logo',
     ]) {
       await expect(lookSection(canvasElement).getByRole('button', { name })).toBeVisible()
@@ -205,7 +209,7 @@ export const NoPhotoOnThisPortal: Story = {
   play: async ({ canvasElement }) => {
     const photo = await group(canvasElement, 'Photo')
     await expect(
-      photo.getByText('No photo on this portal. Its pages use the colour field.'),
+      photo.getByText('No photo on this portal. Its pages use the background color.'),
     ).toBeVisible()
     await expect(photo.getByRole('button', { name: 'Add a photo' })).toBeVisible()
     await expect(
@@ -276,8 +280,8 @@ export const OwnLookKeepsTheEditorAtOnePortal: Story = {
   args: { look: OWN_COLOURS, siblingPortalCount: 1 },
   play: async ({ canvasElement }) => {
     await expect(
-      (await group(canvasElement, 'Colours')).getByRole('button', {
-        name: 'Use the property’s colours',
+      (await group(canvasElement, 'Colors')).getByRole('button', {
+        name: 'Use the property’s colors',
       }),
     ).toBeVisible()
   },
@@ -285,12 +289,12 @@ export const OwnLookKeepsTheEditorAtOnePortal: Story = {
 
 // ── Colours ──────────────────────────────────────────────────────────────────
 
-/** "Set colours for this portal" starts from the property's, so nothing guests see moves until they are edited. */
+/** "Set colors for this portal" starts from the property's, so nothing guests see moves until they are edited. */
 export const SetColoursStartsFromThePropertysAndAutosaves: Story = {
   play: async ({ canvasElement, args }) => {
-    const colours = await group(canvasElement, 'Colours')
+    const colours = await group(canvasElement, 'Colors')
     await userEvent.click(
-      colours.getByRole('button', { name: 'Set colours for this portal' }),
+      colours.getByRole('button', { name: 'Set colors for this portal' }),
     )
     await waitFor(
       () =>
@@ -321,19 +325,19 @@ export const SetColoursStartsFromThePropertysAndAutosaves: Story = {
     )
     await expect(args.onWrite).toHaveBeenCalledTimes(2)
     await expect(
-      colours.getByRole('button', { name: 'Use the property’s colours' }),
+      colours.getByRole('button', { name: 'Use the property’s colors' }),
     ).toBeVisible()
-    await expect(navLine(canvasElement).getByText('Own colours')).toBeVisible()
+    await expect(navLine(canvasElement).getByText('Own colors')).toBeVisible()
   },
 }
 
-/** "Use the property's colours" gives them back; the fields go and the property's are followed again. */
+/** "Use the property's colors" gives them back; the fields go and the property's are followed again. */
 export const UsingThePropertysColoursGivesThemBack: Story = {
   args: { look: OWN_COLOURS },
   play: async ({ canvasElement, args }) => {
-    const colours = await group(canvasElement, 'Colours')
+    const colours = await group(canvasElement, 'Colors')
     await userEvent.click(
-      colours.getByRole('button', { name: 'Use the property’s colours' }),
+      colours.getByRole('button', { name: 'Use the property’s colors' }),
     )
     await waitFor(
       () =>
@@ -345,7 +349,7 @@ export const UsingThePropertysColoursGivesThemBack: Story = {
     )
     await waitFor(() => expect(colours.queryByRole('textbox')).toBeNull(), WAIT)
     await expect(
-      colours.getByRole('button', { name: 'Set colours for this portal' }),
+      colours.getByRole('button', { name: 'Set colors for this portal' }),
     ).toBeVisible()
     await expect(navLine(canvasElement).getByText('The property look')).toBeVisible()
   },
@@ -355,9 +359,9 @@ export const UsingThePropertysColoursGivesThemBack: Story = {
 export const UnreadableColoursAreNotSaved: Story = {
   args: { look: OWN_COLOURS },
   play: async ({ canvasElement, args }) => {
-    const colours = await group(canvasElement, 'Colours')
+    const colours = await group(canvasElement, 'Colors')
     await userEvent.click(colours.getByRole('radio', { name: 'Custom' }))
-    const background = await colours.findByRole('textbox', { name: 'Background colour' })
+    const background = await colours.findByRole('textbox', { name: 'Background color' })
     await waitFor(() => expect(args.onWrite).toHaveBeenCalledTimes(1), WAIT)
     await userEvent.clear(background)
     await userEvent.type(background, '#FFFFFF')
@@ -386,9 +390,9 @@ export const RefusedSwitchIsToldInAToast: Story = {
     }),
   },
   play: async ({ canvasElement }) => {
-    const colours = await group(canvasElement, 'Colours')
+    const colours = await group(canvasElement, 'Colors')
     await userEvent.click(
-      colours.getByRole('button', { name: 'Set colours for this portal' }),
+      colours.getByRole('button', { name: 'Set colors for this portal' }),
     )
     await expect(
       await within(document.body).findByText(
@@ -398,7 +402,7 @@ export const RefusedSwitchIsToldInAToast: Story = {
       ),
     ).toBeInTheDocument()
     await expect(
-      colours.getByRole('button', { name: 'Set colours for this portal' }),
+      colours.getByRole('button', { name: 'Set colors for this portal' }),
     ).toBeEnabled()
     await expect(colours.queryByRole('textbox')).toBeNull()
   },
@@ -526,7 +530,7 @@ export const NoPhotoOnThisPortalIsOneWrite: Story = {
     )
     await expect(
       await photo.findByText(
-        'No photo on this portal. Its pages use the colour field.',
+        'No photo on this portal. Its pages use the background color.',
         {},
         WAIT,
       ),
@@ -544,7 +548,7 @@ export const RemovingThePortalsPhotoLeavesNone: Story = {
     await expect(confirm.getByText('Remove the photo?')).toBeVisible()
     await expect(
       confirm.getByText(
-        /Pool & Terrace will have no photo, and its pages will use the colour field/,
+        /Pool & Terrace will have no photo, and its pages will use the background color/,
       ),
     ).toBeVisible()
     await userEvent.click(confirm.getByRole('button', { name: 'Remove photo' }))
@@ -597,7 +601,7 @@ export const SetNameAndLogoStartsFromThePropertys: Story = {
       WAIT,
     )
     await expect(
-      await identity.findByRole('textbox', { name: 'Wordmark' }, WAIT),
+      await identity.findByRole('textbox', { name: 'Short name at the top' }, WAIT),
     ).toHaveValue('AVELA')
     await expect(identity.getByRole('button', { name: 'Upload logo' })).toBeVisible()
     await expect(args.onWrite).toHaveBeenCalledTimes(1)
@@ -609,13 +613,13 @@ export const WordmarkAutosaves: Story = {
   args: { look: OWN_IDENTITY },
   play: async ({ canvasElement, args }) => {
     const identity = await group(canvasElement, 'Name and logo')
-    const wordmark = identity.getByRole('textbox', { name: 'Wordmark' })
+    const wordmark = identity.getByRole('textbox', { name: 'Short name at the top' })
     await userEvent.clear(wordmark)
     await userEvent.type(wordmark, 'POOL BAR')
     // The phone follows the typing at once: the preview read here never changes.
     const phone = within(
       await within(canvasElement).findByRole('region', {
-        name: /^Preview of the guest page/,
+        name: /^Preview of the customer page/,
       }),
     )
     await expect(await phone.findByText('POOL BAR', {}, WAIT)).toBeInTheDocument()
@@ -640,12 +644,12 @@ export const LiveVersionIgnoresADraftEdit: Story = {
   args: { look: OWN_IDENTITY },
   play: async ({ canvasElement }) => {
     const identity = await group(canvasElement, 'Name and logo')
-    const wordmark = identity.getByRole('textbox', { name: 'Wordmark' })
+    const wordmark = identity.getByRole('textbox', { name: 'Short name at the top' })
     await userEvent.clear(wordmark)
     await userEvent.type(wordmark, 'POOL BAR')
     const draftPhone = within(
       await within(canvasElement).findByRole('region', {
-        name: /^Preview of the guest page: Draft/,
+        name: /^Preview of the customer page: Draft/,
       }),
     )
     await expect(await draftPhone.findByText('POOL BAR', {}, WAIT)).toBeInTheDocument()
@@ -653,7 +657,7 @@ export const LiveVersionIgnoresADraftEdit: Story = {
     const livePhone = within(
       await within(canvasElement).findByRole(
         'region',
-        { name: /^Preview of the guest page: Live/ },
+        { name: /^Preview of the customer page: Live/ },
         WAIT,
       ),
     )
@@ -667,7 +671,7 @@ export const LongWordmarkIsNotSaved: Story = {
   args: { look: OWN_IDENTITY },
   play: async ({ canvasElement, args }) => {
     const identity = await group(canvasElement, 'Name and logo')
-    const wordmark = identity.getByRole('textbox', { name: 'Wordmark' })
+    const wordmark = identity.getByRole('textbox', { name: 'Short name at the top' })
     await userEvent.clear(wordmark)
     await userEvent.type(wordmark, 'W'.repeat(25), { delay: null })
     await expect(identity.getByText('At most 24 characters')).toBeVisible()
@@ -692,7 +696,7 @@ export const ReplacingTheLogoNamesThisPortalOnly: Story = {
       await within(document.body).findByRole('dialog', { name: 'Replace logo' }, WAIT),
     )
     await expect(
-      dialog.getByText('Replaces the wordmark at the top of Pool & Terrace only.'),
+      dialog.getByText('Replaces the short name at the top of Pool & Terrace only.'),
     ).toBeVisible()
     await expect(
       dialog.getByText('Live pages change when you publish this portal.'),

@@ -6,7 +6,7 @@
 
 The AI context owns governed AI authorization reads, operation admission,
 provider-inference orchestration, derivative output lineage/lifecycle, Review
-Analysis enrollment, Guest voice, and on-demand Reply Drafting.
+Analysis enrollment, Customer voice, and on-demand Reply Drafting.
 It does not own Google Review source content, Property access, Inbox workflow,
 Reply publication, Portal/Guest data, metrics, goals, or notifications.
 
@@ -71,7 +71,7 @@ guest accounts as unverified and never states a reported problem as fact.
     `guest-voice/ui/guest-voice-fixtures-check-in.ts` runs them in the browser walk, where
     `*.server.ts` files are forbidden
 
-The browser reads Guest voice's `guest-voice/contracts.ts`, the strict
+The browser reads Customer voice's `guest-voice/contracts.ts`, the strict
 `guest-voice-interactive.contracts.ts` validator, the fixed display vocabulary in
 `guest-voice-labels.contracts.ts` and the local-date helpers. Screens, stories and
 UI tests live in `guest-voice/ui/`. The page and details share admission in
@@ -155,7 +155,7 @@ the approval command and orphan-sequence release retain their existing roles.
 ## Model
 
 The active per-Property capabilities are Review Analysis and Reply Drafting.
-Guest voice reads completed Review Analysis. Property Trends has no scheduler,
+Customer voice reads completed Review Analysis. Property Trends has no scheduler,
 worker job, provider preparation or delivery endpoint. Its empty tables remain declared pending schema contraction, with no runtime
 readers, writers or lifecycle entries. Recorded consent vocabulary and
 operation-profile attestations remain as stored provenance; they confer no execution authority.
@@ -381,7 +381,7 @@ same transaction (`eraseReviewAnalysisV3Remainder`;
 `replay/enrollment-store-turn-off.integration.test.ts`). Operating it, killing it and the limits of a
 rollback are `docs/operations/runbooks.md` section 32.
 
-What reads analysis data, after the switch-on: Guest voice reads one thing, the v3 read, and
+What reads analysis data, after the switch-on: Customer voice reads one thing, the v3 read, and
 says "AI analysis is off" or "being prepared" where there is no page (a consent recorded under a
 notice no longer in force reads as off, because nothing is being prepared
 for it until an AccountAdmin confirms the served one); a live quote is shown
@@ -389,7 +389,7 @@ only when the review's current source revision equals the analysed revision; the
 reads the same v3 read; a manager-typed cause passes the same name and four-word guards as an
 AI cause (`managerCauseRefusal`); the Inbox reads mentions, and an old `?aspect=` link finds
 nothing without an error because a v3 analysis has no aspects; the Priority suggestion is the
-v3 attention; reply drafting reads no analysis topics; Settings offer the Guest voice summary
+v3 attention; reply drafting reads no analysis topics; Settings offer the Customer voice summary
 and the Urgent reviews wording. The pages and server functions that read the v2 aspect aggregates
 (`property-insights.ts`, `property-aggregates.ts`) are no longer called by
 any route; they are kept for the cleanup that removes the aspect read model.
@@ -699,14 +699,14 @@ load on demand. `guest-voice/ui/guest-voice-topic-photo.ts` picks only a fixed
 asset, using a topic, the browser's business family and the approved issue title.
 The Google category and private review text are never sent for photo selection.
 
-Guest voice counts from the live review population (`readTrendPopulation`). Legacy
+Customer voice counts from the live review population (`readTrendPopulation`). Legacy
 aspect children and their daily projections have no runtime readers or writers;
 ready v2 output is not delivered or aggregated without its retired evidence.
 The child-free v1 scalar read remains available. Also left: including v3 derivatives in an organization export. The statistics that read
-the mentions (the Guest voice read model) and the wiring of `AiProviderChoicePort`, the runtime
+the mentions (the Customer voice read model) and the wiring of `AiProviderChoicePort`, the runtime
 catalogue row and the served-contract constants (`isCurrentAuthorizedEffect`, the deployment
 profile string) serve the current analysis contract. Property issue assignment and its
-Guest voice and Inbox readers are live; there are no rename, hide or merge commands.
+Customer voice and Inbox readers are live; there are no rename, hide or merge commands.
 
 ### Property issue groups
 
@@ -726,7 +726,7 @@ Properties.
 An ID survives re-analysis, epochs and new spellings. Assignment carries Organization and
 Property predicates and runs under the aggregate writer's Property advisory lock. Readers and
 assignment follow stored redirects in one hop; composite database foreign keys keep a group
-within its Property and topic. Guest voice honors stored display names and visibility.
+within its Property and topic. Customer voice honors stored display names and visibility.
 
 `expires_at` is the greatest expiry of any analysis assigned to the group and never moves back.
 The sweep runs `ai_review_analyses.v3_expired` first, then deletes an expired group only
@@ -902,7 +902,7 @@ reviews, the order Review writers and authorization changes take (ADR 0060).
 not-analysable counts, and `needs_attention` once the work is done but enrollment
 stalled or was superseded. A missing or unreadable processing profile, an
 unreadable language runtime and a preparation refusal are never settled against the
-review: it stays runnable until the cause clears. Guest voice reads a review settled
+review: it stays runnable until the cause clears. Customer voice reads a review settled
 without an analysis by the sequence Review issued for it, so an unsupported language
 no longer holds a figure provisional; a newer sequence still waits.
 The settled counter is no longer recounted on every result: a head whose counter
@@ -933,16 +933,16 @@ control-head CHECK constraints still admit its scope. The served merchant notice
 force for analysis and drafting, so this retirement advances neither live
 capability epoch and cannot erase or replay their results (ADR 0075).
 
-Two version vocabularies meet on the Guest voice page and are kept apart. The display
-generation ("Guest voice 2.0", `readGuestVoiceV2`, `guest-voice-v2-*` read models) is a
+Two version vocabularies meet on the Customer voice page and are kept apart. The display
+generation ("Customer voice 2.0", `readGuestVoiceV2`, `guest-voice-v2-*` read models) is a
 transient page shape computed on every read and stored nowhere. The analysis storage
 versions (`review-analysis-v3`, the stored `ready_v3` rows and contributions, the
 statistics version) are what is recorded and compared; their strings never change with
 the page. Renaming a display file or type never changes a recorded string.
 
-### Guest voice for one Property
+### Customer voice for one Property
 
-Overview and Guest voice use `getGuestVoiceV2Fn`. Opening a sheet calls
+Overview and Customer voice use `getGuestVoiceV2Fn`. Opening a sheet calls
 `getGuestVoiceDetailFn`. Both require the transient `coverage-v1` marker. A
 missing marker is a stale-client refusal before reading data. Strict validation
 applies on delivery and before the browser accepts a result. The page never
@@ -1017,7 +1017,7 @@ mentions (including mixed/neutral), at .45/.65/.80 cut-offs. The four per-review
 categories are disjoint. All-neutral feedback gets a neutral label. Hidden
 groups remain in topic totals.
 
-### Guest voice detail and Inbox access
+### Customer voice detail and Inbox access
 
 Issue and topic bookmarks pass the same annual test as the page. A concern
 needs its exact reason and nullable issue, including groups beyond ten.

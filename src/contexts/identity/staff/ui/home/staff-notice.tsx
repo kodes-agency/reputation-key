@@ -14,17 +14,17 @@ const LINES = [
   {
     icon: <UsersRound />,
     title: 'Offer it to every customer',
-    text: 'Offer your code to every guest, not only those who seem happy. Never ask for a good rating, or for a guest to mention you.',
+    text: 'Offer your code to every customer, not only those who seem happy. Never ask for a good rating, or for a customer to mention you.',
   },
   {
     icon: <Star />,
     title: 'There’s no reward for high ratings',
-    text: "You aren't rewarded for high ratings. A high rating from very few guests, or no scans for a while, may prompt a chat.",
+    text: "You aren't rewarded for high ratings. A high rating from very few customers, or no scans for a while, may prompt a chat.",
   },
   {
     icon: <Eye />,
     title: 'What your managers see',
-    text: 'Your managers see your ratings and scans, the private notes guests leave through your code, and how many guests opened Google.',
+    text: 'Your managers see your ratings and scans, the private notes customers leave through your code, and how many customers opened Google.',
   },
   {
     icon: <UserRound />,

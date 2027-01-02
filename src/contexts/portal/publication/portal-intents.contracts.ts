@@ -51,7 +51,7 @@ export const changePortalLanguagesInputSchema = z
       // the edit form.
       .max(MAX_ADDITIONAL_GUEST_LOCALES)
       .refine((locales) => new Set(locales).size === locales.length, {
-        message: 'Guest locales must be unique',
+        message: 'Customer locales must be unique',
       })
       .optional(),
   })

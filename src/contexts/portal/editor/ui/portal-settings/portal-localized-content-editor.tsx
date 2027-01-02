@@ -182,7 +182,7 @@ function MissingWordingNote({
   // One string, so formatting can never split the sentence from its full stop.
   const effect = isPrimary
     ? 'so the portal cannot be published yet.'
-    : `so guests do not see these lines in ${english}.`
+    : `so customers do not see these lines in ${english}.`
   const next = canWriteProperty
     ? 'Write it below first.'
     : 'An account admin writes it first.'

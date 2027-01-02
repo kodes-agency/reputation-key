@@ -71,7 +71,7 @@ describe('stopWords', () => {
     const nothingCounting = { ...goal, month: null, change: null, lastMonth: null }
 
     expect(stopWords(nothingCounting).description).toBe(
-      'You can set a new goal straight away.',
+      'You can set a new goal right away.',
     )
   })
 
@@ -79,7 +79,7 @@ describe('stopWords', () => {
     expect(stopWords(goalOf(CARD_SCHEDULED))).toMatchObject({
       title: 'Stop the monthly portal goal?',
       description:
-        'November has not started, so nothing has counted yet. You can set a new goal straight away.',
+        'November has not started, so nothing has counted yet. You can set a new goal right away.',
     })
   })
 

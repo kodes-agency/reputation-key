@@ -10,7 +10,7 @@ export function PortalResultsLoading() {
     >
       <span className="sr-only">Loading results…</span>
       {[
-        'Are guests using it?',
+        'Are customers using it?',
         'Are they happy?',
         'Are they going on to Google?',
         'What else do they tap?',

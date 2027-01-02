@@ -53,10 +53,10 @@ export function PortalLookIdentityBlock({
   return (
     <PortalLookBlock
       title="Name and logo"
-      hint="Guests see it at the top of this portal’s page."
+      hint="Customers see it at the top of this portal’s page."
     >
       <p className="text-sm text-muted-foreground">
-        Guests see the business name {property.displayName}, set in{' '}
+        Customers see the business name {property.displayName}, set in{' '}
         <InlineLink
           to="/properties/$propertyId/settings/profile"
           params={{ propertyId: target.propertyId }}
@@ -116,7 +116,7 @@ function OwnIdentity({
         value={wordmark.draft}
         onChange={typeWordmark}
         disabled={false}
-        hint="Top left of this portal’s page, until you add a logo. Left empty, guests see the business name."
+        hint="Top left of this portal’s page, until you add a logo. Left empty, customers see the business name."
       />
       <div className="space-y-1.5">
         <p className="text-sm font-medium">
@@ -135,8 +135,8 @@ function OwnIdentity({
               )
             },
             copy: {
-              replaces: `It replaces the wordmark on ${portalName} only.`,
-              dialogDescription: `Replaces the wordmark at the top of ${portalName} only.`,
+              replaces: `It replaces the short name on ${portalName} only.`,
+              dialogDescription: `Replaces the short name at the top of ${portalName} only.`,
               footerNote: 'Live pages change when you publish this portal.',
             },
             ...upload,

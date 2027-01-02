@@ -1,8 +1,8 @@
 // The guest side of the review page (beside the lists from `lg`, under them
 // before the footer below it): the page a guest meets after a 1 star and after a
 // 5 star rating, side by side, so a manager sees that the Google card is the
-// same for both. The language switch and "Try as guest" sit above; choosing a
-// state under "See every guest state" shows that one phone instead.
+// same for both. The language switch and "Try the page" sit above; choosing a
+// state under "See every customer view" shows that one phone instead.
 // The page is the saved draft, drawn by the same view the editor's preview uses.
 // Nothing here writes anything.
 
@@ -87,7 +87,7 @@ export function ReviewPreview({
       behavior: reduced ? 'auto' : 'smooth',
     })
   }, [showRequest, arePhonesDrawn])
-  // A state chosen under "See every guest state" shows in the phone here. Below
+  // A state chosen under "See every customer view" shows in the phone here. Below
   // `lg` that phone is under the lists, so it is brought into view; beside them
   // it already is, and "nearest" moves nothing.
   useEffect(() => {
@@ -100,7 +100,7 @@ export function ReviewPreview({
   }, [view])
 
   return (
-    <section aria-label="What guests will see" className="space-y-4">
+    <section aria-label="What customers will see" className="space-y-4">
       {/* The guest fonts are linked here: the review page is not a guest route. */}
       <link rel="stylesheet" href={GUEST_FONT_STYLESHEET} precedence="default" />
       <PreviewBody
@@ -165,12 +165,12 @@ function PreviewBody({
   const googleCard = !preview.googleReviewAvailable
     ? {
         title: 'Google reviews are unavailable',
-        body: 'Guests can still rate their visit here.',
+        body: 'Customers can still rate their visit here.',
       }
     : direct
       ? {
-          title: 'Guests go straight to Google',
-          body: 'Guests can open Google without a private rating or note.',
+          title: 'Customers go straight to Google',
+          body: 'Customers can open Google without a private rating or note.',
         }
       : describeGoogleCard(preview.privateFeedbackThreshold)
   const pairStates = direct
@@ -204,7 +204,7 @@ function PreviewBody({
           onClick={() => onViewChange(isTrying ? { kind: 'pair' } : { kind: 'try' })}
         >
           <Smartphone aria-hidden="true" />
-          {isTrying ? 'Stop trying' : 'Try as guest'}
+          {isTrying ? 'Stop trying' : 'Try the page'}
         </Button>
       </div>
       {view.kind === 'pair' ? (
@@ -288,7 +288,7 @@ function SinglePhone({
       <figcaption className="text-sm text-muted-foreground" aria-live="polite">
         {caption}
       </figcaption>
-      <PreviewPhone scale={0.7} label={`Preview of the guest page: ${caption}`}>
+      <PreviewPhone scale={0.7} label={`Preview of the customer page: ${caption}`}>
         <div inert>{page(selected.state)}</div>
       </PreviewPhone>
     </figure>

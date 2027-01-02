@@ -179,7 +179,10 @@ export const ReviewHoldsWhatTheClickSaved: Story = {
     />
   ),
   play: async ({ canvasElement, args }) => {
-    await userEvent.type(within(canvasElement).getByLabelText('Wordmark'), 'X')
+    await userEvent.type(
+      within(canvasElement).getByLabelText('Short name at the top'),
+      'X',
+    )
     const dialog = await openReview(canvasElement, 5)
     await expect(args.saveLook).toHaveBeenCalledTimes(1)
     await expect(within(dialog).getAllByRole('checkbox')).toHaveLength(5)
@@ -196,7 +199,10 @@ export const ReviewHoldsEveryPortalWhenTheCountsAreLost: Story = {
     />
   ),
   play: async ({ canvasElement }) => {
-    await userEvent.type(within(canvasElement).getByLabelText('Wordmark'), 'X')
+    await userEvent.type(
+      within(canvasElement).getByLabelText('Short name at the top'),
+      'X',
+    )
     await openReview(canvasElement, 5)
     // The counts on the page are older than the save, so it stops naming a number.
     await expect(
@@ -246,7 +252,7 @@ export const WaitsForTheSaveToSettle: Story = {
   args: { saveLook: savingLook(), getPortalReview: reviewingPortals() },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement)
-    await userEvent.type(canvas.getByLabelText('Wordmark'), 'X')
+    await userEvent.type(canvas.getByLabelText('Short name at the top'), 'X')
     await openReview(canvasElement)
     await expect(args.saveLook).toHaveBeenCalledTimes(1)
     await expect(args.getPortalReview).toHaveBeenCalledTimes(5)
@@ -302,6 +308,9 @@ export const RowsSayWhatThePublishCarries: Story = {
   play: async ({ canvasElement, args }) => {
     const dialog = await openReview(canvasElement)
     const list = within(within(dialog).getByRole('list', { name: 'Live portals' }))
+    await expect(
+      within(dialog).getByText(/Only portals with look changes alone start selected/),
+    ).toBeVisible()
     // Reception and Guest rooms: nothing but the look.
     await expect(
       list.getAllByText('Publishes as version 4 · the look only'),
@@ -311,12 +320,12 @@ export const RowsSayWhatThePublishCarries: Story = {
     await expect(pool).not.toBeChecked()
     await expect(
       list.getByText(
-        'Left out · also has 2 other draft edits · ticking it publishes them too',
+        'Left out · also has 2 other draft edits · selecting it publishes them too',
       ),
     ).toBeVisible()
     await expect(
       within(dialog).getByText(
-        '2 to publish · 1 with other draft edits, unticked · 1 with nothing new · 1 cannot be published',
+        '2 to publish · 1 with other draft edits, not selected · 1 with nothing new · 1 cannot be published',
       ),
     ).toBeVisible()
     await expect(
@@ -372,12 +381,12 @@ export const OwnersAndFollowersInOneReview: Story = {
     await expect(spa).not.toBeChecked()
     await expect(
       list.getByText(
-        'Left out · also has 1 other draft edit · ticking it publishes them too',
+        'Left out · also has 1 other draft edit · selecting it publishes them too',
       ),
     ).toBeVisible()
     await expect(
       within(dialog).getByText(
-        '3 to publish · 1 with other draft edits, unticked · 1 with nothing new',
+        '3 to publish · 1 with other draft edits, not selected · 1 with nothing new',
       ),
     ).toBeVisible()
 
@@ -415,13 +424,13 @@ export const EarlierPageDesign: Story = {
     const pool = dialog.getByRole('checkbox', { name: /Pool & Terrace/ })
     await expect(pool).not.toBeChecked()
     await expect(pool).toHaveAccessibleName(
-      /Left out.*moves guests to the new page design/,
+      /Left out.*moves customers to the new page design/,
     )
     await expect(dialog.getByRole('button', { name: 'Publish 1 portal' })).toBeEnabled()
     await userEvent.click(pool)
     await expect(pool).toBeChecked()
     await expect(pool).toHaveAccessibleName(
-      /Publishes as version 4.*moves guests to the new page design/,
+      /Publishes as version 4.*moves customers to the new page design/,
     )
     await expect(pool).not.toHaveAccessibleName(/the look only/)
     await expect(dialog.getByRole('button', { name: 'Publish 2 portals' })).toBeEnabled()
@@ -459,15 +468,15 @@ export const OmittedGuestLink: Story = {
     const dialog = within(await openReview(canvasElement, 2))
     const pool = dialog.getByRole('checkbox', { name: /Pool & Terrace/ })
     await expect(pool).not.toBeChecked()
-    await expect(pool).toHaveAccessibleName(/1 guest link will be left out.*Pool menu/)
+    await expect(pool).toHaveAccessibleName(/1 customer link will be left out.*Pool menu/)
     await expect(pool).toHaveAccessibleName(
-      /Change the address in Guest links, then publish/,
+      /Change the address in Customer links, then publish/,
     )
     await expect(dialog.queryByText(/after approval/i)).toBeNull()
     await userEvent.click(pool)
     await expect(pool).toBeChecked()
     await expect(pool).toHaveAccessibleName(
-      /Publishes as version 4.*1 guest link will be left out.*Pool menu/,
+      /Publishes as version 4.*1 customer link will be left out.*Pool menu/,
     )
     await expect(pool).not.toHaveAccessibleName(/other draft edit|the look only/)
     await expect(dialog.getByText('2 to publish')).toBeVisible()

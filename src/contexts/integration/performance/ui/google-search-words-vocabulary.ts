@@ -235,7 +235,7 @@ const BEAUTY_WELLNESS: Vocabulary = {
       ],
     },
     {
-      label: 'a haircut or colour',
+      label: 'a haircut or color',
       phrases: [
         'haircut',
         'haircuts',

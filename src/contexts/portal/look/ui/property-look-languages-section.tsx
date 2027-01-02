@@ -39,7 +39,7 @@ export function PropertyLookLanguagesSection({ locales, onChange, disabled }: Pr
       <ul className="flex flex-wrap items-center gap-2" aria-label="Default languages">
         <li className="flex h-9 items-center rounded-md border bg-card px-3 text-sm">
           <span lang={fallback}>{languageDisplayName(fallback).native}</span>
-          <span className="ml-2 text-xs text-muted-foreground">Fallback</span>
+          <span className="ml-2 text-xs text-muted-foreground">Main language</span>
         </li>
         {others.map((locale) => {
           const name = languageDisplayName(locale)
@@ -56,10 +56,10 @@ export function PropertyLookLanguagesSection({ locales, onChange, disabled }: Pr
                     variant="ghost"
                     size="xs"
                     touch
-                    aria-label={`Make ${name.english} the fallback`}
+                    aria-label={`Make ${name.english} the main language`}
                     onClick={() => apply({ kind: 'make_fallback', locale })}
                   >
-                    Make fallback
+                    Make main
                   </Button>
                   <IconButton
                     type="button"
@@ -88,8 +88,8 @@ export function PropertyLookLanguagesSection({ locales, onChange, disabled }: Pr
         )}
       </ul>
       <p className="text-sm text-muted-foreground">
-        {languageDisplayName(fallback).english} is the fallback. Each portal can add or
-        remove languages; with only one, guests see no language switch.
+        {languageDisplayName(fallback).english} is the main language. Each portal can add
+        or remove languages; with only one, customers see no language switch.
       </p>
     </PropertyLookSection>
   )

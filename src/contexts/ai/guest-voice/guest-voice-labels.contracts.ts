@@ -17,7 +17,7 @@ import type { Sense } from './guest-voice-v2-facts.contracts'
 
 /** sha256 of `JSON.stringify(Object.entries(GUEST_VOICE_OBJECT_LABELS).sort())`. */
 export const GUEST_VOICE_OBJECT_LABELS_DIGEST =
-  '5bd2289b9de61bed5d795ad2587c47310d4e4cb634a33904044ade3b40115742' as const
+  '34a2a83533e25b308c67b99ce98c8a22c0d722418ec6ec622a8df165a30f2a27' as const
 
 /** `${topic}/${canonical thing}` to the literal shown for it. */
 export const GUEST_VOICE_OBJECT_LABELS: Readonly<Record<string, string>> = Object.freeze({
@@ -27,7 +27,7 @@ export const GUEST_VOICE_OBJECT_LABELS: Readonly<Record<string, string>> = Objec
   'atmosphere_noise/group size': 'group size',
   'atmosphere_noise/lighting': 'lighting',
   'atmosphere_noise/music': 'music',
-  'atmosphere_noise/neighbour': 'neighbour',
+  'atmosphere_noise/neighbour': 'neighbor',
   'atmosphere_noise/noise': 'noise',
   'atmosphere_noise/smell': 'smell',
   'atmosphere_noise/smoke': 'smoke',
@@ -205,7 +205,7 @@ export const GUEST_VOICE_OBJECT_LABELS: Readonly<Record<string, string>> = Objec
   'location_access/beach': 'beach',
   'location_access/direction': 'directions',
   'location_access/entrance': 'entrance',
-  'location_access/harbour': 'harbour',
+  'location_access/harbour': 'harbor',
   'location_access/jetty': 'jetty',
   'location_access/meeting point': 'meeting point',
   'location_access/outdoor seating': 'outdoor seating',
@@ -233,7 +233,7 @@ export const GUEST_VOICE_OBJECT_LABELS: Readonly<Record<string, string>> = Objec
   'main_service/eyebrow': 'eyebrow',
   'main_service/facial': 'facial',
   'main_service/fishing trip': 'fishing trip',
-  'main_service/hair colour': 'hair colour',
+  'main_service/hair colour': 'hair color',
   'main_service/haircut': 'haircut',
   'main_service/highlight': 'highlights',
   'main_service/hot stone': 'hot stone',
@@ -251,7 +251,7 @@ export const GUEST_VOICE_OBJECT_LABELS: Readonly<Record<string, string>> = Objec
   'main_service/pilates class': 'pilates class',
   'main_service/pillow': 'pillow',
   'main_service/pool': 'pool',
-  'main_service/programme': 'programme',
+  'main_service/programme': 'program',
   'main_service/room': 'room',
   'main_service/route': 'route',
   'main_service/sailing': 'sailing',

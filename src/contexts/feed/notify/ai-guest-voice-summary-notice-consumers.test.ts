@@ -224,7 +224,7 @@ describe('the Monday email route', () => {
     // The notice the reader gets says it in words, from the same payload.
     expect(
       renderNotification('guest_voice.summary', parseNotificationPayload(payload)).title,
-    ).toBe('Your Guest voice this week at Seaview Hotel')
+    ).toBe('Your Customer voice this week at Seaview Hotel')
   })
 
   it('carries the monthly roundup the same way, even with nothing to name', async () => {

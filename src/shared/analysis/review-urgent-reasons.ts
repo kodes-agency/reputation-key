@@ -7,8 +7,8 @@ import type { ReviewUrgentReasonV3 } from './review-analysis-v3'
 /** The same reason as a sentence about the guest, for the review it explains. */
 export const URGENT_REASON_SENTENCES_V3: Readonly<Record<ReviewUrgentReasonV3, string>> =
   Object.freeze({
-    safety: 'The guest reports a risk to safety.',
-    health: 'The guest reports a risk to health.',
-    discrimination: 'The guest reports discrimination.',
-    legal_threat: 'The guest says they will take legal action or report the business.',
+    safety: 'The customer reports a risk to safety.',
+    health: 'The customer reports a risk to health.',
+    discrimination: 'The customer reports discrimination.',
+    legal_threat: 'The customer says they will take legal action or report the business.',
   })

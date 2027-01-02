@@ -226,13 +226,13 @@ export function todoBand(
 ): PortalBandWords {
   const line =
     measure === 'qualified_scans'
-      ? 'Put your codes where guests can see them.'
+      ? 'Put your codes where customers can see them.'
       : PORTAL_ASK_EVERY_GUEST_LINE
   const passed = month?.value !== null && month !== null && month.value >= month.target
   return {
     title: 'What can you do this week?',
     icon: 'flag',
-    answer: passed || month?.belowPace === false ? 'Keep going' : 'Ask every guest',
+    answer: passed || month?.belowPace === false ? 'Keep going' : 'Ask every customer',
     hint: line,
     tone: 'neutral',
   }

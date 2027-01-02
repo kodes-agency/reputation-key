@@ -114,8 +114,13 @@ export function InvitationTable({
               </DataTableCell>
               <DataTableCell className="col-span-2 min-w-0 text-muted-foreground wrap-break-word whitespace-normal">
                 {/* The name is an element of its own, so it can be found by its exact text. */}
-                Sent {formatDate(inv.createdAt)} by{' '}
-                <span>{inv.inviterName ?? 'Unknown'}</span>
+                {`Sent ${formatDate(inv.createdAt)}`}
+                {inv.inviterName ? (
+                  <>
+                    {' by '}
+                    <span>{inv.inviterName}</span>
+                  </>
+                ) : null}
               </DataTableCell>
               {canManage ? (
                 <DataTableCell actions className="col-start-2 row-start-1">

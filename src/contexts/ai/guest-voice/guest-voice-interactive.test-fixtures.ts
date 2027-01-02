@@ -282,7 +282,7 @@ export const READY_PAGE: GuestVoiceFullRead = {
       issueId: PRAISE_ISSUE_ID,
       topic: 'staff_service',
       label: STAFF,
-      text: 'Staff and service is what guests praise most: 12 of 30 assessed reviews.',
+      text: 'Staff and service is what customers praise most: 12 of 30 assessed reviews.',
     },
     {
       kind: 'change',

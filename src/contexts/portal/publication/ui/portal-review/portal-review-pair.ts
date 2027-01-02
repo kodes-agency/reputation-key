@@ -45,7 +45,7 @@ export function describeGoogleCard(threshold: number): Readonly<{
   title: string
   body: string
 }> {
-  const title = 'Every guest gets the same Google card'
+  const title = 'Every customer gets the same Google card'
   if (threshold < LOW_RATING) return { title, body: GOOGLE_SENTENCE }
   const note =
     threshold >= MAX_RATING

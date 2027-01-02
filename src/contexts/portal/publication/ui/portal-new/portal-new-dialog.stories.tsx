@@ -111,7 +111,7 @@ export const Default: Story = {
       'aria-pressed',
       'true',
     )
-    await expect(ui.getByText(/Guests see the page in English/)).toBeInTheDocument()
+    await expect(ui.getByText(/Customers see the page in English/)).toBeInTheDocument()
     await expect(
       ui.getByText("You'll be responsible for this portal"),
     ).toBeInTheDocument()
@@ -119,7 +119,7 @@ export const Default: Story = {
     // A new portal follows the property look.
     await expect(ui.getByText('Look: the property look')).toBeInTheDocument()
     // No place types: the dialog never asks where guests will find the portal.
-    await expect(ui.queryByText(/where will guests find it/i)).toBeNull()
+    await expect(ui.queryByText(/where will customers find it/i)).toBeNull()
   },
 }
 

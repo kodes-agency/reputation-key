@@ -57,7 +57,7 @@ export const NameWithAWordmark: Story = {
     }
     const phone = await within(canvasElement).findByRole(
       'region',
-      { name: /Preview of the guest page/ },
+      { name: /Preview of the customer page/ },
       WAIT,
     )
     const page = phone.querySelector<HTMLElement>('.ih-root')

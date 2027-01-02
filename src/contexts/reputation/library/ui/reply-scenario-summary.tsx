@@ -70,7 +70,7 @@ function Filter({
         }}
       >
         <SelectTrigger variant="property" id={id}>
-          <SelectValue />
+          <SelectValue>{valueOf(current)}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           {labels.map((label) => (
@@ -107,7 +107,7 @@ export function ReplyScenarioSummary({
     ...(style.order ? [['Order', choiceWord(style.order)]] : []),
     ['Body length', `${style.length.min}–${style.length.max} words`],
     [
-      'Guest’s first name',
+      'Customer’s first name',
       namePlacement ? choiceWord(namePlacement) + ' when available' : null,
     ],
     ['Greeting', parts.greeting],

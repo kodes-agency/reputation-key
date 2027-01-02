@@ -121,10 +121,10 @@ export const SectionList: Story = {
       'WelcomePool & Terrace',
       'Rating & GoogleRating, then Google',
       'Private note3★ or below',
-      'Guest links4 links · 1 hidden from guests',
+      'Customer links4 links · 1 hidden from customers',
       'Languages2 languages',
       'FooterPrivacy notice',
-      'Reporting groupPool side',
+      'Portal groupPool side',
       'ManagersGeorgi, Elena',
     ])
     await expect(nav.getByRole('link', { name: /^Welcome/ })).toHaveAttribute(
@@ -174,7 +174,7 @@ export const LinkCheckNamesTheLiveVersion: Story = {
     ).toBeVisible()
     await expect(
       canvas.getByRole('checkbox', {
-        name: /every Linktree link on live version 5, and each one opens the page it should/,
+        name: /every customer link on live version 5, and each one opens the page it should/,
       }),
     ).toBeVisible()
     await expect(
@@ -183,7 +183,7 @@ export const LinkCheckNamesTheLiveVersion: Story = {
     await expect(canvas.queryByText(/content review/i)).toBeNull()
   },
 }
-export const LinktreeSection: Story = sectionStory('linktree', 'Guest links')
+export const LinktreeSection: Story = sectionStory('linktree', 'Customer links')
 
 async function openTileMenu(canvasElement: HTMLElement) {
   await userEvent.click(
@@ -523,18 +523,18 @@ export const LookOpensThePropertyLook: Story = {
     // This property has one portal, so the look is the property's alone: it is
     // edited once, on the Property look page, not in this portal's editor.
     await expect(canvas.getByText('Avela Resort')).toBeVisible()
+    await expect(canvas.getByRole('img', { name: /accent color #2563EB/i })).toBeVisible()
     await expect(
-      canvas.getByRole('img', { name: /accent colour #2563EB/i }),
-    ).toBeVisible()
-    await expect(
-      canvas.getByText('The layout, photo, colours and name guests see on this portal.'),
+      canvas.getByText(
+        'The layout, photo, colors and name customers see on this portal.',
+      ),
     ).toBeVisible()
     await expect(
       canvas.getByRole('link', { name: /edit the property look/i }),
     ).toHaveAttribute('href', '/properties/prop-1/portals/look')
-    await expect(canvas.queryByRole('button', { name: /save brand colours/i })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: /save brand colors/i })).toBeNull()
     await expect(canvas.queryByText(/palette for this portal/i)).toBeNull()
-    await expect(canvas.queryByRole('button', { name: /set colours/i })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: /set colors/i })).toBeNull()
   },
 }
 
@@ -558,9 +558,7 @@ export const GroupSectionNamesTheGroup: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
     await expect(
-      within(canvas.getByRole('region', { name: 'Reporting group' })).getByText(
-        'Pool side',
-      ),
+      within(canvas.getByRole('region', { name: 'Portal group' })).getByText('Pool side'),
     ).toBeVisible()
     await expect(
       canvas.getByRole('link', { name: /manage groups on the portals list/i }),
@@ -656,14 +654,14 @@ export const PreviewOutlinesTheActiveSection: Story = {
     )
     const linktree = await preview.findByRole(
       'button',
-      { name: 'Edit Guest links' },
+      { name: 'Edit Customer links' },
       { timeout: 5000 },
     )
     await expect(linktree).toHaveAttribute('aria-current', 'true')
     await expect(
       preview.getByRole('button', { name: 'Edit Welcome' }),
     ).not.toHaveAttribute('aria-current')
-    await expect(preview.getByText('Click any part of the page to edit it')).toBeVisible()
+    await expect(preview.getByText('Choose a part of the page to edit it')).toBeVisible()
   },
 }
 

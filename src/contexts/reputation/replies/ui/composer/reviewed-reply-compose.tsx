@@ -82,7 +82,7 @@ export function ReviewedReplyCompose(props: ReviewedComposeProps) {
         <Alert variant="warning">
           <AlertTitle>Review unavailable</AlertTitle>
           <AlertDescription>
-            Refresh to check the guest’s review before drafting a reply.
+            Refresh to check the customer’s review before drafting a reply.
           </AlertDescription>
         </Alert>
         <Button
@@ -110,7 +110,7 @@ function ReviewNotice({
   const { problem, busy, base, dirty } = state
   const messages = {
     guest:
-      'The guest changed the review. Read the new review and rating above before continuing.',
+      'The customer changed the review. Read the new review and rating above before continuing.',
     reply:
       'The saved reply changed while you were editing. Choose which words to review.',
     unavailable: 'We couldn’t verify the latest review. Your words are still here.',

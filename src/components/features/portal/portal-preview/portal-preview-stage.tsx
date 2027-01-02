@@ -3,10 +3,10 @@
 //
 // With a `selection` (the editor's) the parts of the phone's page can be clicked
 // to edit them, and the hint under the phone says so; while the editor is on
-// Languages the phone shows the language sheet open. "Try as guest" and the
+// Languages the phone shows the language sheet open. "Try the page" and the
 // states in the filmstrip are never selectable.
 //
-// "Try as guest" swaps the phone for an interactive copy that owns a small state
+// "Try the page" swaps the phone for an interactive copy that owns a small state
 // machine and starts over each time it is switched on. It calls no server
 // function, so a rating, a note or a tap here is not stored, sent or counted.
 
@@ -138,7 +138,7 @@ export function PortalPreviewStage({
           <div className="flex flex-col items-center gap-3">
             <PreviewPhone
               scale={phoneScale}
-              label={`Preview of the guest page: ${caption}`}
+              label={`Preview of the customer page: ${caption}`}
               isScrollLocked={isSheetOpen}
             >
               {selection ? (
@@ -160,7 +160,7 @@ export function PortalPreviewStage({
           options={options}
           active={chosen.id}
           onSelect={(id) => {
-            // Choosing a state is leaving "Try as guest": the phone shows it.
+            // Choosing a state is leaving "Try the page": the phone shows it.
             onTryChange(false)
             onStateChange(id)
           }}
@@ -181,7 +181,7 @@ function SelectionHint({ canEdit }: Readonly<{ canEdit: boolean }>) {
   )
 }
 
-/** The phone "Try as guest" plays in: a page that answers clicks by moving between the guest states locally. */
+/** The phone "Try the page" plays in: a page that answers clicks by moving between the guest states locally. */
 export function TryPhone({
   page,
   threshold,
@@ -192,7 +192,7 @@ export function TryPhone({
     ARRIVAL_STATE,
   )
   return (
-    <PreviewPhone scale={PHONE_SCALE} label="Guest page you can try">
+    <PreviewPhone scale={PHONE_SCALE} label="Customer page you can try">
       {page(state, dispatch)}
     </PreviewPhone>
   )

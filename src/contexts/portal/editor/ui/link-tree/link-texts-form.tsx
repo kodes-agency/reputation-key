@@ -87,7 +87,7 @@ export function LinkTextsForm({
             const unsaved = describeUnsavedLine(text)
             const fallback =
               isFallback && text.label.trim() === ''
-                ? `${GUEST_LOCALE_METADATA[locale].englishName}-speaking guests see it in ${GUEST_LOCALE_METADATA[primaryLocale].englishName} until you add it.`
+                ? `${GUEST_LOCALE_METADATA[locale].englishName}-speaking customers see it in ${GUEST_LOCALE_METADATA[primaryLocale].englishName} until you add it.`
                 : null
             const message = unsaved ?? fallback
             return message === null ? null : (

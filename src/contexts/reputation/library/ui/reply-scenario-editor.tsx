@@ -143,7 +143,7 @@ function NamePlacementNote({
   return (
     <p className="text-sm text-muted-foreground">
       {privacy
-        ? 'Privacy mode keeps guest names out of greetings and replies, even when a name is selected.'
+        ? 'Privacy mode keeps customer names out of greetings and replies, even when a name is selected.'
         : 'A first name goes in the sentence only when approved wording fits. Otherwise the reply stays unnamed.'}
     </p>
   )

@@ -33,8 +33,8 @@ describe('printCutStep', () => {
   })
 
   it('cuts Paper cards on the grey ticks, and an A4 sheet of four Counter cards in half each way', () => {
-    expect(printCutStep({ ...tents, piece: 'small' })).toBe('Cut on the grey ticks.')
-    expect(printCutStep({ ...tents, piece: 'counter' })).toBe('Cut on the grey ticks.')
+    expect(printCutStep({ ...tents, piece: 'small' })).toBe('Cut on the gray ticks.')
+    expect(printCutStep({ ...tents, piece: 'counter' })).toBe('Cut on the gray ticks.')
     expect(printCutStep({ ...tents, piece: 'counter', paper: 'a4' })).toBe(
       'Cut the sheet in half each way.',
     )

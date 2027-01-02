@@ -33,7 +33,7 @@ describe('reviewPairStates', () => {
 describe('describeGoogleCard', () => {
   it('says guests get the same Google card, and where the private note is offered', () => {
     expect(describeGoogleCard(3)).toEqual({
-      title: 'Every guest gets the same Google card',
+      title: 'Every customer gets the same Google card',
       body: 'Once published, Google is offered the same way after every rating. At 3★ or below the page also offers an optional private note.',
     })
   })

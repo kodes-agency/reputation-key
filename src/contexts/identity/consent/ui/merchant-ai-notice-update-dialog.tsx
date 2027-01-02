@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '#/components/ui/dialog'
-import { formatDayMonthYear } from '#/shared/format/format'
+import { formatDate } from '#/shared/format/format'
 import { MerchantAiNoticeUpdateDetails } from './merchant-ai-notice-update-details'
 
 export function focusAfterAiUpdate(trigger?: HTMLButtonElement | null) {
@@ -66,7 +66,7 @@ function UpdateDetails({
       <DialogHeader>
         <DialogTitle>{update?.title}</DialogTitle>
         <DialogDescription>
-          Updated automatically on {formatDayMonthYear(update?.renewedAt)}
+          Updated automatically on {formatDate(update?.renewedAt)}
         </DialogDescription>
       </DialogHeader>
       {update && <MerchantAiNoticeUpdateDetails update={update} onFollow={onClose} />}

@@ -38,7 +38,7 @@ export function lookChanges(look: PortalReview['look']): readonly LookLine[] {
     ...(wordmark
       ? [
           {
-            field: 'Wordmark',
+            field: 'Short name at the top',
             live: wordmark.live ?? NO_WORDMARK,
             draft: wordmark.draft ?? NO_WORDMARK,
             isColor: false,

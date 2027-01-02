@@ -280,10 +280,10 @@ export const MakeLiveAgainOpen: Story = {
     const confirmation = within(
       canvas.getByRole('region', { name: 'Make version 4 live again?' }),
     )
-    await expect(confirmation.getByText('Linktree')).toBeInTheDocument()
+    await expect(confirmation.getByText('Customer links')).toBeInTheDocument()
     await expect(confirmation.getByText(/‘Getting here’ goes away/)).toBeInTheDocument()
     await expect(
-      confirmation.getByText(/goes away; German guests see English/),
+      confirmation.getByText(/goes away; German customers see English/),
     ).toBeInTheDocument()
     await expect(confirmation.getByText('Printed codes keep working')).toBeInTheDocument()
     await expect(
@@ -498,13 +498,14 @@ export const ViewVersionWithPage: Story = {
   play: async () => {
     const dialog = within(await within(document.body).findByRole('dialog'))
     await expect(
-      await dialog.findByRole('region', { name: 'Version 4 as guests see it' }),
+      await dialog.findByRole('region', { name: 'Version 4 as customers see it' }),
     ).toBeInTheDocument()
     await expect(
       await dialog.findByRole(
         'region',
         {
-          name: (name: string) => name.startsWith('Preview of the guest page: Version 4'),
+          name: (name: string) =>
+            name.startsWith('Preview of the customer page: Version 4'),
         },
         { timeout: 10_000 },
       ),

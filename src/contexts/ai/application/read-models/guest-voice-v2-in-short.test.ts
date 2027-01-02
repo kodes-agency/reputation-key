@@ -22,14 +22,14 @@ it('uses thing-only praise names and preserves manager names in summaries', () =
     review(n, { mentions: [mention({ polarity: 'positive', cause: 'comfortable' })] }),
   )
   expect(assembleGuestVoiceV2(input(current)).read.inShort[0]?.text).toBe(
-    'Room is what guests praise most: 3 of 3 reviews.',
+    'Room is what customers praise most: 3 of 3 reviews.',
   )
   const renamed = new Map(
     [...groups].map(([id, g]) => [id, { ...g, displayName: 'Our ROOM' }]),
   )
   expect(
     assembleGuestVoiceV2(input(current, { groups: renamed })).read.inShort[0]?.text,
-  ).toBe('Our ROOM is what guests praise most: 3 of 3 reviews.')
+  ).toBe('Our ROOM is what customers praise most: 3 of 3 reviews.')
 })
 
 it('keeps change summaries thing-only while ranked titles include the cause', () => {
@@ -110,7 +110,7 @@ it('names the issue as its manager did, in the line and its label', () => {
       issueId: ISSUE,
       topic: 'cleanliness',
       label: { text: 'Our ROOM', source: 'manager' },
-      text: 'Our ROOM is what guests praise most: 3 of 3 assessed reviews.',
+      text: 'Our ROOM is what customers praise most: 3 of 3 assessed reviews.',
     },
   ])
 })

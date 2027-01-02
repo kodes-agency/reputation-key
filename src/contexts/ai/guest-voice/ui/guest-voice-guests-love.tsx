@@ -61,7 +61,7 @@ export function GuestVoiceGuestsLove({ read }: Readonly<{ read: GuestVoiceFullRe
       hint={withProvisional(
         read.coverage.selected,
         guestsLove.length
-          ? 'Keep these going, and thank guests for them in your replies.'
+          ? 'Keep these going, and thank customers for them in your replies.'
           : undefined,
       )}
       tone={guestsLove.length ? 'positive' : 'neutral'}
@@ -82,7 +82,7 @@ export function GuestVoiceGuestsLove({ read }: Readonly<{ read: GuestVoiceFullRe
       ) : null}
       <GuestVoiceOverflow
         count={read.remainingCounts.guestsLove}
-        noun={['thing guests love', 'things guests love']}
+        noun={['thing customers love', 'things customers love']}
       />
       {staffPraise ? (
         <p className="border-t py-3 text-sm text-muted-foreground">

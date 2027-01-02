@@ -23,8 +23,8 @@ export const renderReviewUpdated = (p: NotificationPayload): RendererCopy => ({
   title: `Review ${p.lowRating === true ? 'edited to a low rating' : 'updated'}${atProperty(p)}`,
   body: sentence(
     p.lowRating === true
-      ? 'The guest changed their review, and it is now at or below the rating you asked to hear about.'
-      : 'The guest changed their review.',
+      ? 'The customer changed their review, and it is now at or below the rating you asked to hear about.'
+      : 'The customer changed their review.',
     'Open it to check the latest details.',
   ),
   actionLabel: 'Review update',
@@ -37,7 +37,7 @@ export const renderReviewUpdated = (p: NotificationPayload): RendererCopy => ({
 // Always feedback, even when the item lookup failed and left no platform.
 // Its rating is RepKey's own (the Portal collected it), so it is shown.
 export const renderFeedbackCreated = (p: NotificationPayload): RendererCopy => ({
-  title: `${p.lowRating === true ? 'Low-rated' : 'New'} guest feedback${atProperty(p)}`,
+  title: `${p.lowRating === true ? 'Low-rated' : 'New'} customer feedback${atProperty(p)}`,
   body: sentence(
     p.lowRating === true ? LOW_RATING_REASON : '',
     'Open it to read the feedback.',

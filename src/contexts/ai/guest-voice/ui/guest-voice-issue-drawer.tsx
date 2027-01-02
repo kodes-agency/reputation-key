@@ -107,7 +107,7 @@ function GuestVoiceDrawerHeader({
         {topicPeriod
           ? windowDates(topicPeriod.startLocalDate, topicPeriod.endLocalDate)
           : drawer?.kind === 'concern'
-            ? 'Serious report from guests'
+            ? 'Serious report from customers'
             : 'Counts and examples from this period'}
       </SheetDescription>
       {drawer && !topicPeriod ? (

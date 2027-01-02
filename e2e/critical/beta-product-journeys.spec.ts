@@ -508,7 +508,7 @@ test.describe('Critical: beta-local-1 product journeys', () => {
     await page.goto(`/properties/${propertyId}/portals/${spa.id}?tab=page&section=look`)
     await waitForHydration(page)
     await expect(
-      page.getByRole('button', { name: /use the property.s colours/i }),
+      page.getByRole('button', { name: /use the property.s colors/i }),
     ).toBeVisible()
     await expect(
       page.getByRole('button', { name: /use the property.s name and logo/i }),
@@ -519,7 +519,7 @@ test.describe('Critical: beta-local-1 product journeys', () => {
     )
     await waitForHydration(page)
     await expect(
-      page.getByRole('button', { name: /set colours for this portal/i }),
+      page.getByRole('button', { name: /set colors for this portal/i }),
     ).toBeVisible()
 
     // Publishing Spa puts its own look live; Reception's page is untouched.
@@ -549,7 +549,7 @@ test.describe('Critical: beta-local-1 product journeys', () => {
     await expect(
       page.getByRole('heading', { name: 'Portals using this look' }),
     ).toBeVisible()
-    await expect(page.getByText('Own colours', { exact: true }).first()).toBeVisible()
+    await expect(page.getByText('Own colors', { exact: true }).first()).toBeVisible()
     await expect(
       page.getByText('Own name and logo', { exact: true }).first(),
     ).toBeVisible()
@@ -562,7 +562,7 @@ test.describe('Critical: beta-local-1 product journeys', () => {
     expect(receptionAfter.field).not.toBe(receptionBefore.field)
     expect(await guestLookOf(page, spa.rawToken)).toEqual(spaLive)
 
-    // "Use the property's colours" and "... name and logo": Spa follows again, and
+    // "Use the property's colors" and "... name and logo": Spa follows again, and
     // once published it wears Reception's look.
     await callServerFn(page, {
       file: 'src/contexts/portal/server/portal-look.ts',

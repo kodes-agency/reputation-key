@@ -92,7 +92,7 @@ export function PortalLookPhotoBlock({
   return (
     <PortalLookBlock
       title="Photo"
-      hint="Fills the top of this portal’s page and tints its colour field."
+      hint="Fills the top of this portal’s page and tints its background color."
     >
       <div className="flex flex-wrap items-start gap-3">
         {view.mode === 'inherit' && propertyHero ? (
@@ -199,7 +199,7 @@ function NoPhotoNote() {
   return (
     <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted-foreground">
       <ImageOff className="size-4 shrink-0" aria-hidden />
-      No photo on this portal. Its pages use the colour field.
+      No photo on this portal. Its pages use the background color.
     </p>
   )
 }

@@ -181,15 +181,17 @@ export const PopoversOpenAndClose: Story = {
         within(document.body).queryByRole('dialog', { name: 'How we worked out 4.1' }),
       ).toBeNull(),
     )
-    await userEvent.click(dialog.getByRole('button', { name: 'Why every guest' }))
+    await userEvent.click(dialog.getByRole('button', { name: 'Why every customer' }))
     const ask = within(
-      await within(document.body).findByRole('dialog', { name: 'Why ask every guest' }),
+      await within(document.body).findByRole('dialog', {
+        name: 'Why ask every customer',
+      }),
     )
     await expect(ask.getByText(PLAN_POLICY_LINE)).toBeVisible()
     await userEvent.click(ask.getByRole('button', { name: 'Close' }))
     await waitFor(() =>
       expect(
-        within(document.body).queryByRole('dialog', { name: 'Why ask every guest' }),
+        within(document.body).queryByRole('dialog', { name: 'Why ask every customer' }),
       ).toBeNull(),
     )
   },

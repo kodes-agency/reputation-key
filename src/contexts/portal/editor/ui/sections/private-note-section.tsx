@@ -8,7 +8,7 @@ export function PrivateNoteSection({ resources, canEdit }: PortalEditorSectionPr
       section="private-note"
       description={
         resources.portal.skipPrivateRating
-          ? 'Guests go straight to Google. To offer a private note, turn on private ratings in Rating & Google.'
+          ? 'Customers go straight to Google. To offer a private note, turn on private ratings in Rating & Google.'
           : 'Choose when to offer a private note to the team.'
       }
     >

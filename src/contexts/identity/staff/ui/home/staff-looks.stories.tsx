@@ -120,12 +120,12 @@ function retainedCheck(message: string): Story {
     },
     play: async ({ canvasElement }) => {
       const canvas = within(canvasElement)
-      const image = await canvas.findByRole('img', { name: 'Code for guests to scan' })
+      const image = await canvas.findByRole('img', { name: 'Code for customers to scan' })
       const first = image.getAttribute('src')
       await userEvent.click(canvas.getByRole('tab', { name: 'My results' }))
       await userEvent.click(canvas.getByRole('tab', { name: 'Code' }))
       await expect(
-        canvas.getByRole('img', { name: 'Code for guests to scan' }),
+        canvas.getByRole('img', { name: 'Code for customers to scan' }),
       ).toHaveAttribute('src', first)
     },
   }
@@ -136,7 +136,7 @@ export const RateLimitedKept: Story = retainedCheck(
 )
 const landscape: Story['play'] = async ({ canvasElement }) => {
   const canvas = within(canvasElement)
-  const image = await canvas.findByRole('img', { name: 'Code for guests to scan' })
+  const image = await canvas.findByRole('img', { name: 'Code for customers to scan' })
   const box = image.getBoundingClientRect()
   await expect(box.width).toBeCloseTo(box.height, 0)
   await expect(box.width).toBeGreaterThan(200)

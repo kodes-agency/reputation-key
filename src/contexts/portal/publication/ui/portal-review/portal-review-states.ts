@@ -1,6 +1,6 @@
-// The words of the "See every guest state" row on the review page.
+// The words of the "See every customer view" row on the review page.
 
-/** The line beside "See every guest state". */
+/** The line beside "See every customer view". */
 export const describeStatesSummary = (
   languageCount: number,
   skipPrivateRating = false,

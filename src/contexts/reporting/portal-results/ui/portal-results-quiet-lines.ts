@@ -35,8 +35,8 @@ function languageLine(data: PortalAnalyticsData): string | null {
   const [first, second] = rows
   if (!first) return null
   return second
-    ? `Guests who rated read the page mostly in ${name(first.key)} (${first.percent}%), then ${name(second.key)} (${second.percent}%).`
-    : `Guests who rated read the page in ${name(first.key)}.`
+    ? `Customers who rated read the page mostly in ${name(first.key)} (${first.percent}%), then ${name(second.key)} (${second.percent}%).`
+    : `Customers who rated read the page in ${name(first.key)}.`
 }
 function hourLabel(hour: number) {
   return `${hour % 12 || 12} ${hour < 12 ? 'am' : 'pm'}`

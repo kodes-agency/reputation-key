@@ -81,7 +81,7 @@ describe('summarizePortalEditorSections', () => {
   it('names the tiles guests cannot see, in the words the links list uses', () => {
     expect(
       summarizePortalEditorSections({ ...base, hiddenLinkCount: 1 }).linktree.text,
-    ).toBe('4 links · 1 hidden from guests')
+    ).toBe('4 links · 1 hidden from customers')
     expect(
       summarizePortalEditorSections({ ...base, hiddenLinkCount: 0 }).linktree.text,
     ).toBe('4 links')
@@ -147,16 +147,16 @@ describe('the Look line', () => {
 
   it('names what a portal owns, one group or two', () => {
     expect(lookSummaryOf(sources({ photo: 'portal' }))).toBe('Own photo')
-    expect(lookSummaryOf(sources({ colours: 'portal' }))).toBe('Own colours')
+    expect(lookSummaryOf(sources({ colours: 'portal' }))).toBe('Own colors')
     expect(lookSummaryOf(sources({ identity: 'portal' }))).toBe('Own name and logo')
     expect(lookSummaryOf(sources({ photo: 'portal', colours: 'portal' }))).toBe(
-      'Own photo and colours',
+      'Own photo and colors',
     )
     expect(lookSummaryOf(sources({ photo: 'portal', identity: 'portal' }))).toBe(
       'Own photo, name and logo',
     )
     expect(lookSummaryOf(sources({ colours: 'portal', identity: 'portal' }))).toBe(
-      'Own colours, name and logo',
+      'Own colors, name and logo',
     )
   })
 
@@ -173,7 +173,7 @@ describe('the Look line', () => {
   it('says a portal told to go without a photo has none, and what else it owns', () => {
     expect(lookSummaryOf(sources({ photo: 'none' }))).toBe('No photo')
     expect(lookSummaryOf(sources({ photo: 'none', colours: 'portal' }))).toBe(
-      'No photo, own colours',
+      'No photo, own colors',
     )
     expect(lookSummaryOf(sources({ photo: 'none', identity: 'portal' }))).toBe(
       'No photo, own name and logo',
@@ -185,7 +185,7 @@ describe('the Look line', () => {
       ...base,
       lookSources: sources({ photo: 'portal', colours: 'portal' }),
     }).look.text
-    expect(line).toBe('Own photo and colours')
+    expect(line).toBe('Own photo and colors')
   })
 })
 

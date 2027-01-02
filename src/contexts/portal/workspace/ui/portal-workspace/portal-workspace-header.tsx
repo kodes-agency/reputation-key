@@ -154,7 +154,7 @@ export function PortalWorkspaceHeader(props: PortalWorkspaceHeaderProps) {
         </div>
         {props.publicName ? (
           <p className={cn('text-xs text-muted-foreground', phoneLine)}>
-            Guests see: {props.publicName}
+            Customers see: {props.publicName}
           </p>
         ) : null}
         <p className="hidden truncate text-xs text-muted-foreground sm:block">

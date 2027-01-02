@@ -137,6 +137,7 @@ export const Open: Story = {
       await expect(sheet.getByRole('radiogroup', { name })).toBeVisible()
     }
     await expect(sheet.getByRole('button', { name: 'Show 18 results' })).toBeVisible()
+    await expect(sheet.getByText('Choices apply to the list right away.')).toBeVisible()
     await expect(sheet.getByRole('button', { name: 'Clear filters' })).toBeDisabled()
     // Newest is the resting sort, so it is the one checked choice in its group.
     await expect(sheet.getByRole('radio', { name: 'Newest' })).toBeChecked()

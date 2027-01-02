@@ -126,7 +126,7 @@ describe('printLookFacts', () => {
 
   it('gives the other look how many it fits and what it costs', () => {
     expect(printLookFacts('immersive', { ...tent, look: 'paper' })).toBe(
-      'Your photo, like your guest page. 2 tents a sheet, more toner.',
+      'Your photo, like your customer page. 2 tents a sheet, more toner.',
     )
     expect(
       printLookFacts('paper', { ...tent, piece: 'counter', look: 'immersive' }),
@@ -141,7 +141,7 @@ describe('printLookFacts', () => {
         orientation: 'upright',
         look: 'immersive',
       }),
-    ).toBe('Your photo, like your guest page. 2 cards a sheet, 6 cuts, more toner.')
+    ).toBe('Your photo, like your customer page. 2 cards a sheet, 6 cuts, more toner.')
   })
 })
 
@@ -170,7 +170,7 @@ describe('printLookFacts for a print shop', () => {
   it('says what each look prints, and nothing about sheets, cuts or toner', () => {
     expect(printLookFacts('paper', shop)).toBe('White, little ink.')
     expect(printLookFacts('immersive', shop)).toBe(
-      'Your photo, like your guest page, to the edge of the card.',
+      'Your photo, like your customer page, to the edge of the card.',
     )
     for (const look of ['paper', 'immersive'] as const) {
       expect(printLookFacts(look, shop)).not.toMatch(/sheet|cuts|toner/u)

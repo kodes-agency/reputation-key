@@ -191,7 +191,7 @@ export function useMemberActions(keepAccessEditor: boolean, invitations: Invitat
     },
   })
   const cancelMutation = useActionMutation(cancelInvitation, {
-    successMessage: 'Invitation cancelled',
+    successMessage: 'Invitation canceled',
     invalidateKeys: [identityKeys.members(), identityKeys.invitations()],
     onSuccess: (_, { data }) =>
       forgetInvitation(

@@ -282,14 +282,14 @@ describe('howItCountsWords', () => {
 
   it('How this goal counts has a scans version', () => {
     expect(howItCountsWords('portal_rating_count', 'Europe/Sofia')).toBe(
-      'Counts the 1–5 star private ratings guests give at any of your portals. Low and high ratings count the same. Months follow Sofia time, from the 1st to the last day. A month’s result arrives about a day after it ends. If a guest corrects or withdraws a rating, the month updates.',
+      'Counts the 1–5 star private ratings customers give at any of your portals. Low and high ratings count the same. Months follow Sofia time, from the 1st to the last day. A month’s result arrives about a day after it ends. If a customer corrects or withdraws a rating, the month updates.',
     )
     // A goal for one portal counts the ratings at its portal.
     expect(howItCountsWords('portal_rating_count', 'Europe/Sofia', 'Reception')).toMatch(
-      /^Counts the 1–5 star private ratings guests give at Reception\. /,
+      /^Counts the 1–5 star private ratings customers give at Reception\. /,
     )
     expect(howItCountsWords('qualified_scans', 'Europe/Sofia')).toBe(
-      'Counts guests who open a portal from its code. The same visit counts once per portal in any 24 hours. Bots don’t count. Months follow Sofia time, from the 1st to the last day. A month’s result arrives about a day after it ends.',
+      'Counts customers who open a portal from its code. The same visit counts once per portal in any 24 hours. Bots don’t count. Months follow Sofia time, from the 1st to the last day. A month’s result arrives about a day after it ends.',
     )
   })
 })

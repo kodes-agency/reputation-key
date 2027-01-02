@@ -54,7 +54,7 @@ function LanguageChip({
       {GUEST_LOCALE_METADATA[locale].nativeName}
       {fallback ? (
         <span aria-hidden="true" className="text-xs font-normal text-muted-foreground">
-          Fallback
+          Main language
         </span>
       ) : null}
     </button>

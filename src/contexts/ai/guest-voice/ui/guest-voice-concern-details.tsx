@@ -24,7 +24,7 @@ export function GuestVoiceConcernDetails({
         {lastReportedText(drawer.lastReportedLocalDate)}
       </p>
       <p className="text-sm text-negative">
-        A guest report, not a verified finding. It does not establish a cause.
+        A customer report, not a verified finding. It does not establish a cause.
       </p>
       {drawer.issueName ? (
         <p className="text-sm">

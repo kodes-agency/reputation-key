@@ -170,7 +170,8 @@ Add portals (one `movePortalToGroup` per Portal) and Rename write through the sa
 commands; the group's head in the Portals overview links to the page. A group with no
 Portal keeps its head in the overview, so it stays reachable.
 
-The link section of the guest page is the **Linktree**. Its working model is
+The link section of the guest page is the **Linktree** in code and in the domain;
+screens, notices and errors say "Customer links". Its working model is
 `portal_link_texts` (one label and optional line per link and language), a title
 per language in `portal_localized_overrides.linktree_title` (null means the
 language pack's default, "Useful links") and `portals.linktree_enabled`. The texts are
@@ -243,7 +244,7 @@ same arithmetic the guest resolver uses). A Property with no Brand Profile is as
 set its public display name first. The page autosaves, so an edit is a draft until each
 live Portal that follows it is published again. The page describes itself as the look
 every Portal at the Property starts with. Its "Portals using this look" rail shows, for
-each Portal, text chips for the groups it owns ("Own photo", "Own colours", "Own name
+each Portal, text chips for the groups it owns ("Own photo", "Own colors", "Own name
 and logo", "Own layout", "Own question"), groups the Portals that own all five
 under "With their own look", links each to Appearance, and counts only followers
 in its status line. The phone
@@ -722,7 +723,8 @@ including the token's grace end. It is scoped like
 `listPortals` (`portal.read`, assigned Properties) and carries no content.
 
 `getPortalLanguageCoverage` is the read behind the editor's Languages section. For each
-language a Portal offers (the fallback language first) it counts the wording guests read
+language a Portal offers (the fallback language first; screens call it "Main
+language") it counts the wording guests read
 that is written and names what is missing: a title and a description and one label per
 link. A title or description counts as written only when the Property has wording (a content
 row) for that language, the Portal's own override then taking the place of it, so an override
@@ -741,7 +743,7 @@ tell which link it is, and nothing else; nothing is stored for it. Managers add 
 languages that are offered and have a generation 2 guest copy pack, and a language change
 goes through the languages intent. The fallback language is never removed;
 another one has to become the fallback first. There are no AI controls: the wording is
-written by hand in the Welcome and Linktree sections.
+written by hand in the Welcome and Customer links sections.
 
 "Download again" (ADR 0064) is optional and off until `PORTAL_ADDRESS_ENCRYPTION_KEYS`
 is set. With a keyring, issue and replace seal the raw address
@@ -935,9 +937,9 @@ Review & publish reads through `getPortalReview` (`portal.read`, writes nothing)
 The single-Portal page requests `includePreview` so the phones, language counts
 and publication digest use the same saved working copy. Review and publication
 use the same verified Google destination. Links without approved addresses stay
-outside the snapshot and digest. When guest links are on, Review and batch
+outside the snapshot and digest. When customer links are on, Review and batch
 publishing warn about those links. Portal managers can enter approved addresses
-in Guest links and publish to include them. For a personal Portal, Review applies
+in Customer links and publish to include them. For a personal Portal, Review applies
 publication's staff name check, including the inherited wordmark exemption. A
 match blocks publishing, names the affected field and hides the draft preview
 and matching wording.

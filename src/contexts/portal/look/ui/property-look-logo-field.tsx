@@ -33,12 +33,12 @@ export type PropertyLookLogoControls = Readonly<{
   }>
 }>
 
-const REPLACES_EVERY_PAGE = 'It replaces the wordmark on every guest page.'
+const REPLACES_EVERY_PAGE = 'It replaces the short name on every customer page.'
 
 const LOGO_REMOVAL = {
   title: 'Remove the logo?',
   description:
-    'Pages will show the wordmark again. You’ll need the file again to put the logo back.',
+    'Pages will show the short name again. You’ll need the file again to put the logo back.',
   confirmLabel: 'Remove logo',
   cancelLabel: 'Keep logo',
 } as const

@@ -4,7 +4,7 @@ import { Input } from '#/components/ui/input'
 import type { PortalNewField } from './portal-new-types'
 
 const NAME_HINT =
-  'Only your team sees this name, for example Front desk, Terrace or Checkout. Guests see the welcome line you write next.'
+  'Only your team sees this name, for example Front desk, Terrace or Checkout. Customers see the welcome line you write next.'
 
 export function PortalNewNameField({
   field,

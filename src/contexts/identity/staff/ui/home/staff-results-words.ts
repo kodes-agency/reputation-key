@@ -16,11 +16,11 @@ const counted = (count: number, one: string, many: string) =>
 
 export const staffScansQuestion = (period: StaffPeriod) =>
   period === 'last_month'
-    ? 'Did guests scan your code?'
-    : 'Are guests scanning your code?'
+    ? 'Did customers scan your code?'
+    : 'Are customers scanning your code?'
 
 export function staffScansAnswer(scans: number, period: StaffPeriod) {
-  if (scans > 0) return `Yes, ${counted(scans, 'guest', 'guests')} ${WHEN[period]}`
+  if (scans > 0) return `Yes, ${counted(scans, 'customer', 'customers')} ${WHEN[period]}`
   return period === 'last_month' ? 'None last month' : `Not yet ${WHEN[period]}`
 }
 

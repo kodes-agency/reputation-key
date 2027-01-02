@@ -76,7 +76,7 @@ const configurableRowRefusal = (
     return notificationError(
       'invalid_input',
       input.category === 'guest_voice'
-        ? 'Guest voice email is sent on its Monday morning'
+        ? 'Customer voice email is sent on its Monday morning'
         : 'Goal email is sent once a day',
     )
   }

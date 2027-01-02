@@ -324,7 +324,7 @@ export const StaffProblem320: Story = {
   play: async ({ canvasElement }) => {
     const ui = await loadedStaffCard(canvasElement, 'Ana Jones')
     const card = ui.card.getBoundingClientRect()
-    const reason = within(ui.card).getByText(/Write this property’s guest title/u)
+    const reason = within(ui.card).getByText(/Write this property’s customer title/u)
     expect(textBox(reason).right).toBeLessThan(card.right)
   },
 }
@@ -337,18 +337,18 @@ export const UpdateGuestPages: Story = {
     const update = await ui.findByRole('button', { name: 'Update' })
     await expect(update).toBeDisabled()
     await userEvent.click(
-      ui.getByRole('combobox', { name: 'Guests see the same page as' }),
+      ui.getByRole('combobox', { name: 'Customers see the same page as' }),
     )
     await userEvent.click(await page.findByRole('option', { name: 'Reception' }))
     await userEvent.click(update)
     const confirm = await page.findByRole('alertdialog')
-    await expect(confirm).toHaveTextContent('Update guest page?')
+    await expect(confirm).toHaveTextContent('Update customer page?')
     await expect(confirm).toHaveTextContent(
       "Reception's wording, links and look replace theirs and go live now.",
     )
     await expect(confirm).toHaveTextContent('is overwritten')
     await userEvent.click(within(confirm).getByRole('button', { name: 'Update' }))
-    await expect(await ui.findByText('1 guest page updated.')).toBeVisible()
+    await expect(await ui.findByText('1 customer page updated.')).toBeVisible()
   },
 }
 

@@ -244,7 +244,7 @@ const capitalised = (word: string) => word.charAt(0).toUpperCase() + word.slice(
 
 const PRESSURE_NOTE: PrintWarningNote = {
   title: 'Google does not allow pressure or requests to name staff',
-  body: 'Ask every guest the same way, with nothing they have to do or say.',
+  body: 'Ask every customer the same way, with nothing they have to do or say.',
   offersDefault: true,
   offersKeep: true,
 }
@@ -261,8 +261,8 @@ export function printWarningNote(warning: PrintWordsWarning): PrintWarningNote {
       }
     case 'mood':
       return {
-        title: `“${capitalised(warning.word)}” asks only happy guests`,
-        body: 'Google does not allow cards that ask only for good reviews. Cards that ask every guest the same way are safest.',
+        title: `“${capitalised(warning.word)}” asks only happy customers`,
+        body: 'Google does not allow cards that ask only for good reviews. Cards that ask every customer the same way are safest.',
         offersDefault: true,
         offersKeep: true,
       }
@@ -270,8 +270,9 @@ export function printWarningNote(warning: PrintWordsWarning): PrintWarningNote {
       return PRESSURE_NOTE
     case 'privacy':
       return {
-        title: 'Words about privacy can read as steering unhappy guests away from Google',
-        body: 'Cards that ask every guest the same way are safest.',
+        title:
+          'Words about privacy can read as steering unhappy customers away from Google',
+        body: 'Cards that ask every customer the same way are safest.',
         offersDefault: true,
         offersKeep: true,
       }

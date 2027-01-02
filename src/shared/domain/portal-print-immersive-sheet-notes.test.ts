@@ -127,18 +127,18 @@ describe('the Immersive notes’ copy', () => {
     return printSheetNotes(sheet, tilePt ?? tileOf(sheet)).map((n) => n.text)
   }
 
-  it('asks the Letter Counter card for Actual size and says the colour runs past each edge', () => {
+  it('asks the Letter Counter card for Actual size and says the color runs past each edge', () => {
     expect(textsOf('counter', 'upright', 'letter')).toEqual([
-      'Print at Actual size (100%): each cream code square measures 1.5 in (3.8 cm). Cut on the crop marks: the colour runs 1/8 in past each edge, so a cut that wanders does not show white.',
+      'Print at Actual size (100%): each cream code square measures 1.5 in (3.8 cm). Cut on the crop marks: the color runs 1/8 in past each edge, so a cut that wanders does not show white.',
     ])
     expect(textsOf('counter', 'wide', 'letter')[0]).toContain(
-      'the colour runs 1/8 in past each edge.',
+      'the color runs 1/8 in past each edge.',
     )
   })
 
   it('says 3 mm on A4', () => {
     expect(textsOf('counter', 'upright', 'a4')[0]).toBe(
-      'Print at Actual size (100%): each cream code square measures 38 mm. Cut on the crop marks: the colour runs 3 mm past each edge.',
+      'Print at Actual size (100%): each cream code square measures 38 mm. Cut on the crop marks: the color runs 3 mm past each edge.',
     )
   })
 

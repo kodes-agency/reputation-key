@@ -82,7 +82,7 @@ export function StaffAddDialog({
         ) : (
           <>
             <p>
-              Guest pages are unavailable. Ask an account admin to check access before
+              Customer pages are unavailable. Ask an account admin to check access before
               adding staff.
             </p>
             <DialogFooter>

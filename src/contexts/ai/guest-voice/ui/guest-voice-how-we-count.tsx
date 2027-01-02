@@ -26,12 +26,12 @@ export function GuestVoiceHowWeCount({
           <SectionTitle>How we count</SectionTitle>
           <GuestVoiceBasis read={read} range={range} />
           <p>
-            Every count is of distinct Google reviews, not of people: one guest can leave
-            more than one review. A review that mentions something several times counts
-            once for it.
+            Every count is of distinct Google reviews, not of people: one customer can
+            leave more than one review. A review that mentions something several times
+            counts once for it.
           </p>
           <p>
-            A review can praise one thing and criticise another, so it can count on both
+            A review can praise one thing and criticize another, so it can count on both
             sides. Mixed and neutral reviews stay in a topic’s total.
           </p>
           <p>

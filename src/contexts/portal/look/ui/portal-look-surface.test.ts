@@ -94,7 +94,7 @@ describe('the words', () => {
     expect(lookFactsOf(sources({ photo: 'portal' }))).toEqual([
       { term: 'Layout', value: 'The property’s' },
       { term: 'Photo', value: 'This portal’s own' },
-      { term: 'Colours', value: 'The property’s' },
+      { term: 'Colors', value: 'The property’s' },
       { term: 'Name and logo', value: 'The property’s' },
       { term: 'Rating question', value: 'The property’s' },
     ])
@@ -103,7 +103,7 @@ describe('the words', () => {
     ).toEqual([
       { term: 'Layout', value: 'The property’s' },
       { term: 'Photo', value: 'None on this portal' },
-      { term: 'Colours', value: 'The property’s' },
+      { term: 'Colors', value: 'The property’s' },
       { term: 'Name and logo', value: 'This portal’s own' },
       { term: 'Rating question', value: 'This portal’s own' },
     ])
@@ -134,7 +134,7 @@ describe('the words', () => {
     expect(lookIntroOf('Spa', PROPERTY_LOOK_SOURCES)).toEqual({
       before: 'Spa uses ',
       after:
-        '. Give it its own layout, photo, colours or branding. Changes are drafts until you publish Spa.',
+        '. Give it its own layout, photo, colors or branding. Changes are drafts until you publish Spa.',
     })
   })
 

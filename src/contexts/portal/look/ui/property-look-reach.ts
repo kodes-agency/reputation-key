@@ -49,7 +49,7 @@ export function ownChipsOf(sources: PortalLookSources): readonly string[] {
     if (part === 'layout') return 'Own layout'
     if (part === 'question') return 'Own question'
     if (part === 'photo') return sources.photo === 'none' ? 'No photo' : 'Own photo'
-    return part === 'colours' ? 'Own colours' : 'Own name and logo'
+    return part === 'colours' ? 'Own colors' : 'Own name and logo'
   })
 }
 
@@ -66,7 +66,7 @@ const PART_NOUN: Readonly<Record<LookPart, string>> = {
   layout: 'layout',
   question: 'rating question',
   photo: 'photo',
-  colours: 'colours',
+  colours: 'colors',
   identity: 'name and logo',
 }
 
@@ -135,6 +135,6 @@ export function offersLookEdit(
 /** The page's one sentence of purpose: the look every portal starts with once portals can have their own. */
 export function describeLookHeader(propertyName: string, ownLook: boolean): string {
   return ownLook
-    ? `The look every portal at ${propertyName} starts with. Portals can use their own layout, photo, colours, branding or rating question.`
+    ? `The look every portal at ${propertyName} starts with. Portals can use their own layout, photo, colors, branding or rating question.`
     : `How every portal at ${propertyName} looks. Portal wording and links stay per portal.`
 }

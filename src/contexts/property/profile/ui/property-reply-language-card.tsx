@@ -10,16 +10,8 @@ import {
   CardTitle,
 } from '#/components/ui/card'
 import { FieldGroup } from '#/components/ui/field'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '#/components/ui/select'
 import { FormActions } from '#/components/forms/form-actions'
-import { describedByOf, FormFieldFrame } from '#/components/forms/form-field-frame'
+import { FormSelectField } from '#/components/forms/form-select-field'
 import { submitHandler } from '#/components/forms/form-submit'
 import { SubmitButton } from '#/components/forms/submit-button'
 import type { Action } from '#/components/hooks/use-action'
@@ -27,6 +19,11 @@ import { updatePropertyInputSchema } from '#/contexts/property/profile/contracts
 import { PROPERTY_REPLY_LANGUAGE_OPTIONS } from './property-reply-language-options'
 
 const UNCONFIGURED = '__not_configured__'
+const UNCONFIGURED_LABEL = 'Not configured'
+const CHOICES = [
+  { value: UNCONFIGURED, label: UNCONFIGURED_LABEL },
+  ...PROPERTY_REPLY_LANGUAGE_OPTIONS.map(({ tag, label }) => ({ value: tag, label })),
+]
 const DEFAULT_LANGUAGE_HELP =
   'This choice is explicit and is never inferred from the property country or timezone.'
 const replyLanguageFormSchema = updatePropertyInputSchema
@@ -73,12 +70,12 @@ export function PropertyReplyLanguageCard({ property, updateProperty }: Props) {
           <CardTitle as="h2">Reply language</CardTitle>
           <CardDescription>
             Default for public replies and AI drafts at {property.name}. Each review can
-            still use the guest&apos;s language instead.
+            still use the customer&apos;s language instead.
           </CardDescription>
           <CardAction>
             <StatusBadge
               tone={configuredLanguage ? 'positive' : 'neutral'}
-              label={configuredLanguage ? 'Configured' : 'Not configured'}
+              label={configuredLanguage ? 'Configured' : UNCONFIGURED_LABEL}
             />
           </CardAction>
         </CardHeader>
@@ -89,45 +86,21 @@ export function PropertyReplyLanguageCard({ property, updateProperty }: Props) {
               {(field) => {
                 const invalid = field.state.meta.isTouched && !field.state.meta.isValid
                 return (
-                  <FormFieldFrame
+                  <FormSelectField
                     id="property-reply-language"
                     label="Property default"
                     description={DEFAULT_LANGUAGE_HELP}
+                    options={CHOICES}
+                    value={field.state.value ?? UNCONFIGURED}
                     invalid={invalid}
-                    errors={invalid ? field.state.meta.errors : undefined}
-                  >
-                    <Select
-                      value={field.state.value ?? UNCONFIGURED}
-                      disabled={updateProperty.isPending}
-                      onValueChange={(value) =>
-                        field.handleChange(value === UNCONFIGURED ? null : value)
-                      }
-                    >
-                      <SelectTrigger
-                        id="property-reply-language"
-                        className="w-full max-w-md"
-                        aria-invalid={invalid}
-                        aria-describedby={describedByOf(
-                          'property-reply-language',
-                          DEFAULT_LANGUAGE_HELP,
-                          invalid,
-                        )}
-                        onBlur={field.handleBlur}
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          <SelectItem value={UNCONFIGURED}>Not configured</SelectItem>
-                          {PROPERTY_REPLY_LANGUAGE_OPTIONS.map((option) => (
-                            <SelectItem key={option.tag} value={option.tag}>
-                              {option.label}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
-                  </FormFieldFrame>
+                    errors={field.state.meta.errors}
+                    disabled={updateProperty.isPending}
+                    triggerClassName="max-w-md"
+                    onValueChange={(value) =>
+                      field.handleChange(value === UNCONFIGURED ? null : value)
+                    }
+                    onBlur={field.handleBlur}
+                  />
                 )
               }}
             </form.Field>

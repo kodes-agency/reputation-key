@@ -5,6 +5,7 @@
 // the arrow and the tint need both to agree (owner decision 4). Pure.
 import {
   compareKeyWords,
+  windowDays,
   windowWords,
   type CompareKeyWords,
 } from '#/shared/domain/period/compare-window-words'
@@ -64,14 +65,6 @@ export type VolumeBandView = Readonly<{
 
 const sum = (mix: StarMix): number => mix.reduce((total, count) => total + count, 0)
 
-function labelOf(bar: RatingsBar, referenceYear: number): string {
-  if (bar.unit === 'day') return dayText(bar.startLocalDate)
-  const withYear =
-    yearOf(bar.startLocalDate) !== referenceYear ||
-    yearOf(bar.endLocalDate) !== referenceYear
-  return windowWords(bar, withYear)
-}
-
 function axisLabelOf(bar: RatingsBar): string {
   if (bar.unit === 'day') return dayText(bar.startLocalDate)
   // A week over New Year would name its first year even when no year is asked for.
@@ -80,20 +73,39 @@ function axisLabelOf(bar: RatingsBar): string {
     : `${dayText(bar.startLocalDate)} – ${dayText(bar.endLocalDate)}`
 }
 
+// The header line states the years; a week needs its own only where the page spans
+// so long that the same days come round twice.
+function labelOf(bar: RatingsBar, yearsInLabels: boolean): string {
+  return yearsInLabels && bar.unit === 'week' ? windowWords(bar, true) : axisLabelOf(bar)
+}
+
+const LONGEST_YEAR_DAYS = 366
+
+function spansOverAYear({ current, comparison }: RatingsCheckIn['period']): boolean {
+  const windows = comparison === null ? [current] : [current, comparison]
+  // ISO dates sort in calendar order.
+  const dates = windows
+    .flatMap((window) => [window.startLocalDate, window.endLocalDate])
+    .sort()
+  const startLocalDate = dates[0] ?? current.startLocalDate
+  const endLocalDate = dates.at(-1) ?? current.endLocalDate
+  return windowDays({ startLocalDate, endLocalDate }) > LONGEST_YEAR_DAYS
+}
+
 function barOf(
   bar: RatingsBar,
   earlier: RatingsBar | null,
-  referenceYear: number,
+  yearsInLabels: boolean,
 ): VolumeBarView {
   const count = sum(bar.stars)
   const stars = bar.stars.reduce((total, n, index) => total + n * (index + 1), 0)
   return {
-    label: labelOf(bar, referenceYear),
+    label: labelOf(bar, yearsInLabels),
     axisLabel: axisLabelOf(bar),
     compared:
       earlier === null
         ? null
-        : { label: labelOf(earlier, referenceYear), count: sum(earlier.stars) },
+        : { label: labelOf(earlier, yearsInLabels), count: sum(earlier.stars) },
     startLocalDate: bar.startLocalDate,
     stars: bar.stars,
     count,
@@ -211,7 +223,11 @@ export function volumeBandView(report: RatingsCheckIn): VolumeBandView {
             kind: 'bars',
             unit: report.bars[0]?.unit ?? 'week',
             bars: report.bars.map((bar, index) =>
-              barOf(bar, report.comparisonBars?.[index] ?? null, referenceYear),
+              barOf(
+                bar,
+                report.comparisonBars?.[index] ?? null,
+                spansOverAYear(report.period),
+              ),
             ),
           },
   }

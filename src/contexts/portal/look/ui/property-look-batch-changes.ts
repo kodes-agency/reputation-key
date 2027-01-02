@@ -93,7 +93,7 @@ export function describeMix(mix: ChangeMix, mayBeMore: boolean): string | null {
   const others = describeOthers(mix, mayBeMore)
   if (mix.leavesEarlierDesign) {
     const move =
-      'Publishing moves guests to the new page design. You cannot restore the earlier design.'
+      'Publishing moves customers to the new page design. You cannot restore the earlier design.'
     if (others !== null) return `${move} It also publishes ${others}.`
     return mayBeMore ? `${move} It may also publish other edits.` : move
   }

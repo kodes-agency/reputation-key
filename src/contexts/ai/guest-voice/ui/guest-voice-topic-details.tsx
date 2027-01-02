@@ -193,11 +193,11 @@ export function GuestVoiceTopicDetails({
   } = drawer
   const complaintsFirst = a.unhappyReviewCount >= a.happyReviewCount
   const liked = (
-    <TopicCauses label="What guests liked" rows={drawer.likedCauses} sense="praise" />
+    <TopicCauses label="What customers liked" rows={drawer.likedCauses} sense="praise" />
   )
   const disliked = (
     <TopicCauses
-      label="What guests disliked"
+      label="What customers disliked"
       rows={drawer.dislikedCauses}
       sense="complaint"
     />

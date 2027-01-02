@@ -136,7 +136,7 @@ describe('resendInvitation', () => {
         (e: unknown) =>
           isIdentityError(e) &&
           e.code === 'invitation_not_found' &&
-          e.message === 'This invitation was already accepted or cancelled.',
+          e.message === 'This invitation was already accepted or canceled.',
       )
       expect(fixture.sendEmail).not.toHaveBeenCalled()
     },

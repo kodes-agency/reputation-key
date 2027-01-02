@@ -87,7 +87,7 @@ function signalLabel(html: string, text: string) {
   // The icon is matched up to its own closing tag only, so the label is never
   // read from an earlier span that holds another icon (the rating's star).
   const icon = '<svg\\b[^>]*>(?:(?!</svg>).)*</svg>'
-  const match = new RegExp(`<span class="([^"]*)">(${icon})?${text} ·</span>`).exec(html)
+  const match = new RegExp(`<span class="([^"]*)">(${icon})?${text} · </span>`).exec(html)
   if (match === null) throw new Error(`no "${text} ·" label in ${html}`)
   return { classes: match[1]!.split(/\s+/), icon: match[2] ?? null }
 }
@@ -197,7 +197,7 @@ describe('the fallback copy', () => {
     [
       'a plain row',
       makeItem({ snippet: null, contentAvailability: 'rating_only' }),
-      'Rating only — the guest left no text',
+      'Rating only',
     ],
     [
       'an urgent row',
@@ -298,7 +298,7 @@ describe('the kind of the row', () => {
 
   it('keeps the row’s spoken name as it was: the badge is a mark, not the name', () => {
     expect(renderRow(feedback())).toContain(
-      'aria-label="Open feedback from Guest feedback"',
+      'aria-label="Open feedback from Customer feedback"',
     )
   })
 })

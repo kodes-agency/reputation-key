@@ -118,7 +118,7 @@ export function FeedbackHandlingForm(props: Props) {
             rows={4}
             placeholder="Add context that will help other managers"
             disabled={props.mutation.isPending}
-            description="Only managers with access to this property can see this note. It is never shown to the guest."
+            description="Only managers with access to this property can see this note. It is never shown to the customer."
           />
         )}
       </form.Field>

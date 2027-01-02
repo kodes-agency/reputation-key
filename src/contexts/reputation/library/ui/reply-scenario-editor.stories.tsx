@@ -60,7 +60,7 @@ export const PrivacyLeavesNamesOut: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement)
-    await expect(canvas.getByText(/Privacy mode keeps guest names out/u)).toBeVisible()
+    await expect(canvas.getByText(/Privacy mode keeps customer names out/u)).toBeVisible()
     await expect(canvas.queryByText(/Hi Maya/u)).toBeNull()
     const languages = within(canvas.getByRole('radiogroup', { name: 'Show examples in' }))
     await userEvent.click(languages.getByRole('radio', { name: 'BG Bulgarian' }))

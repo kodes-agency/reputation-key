@@ -147,7 +147,7 @@ describe('the Monthly portal goal card, in words', () => {
 
   it('names the weeks nothing came in', () => {
     expect(nothingCountedWords(2)).toEqual({
-      text: 'No scans in the last 2 weeks. Check that each code is where guests can see it.',
+      text: 'No scans in the last 2 weeks. Check that each code is where customers can see it.',
       action: { kind: 'open_portals', label: 'Open portals' },
     })
   })

@@ -608,7 +608,7 @@ can see the link (Portal CONTEXT). When it is first asked for
 the Organization is told, once per site rather than per link, in
 `workflow_collaboration` (in the app by default, email off until the reader opts
 in; not urgent):
-"A Linktree link is waiting for approval". It is filed under the site
+"A customer link is waiting for approval". It is filed under the site
 (`resourceType: portal_destination`, the site's id) and decided by the role
 alone (`account_admin` audience), not by Property responsibility. An admin who
 asked for the site from the list is left out; so is the manager who asked,

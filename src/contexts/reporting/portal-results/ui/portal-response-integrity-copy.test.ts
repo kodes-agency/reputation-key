@@ -13,7 +13,7 @@ describe('portalResponseIntegrityCopy', () => {
     expect(copy).toBe(
       '2 portal responses are currently outside the private-rating figures while quality checks are resolved.',
     )
-    expect(copy.toLowerCase()).not.toContain('unique guest')
+    expect(copy.toLowerCase()).not.toContain('unique customer')
   })
 
   it('uses gentle singular and zero-result copy', () => {

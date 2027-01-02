@@ -134,7 +134,7 @@ export function printShopNote(print: PrintShopPrint, tilePt: number): string {
   const trim = printTrimLabel(print.piece, print.orientation, region)
   const bleed = BLEED[region]
   const ground =
-    print.look === 'immersive' ? 'the photo and colour run into it' : 'it is white'
+    print.look === 'immersive' ? 'the photo and color run into it' : 'it is white'
   const pages =
     print.backPage === true
       ? 'One card per page: the front on page 1, the back on page 2.'
@@ -148,7 +148,7 @@ export function printShopNote(print: PrintShopPrint, tilePt: number): string {
     `Trim ${trim} (TrimBox).`,
     `Bleed ${bleed} on every side (BleedBox ${pageSize(page)}); ${ground}.`,
     cropMarks,
-    'Colour: RGB; please convert to your press profile.',
+    'Color: RGB; please convert to your press profile.',
     `Print at 100%, no scaling: the cream code square measures ${printTileLabel(tilePt, region)}.`,
     `Stock: ${SHOP_STOCK[region]}, matte, ${printSides(print.backPage)}.`,
   ].join(' ')
@@ -174,7 +174,7 @@ export function printShopPageCaption(
   const { face } = page
   const margin = BLEED[face.region]
   const art =
-    face.look === 'immersive' ? 'The photo and colour run into it.' : 'It stays white.'
+    face.look === 'immersive' ? 'The photo and color run into it.' : 'It stays white.'
   const marks = page.cropMarks
     ? ' Crop marks stand just outside it, on the lines the card is cut along.'
     : ''

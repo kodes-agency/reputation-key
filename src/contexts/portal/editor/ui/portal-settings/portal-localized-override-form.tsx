@@ -66,7 +66,7 @@ export function PortalLocalizedOverrideForm({
               placeholder={titlePlaceholder}
               maxLength={120}
               readOnly={readOnly}
-              description={`The line guests read above ${propertyName ?? 'the property’s name'}, such as Spa reception.`}
+              description={`The line customers read above ${propertyName ?? 'the property’s name'}, such as Spa reception.`}
             />
           )}
         </form.Field>

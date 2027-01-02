@@ -48,7 +48,7 @@ describe('describeLinkApproval', () => {
         }),
         names,
       ),
-    ).toEqual({ tone: 'ok', text: 'Approved · recognised service' })
+    ).toEqual({ tone: 'ok', text: 'Approved · recognized service' })
   })
 
   it('says a phone number or an email address needs no approval, and names no one', () => {
@@ -61,7 +61,7 @@ describe('describeLinkApproval', () => {
         ),
       ).toEqual({
         tone: 'ok',
-        text: 'No approval needed · guests tap it to call or write',
+        text: 'No approval needed · customers tap it to call or write',
       })
     }
   })
@@ -93,7 +93,7 @@ describe('describeLinkApproval', () => {
 
   it('says why guests do not see a link in every warning', () => {
     for (const state of ['pending', 'disabled', 'quarantined', 'unclassified'] as const) {
-      expect(describeLinkApproval(destination(state), names).text).toMatch(/guests/u)
+      expect(describeLinkApproval(destination(state), names).text).toMatch(/customers/u)
     }
   })
 })
@@ -104,10 +104,10 @@ describe('describeHiddenFromGuests', () => {
   })
 
   it.each([
-    ['pending', 'Hidden from guests · waiting for approval'],
-    ['disabled', 'Hidden from guests · turned off'],
-    ['quarantined', 'Hidden from guests · held back for safety'],
-    ['unclassified', 'Hidden from guests · not checked'],
+    ['pending', 'Hidden from customers · waiting for approval'],
+    ['disabled', 'Hidden from customers · turned off'],
+    ['quarantined', 'Hidden from customers · held back for safety'],
+    ['unclassified', 'Hidden from customers · not checked'],
   ] as const)('names the reason for a %s tile', (state, marker) => {
     expect(describeHiddenFromGuests(destination(state))).toBe(marker)
   })
