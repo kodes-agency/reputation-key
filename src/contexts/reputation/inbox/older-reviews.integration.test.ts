@@ -18,7 +18,11 @@ import {
   type ReviewId,
 } from '#/shared/domain/ids'
 import type { AuthContext } from '#/shared/domain/auth-context'
-import { seedOrdinaryItem } from '#/shared/testing/restated-revision-fixtures'
+import {
+  excludeCycle,
+  seedOrdinaryItem,
+  seedRestatedRevisionItem,
+} from '#/shared/testing/restated-revision-fixtures'
 import type { InboxItem } from '../domain/inbox-types'
 import { inboxItemStatusChanged } from '../domain/inbox-events'
 import { createResponseTargetStore } from '../response-targets/store.server'
@@ -345,6 +349,24 @@ describe.sequential('Older rule: Reviews from before the day the Inbox starts', 
 
     expect(await listed('reply')).toEqual(['reopened'])
     expect(await listed('older')).toEqual(['firstCycle'])
+  })
+
+  it('takes a second cycle nobody caused for no new work', async () => {
+    const itemId = fixtureUuid(SCOPE, 'restated')
+    const review = { organizationId: ORG, propertyId: HOTEL, itemId }
+    await seedRestatedRevisionItem(pool, {
+      ...review,
+      reviewId: fixtureUuid(SCOPE, 'review:restated'),
+      outcome: 'open',
+    })
+    const { atHotel } = inboxCounts({})
+
+    // Unmarked, the cycle reads as a customer's edit.
+    expect([await atHotel('reply'), await atHotel('older')]).toEqual([1, 0])
+
+    await excludeCycle(pool, { ...review, cycleNumber: 2 })
+    expect([await atHotel('reply'), await atHotel('older')]).toEqual([0, 1])
+    expect(await waitingByPlace({})).toEqual(everywhere(0))
   })
 
   it('leaves private feedback of any age where it is', async () => {

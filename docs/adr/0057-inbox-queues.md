@@ -169,9 +169,11 @@ and open Reviews from before it are listed under "Older".
    than the moment the Inbox of its Property starts. AI has no part in it: a level
    it suggests is not read and changes nothing. A later cycle (the customer edited
    the Review, the reply is gone from Google, a manager reopened it) is new work
-   whatever its date, and private feedback is never older. No clock is read, so no
-   Review becomes older by waiting. A Review that reaches the app after the import
-   with a date from before the line is older too.
+   whatever its date, and private feedback is never older. One later cycle does not
+   count: a second cycle that began because Google sent the same Review in another
+   form. Nobody edited it, and `inbox_response_target_exclusions` names it. No clock
+   is read, so no Review becomes older by waiting. A Review that reaches the app after
+   the import with a date from before the line is older too.
 2. **One place, read only.** `olderReviewSql` (`src/shared/db/older-reviews.ts`) is
    the whole rule. It is applied when a list or a number is read: no item is closed
    or changed, nothing is stored on it and no history line is written. It is one

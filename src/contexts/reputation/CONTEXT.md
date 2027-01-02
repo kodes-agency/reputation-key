@@ -684,7 +684,8 @@ Each queue is a key in `INBOX_QUEUES` (`inbox/inbox-queues.contracts.ts`) that
 
 `src/shared/db/older-reviews.ts` is the one place of the rule for Older: an open Review
 in its first Handling Cycle, dated before the day its Property's Inbox starts, that
-nobody escalated or set to Urgent. `reply` and `open` leave these Reviews out;
+nobody escalated or set to Urgent. A second cycle that only Google's restatement of the
+Review opened (`inbox_response_target_exclusions`) counts as the first. `reply` and `open` leave these Reviews out;
 `mine` does not. All open narrowed to dates or to one issue shows every age
 (`showsEveryAge`), and a list asked for without a queue never splits. The rule is
 read, never stored (ADR 0057, amended 2027-01-02).
