@@ -31,6 +31,16 @@ hours. Do not rely on the server default: `pool-session-time-zone.integration.te
 connects with a daylight-saving default and writes across a change. A session
 opened outside the pool (a script's own `pg.Client`) keeps the server default.
 
+A column that holds an IANA timezone is a `timezoneColumn` (`columns.ts`). Node
+and Chrome list 18 zones under an old name (`Asia/Calcutta`) that a Debian
+PostgreSQL does not know, and `AT TIME ZONE` on one fails the whole query. The
+column writes and reads the modern name (`modernTimezone`), so no writer stores
+an old one and a row that still holds one is no change. Raw SQL sees the stored
+text: a raw read that hands the zone back to PostgreSQL converts it first. The
+two goal tables keep a plain column, because a month repeats the text of its
+version. `timezone-names.integration.test.ts` checks that the server knows every
+name the app offers.
+
 ## Database scope (row-security observe mode)
 
 Every unit of work carries a database scope: a tenant (`tenant-scope.server.ts`)

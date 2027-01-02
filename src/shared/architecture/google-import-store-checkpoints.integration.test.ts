@@ -316,6 +316,26 @@ describe('single-root Google import checkpoints (PostgreSQL)', () => {
     ).toBe('completed')
   }
 
+  it('keeps the modern name of a zone confirmed under its old one', async () => {
+    const f = current()
+    const { input } = await f.selection(1)
+    const [item] = input.items
+    if (item?.action !== 'create') throw new Error('Expected a location to import')
+
+    await f.commands().start(
+      {
+        ...input,
+        items: [{ ...item, profile: { ...item.profile, timezone: 'Asia/Calcutta' } }],
+      },
+      f.actor,
+    )
+
+    const stored = await db.execute(
+      sql`SELECT timezone FROM google_import_items WHERE organization_id = ${f.orgId}`,
+    )
+    expect(stored.rows).toEqual([{ timezone: 'Asia/Kolkata' }])
+  })
+
   it('retains all history when an early hundred finish, starting the one retention clock only at final completion', async () => {
     const f = current()
     const { importJobId, input, itemIds } = await start(205)

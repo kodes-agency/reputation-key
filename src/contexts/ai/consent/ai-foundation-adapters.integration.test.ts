@@ -148,6 +148,65 @@ describe('AI authorization and processing-profile adapters (real PostgreSQL)', (
     })
   })
 
+  describe('a zone stored under its old name', () => {
+    const scope = { organizationId: ORGANIZATION_ID, propertyId: PROPERTY_ID }
+    const storeTimezones = async (property: string, profile: string) => {
+      await db.execute(
+        sql`UPDATE properties SET timezone = ${property} WHERE id = ${PROPERTY_ID}`,
+      )
+      await db.execute(
+        sql`UPDATE ai_property_processing_profiles SET timezone = ${profile} WHERE property_id = ${PROPERTY_ID}`,
+      )
+    }
+
+    // A new profile version rebuilds the analysis and deletes reply drafts.
+    it.each([
+      ['Asia/Calcutta', 'Asia/Calcutta'],
+      ['Asia/Kolkata', 'Asia/Calcutta'],
+      ['Asia/Calcutta', 'Asia/Kolkata'],
+    ])(
+      'keeps the profile version when the Property holds %s and the profile %s',
+      async (property, profile) => {
+        const before = await profiles.readForAi(scope)
+        if (before.status !== 'available') throw new Error('Expected a profile')
+        await storeTimezones(property, profile)
+        const unchanged = {
+          status: 'available',
+          profile: {
+            timezone: 'Asia/Kolkata',
+            profileVersion: before.profile.profileVersion,
+          },
+        }
+
+        await expect(
+          profiles.readForAi({
+            ...scope,
+            expected: {
+              sourceEpoch: 2,
+              propertyProfileVersion: before.profile.profileVersion,
+              routingPolicyVersion: 1,
+            },
+          }),
+        ).resolves.toMatchObject(unchanged)
+        await expect(profiles.refreshForAi(scope)).resolves.toMatchObject(unchanged)
+      },
+    )
+
+    it('writes the modern name into a profile it refreshes', async () => {
+      await storeTimezones('Europe/Kiev', 'Asia/Calcutta')
+
+      await expect(profiles.readForAi(scope)).resolves.toMatchObject({
+        status: 'available',
+        profile: { timezone: 'Europe/Kyiv' },
+      })
+
+      const stored = await db.execute(
+        sql`SELECT timezone FROM ai_property_processing_profiles WHERE property_id = ${PROPERTY_ID}`,
+      )
+      expect(stored.rows).toEqual([{ timezone: 'Europe/Kyiv' }])
+    })
+  })
+
   it('projects the exact enabled capability epochs and immutable policy facts', async () => {
     await expect(
       authorization.readMerchantAuthorization({

@@ -32,6 +32,13 @@ const seed = async () => {
   fixtures = [...fixtures, row]
   return row
 }
+async function linkAccount(row: StaffAccountFixture) {
+  await seedStaffAccountUser(lease.pool, row)
+  await lease.pool.query(
+    "INSERT INTO staff_user_links (organization_id, staff_participant_id, user_id, effective_from, created_by) VALUES ($1,$2,$3,$4,'test')",
+    [row.organizationId, row.participantId, row.userId, NOW],
+  )
+}
 const scope = (row: StaffAccountFixture) => ({
   organizationId: row.organizationId,
   propertyId: row.propertyId,
@@ -132,11 +139,7 @@ describe.sequential('staff private results and accepted roster (PostgreSQL)', ()
 
   it('finds own personal participations and pauses a closing or deleted Property', async () => {
     const row = await seed()
-    await seedStaffAccountUser(lease.pool, row)
-    await lease.pool.query(
-      "INSERT INTO staff_user_links (organization_id, staff_participant_id, user_id, effective_from, created_by) VALUES ($1,$2,$3,$4,'test')",
-      [row.organizationId, row.participantId, row.userId, NOW],
-    )
+    await linkAccount(row)
     await lease.pool.query(
       "UPDATE portals SET publication_state = 'published' WHERE id = $1",
       [row.portalId],
@@ -168,6 +171,21 @@ describe.sequential('staff private results and accepted roster (PostgreSQL)', ()
       participations: [{ propertyActive: false, portalState: 'paused' }],
     })
   })
+
+  // Results hand this zone back to PostgreSQL, which may not know the old name.
+  it('reads the modern name of a zone its Property stores under the old one', async () => {
+    const row = await seed()
+    await linkAccount(row)
+    await lease.pool.query(
+      "UPDATE properties SET timezone = 'Asia/Calcutta' WHERE id = $1",
+      [row.propertyId],
+    )
+
+    await expect(
+      createStaffSelfReader(db, () => NOW).find(row.organizationId, row.userId),
+    ).resolves.toMatchObject({ participations: [{ timezone: 'Asia/Kolkata' }] })
+  })
+
   it('counts 23:59 yesterday, omits 00:01 today and withholds an average under five', async () => {
     const row = await seed()
     await reading(row, 'rating', '2026-11-03T21:59:00Z', 5)

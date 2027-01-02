@@ -175,7 +175,9 @@ foreign keys deliberately stop cross-owner deletion.
     writes nothing and records no fact, and the source the country was recorded
     under stays as it is. A country or a timezone the manager does change is
     recorded with source `tenant_confirmed`, the one source Reporting's setup
-    facts accept for either. The request reads the Property without a lock and
+    facts accept for either. The old and the modern name of one zone
+    (`Asia/Calcutta`, `Asia/Kolkata`) are the same timezone: saving one over the
+    other changes nothing. The request reads the Property without a lock and
     its fence covers the Google binding (`sourceEpoch`) and the name and
     timezone (`profileVersion`) only, so a slug, reply language or country
     repeated from that read would undo another admin's save of it. A save that

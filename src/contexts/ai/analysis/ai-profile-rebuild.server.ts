@@ -2,6 +2,7 @@ import { and, eq, sql, type SQL } from 'drizzle-orm'
 import type { Database, Tx } from '#/shared/db'
 import { aiPropertyAggregateHeads } from '#/shared/db/schema'
 import type { LoggerPort } from '#/shared/domain/logger.port'
+import { modernTimezone } from '#/shared/domain/timezones'
 import type { GuestVoiceFactsScope } from '../guest-voice/ai-guest-voice-facts.port.server'
 import { lockAggregateHead } from './ai-property-aggregate-head.server'
 import { lockReviewAnalysisPropertyFence } from './review-analysis-property-fence.server'
@@ -9,7 +10,7 @@ import { lockReviewAnalysisPropertyFence } from './review-analysis-property-fenc
 // Contributions are keyed by source sequence, independently of the processing
 // profile. Moving their projection preserves mentions, corrections and paid
 // provenance. A row still on an older profile is the durable pending work.
-function pendingContribution(scope: GuestVoiceFactsScope): SQL {
+function pendingContribution(scope: GuestVoiceFactsScope, timezone: string): SQL {
   return sql`
     contribution.organization_id = ${scope.organizationId}
     AND contribution.property_id = ${scope.propertyId}::uuid
@@ -43,7 +44,7 @@ function pendingContribution(scope: GuestVoiceFactsScope): SQL {
         AND review.source_revision = contribution.source_revision
         AND review.analysis_sequence = contribution.analysis_sequence
         AND review.source_content_state = 'active'
-        AND ai_property_local_date_v1((SELECT content.reviewed_at FROM review_source_contents content WHERE content.review_id = review.id AND content.organization_id = review.organization_id AND content.property_id = review.property_id), profile.timezone) IS NOT NULL
+        AND ai_property_local_date_v1((SELECT content.reviewed_at FROM review_source_contents content WHERE content.review_id = review.id AND content.organization_id = review.organization_id AND content.property_id = review.property_id), ${timezone}) IS NOT NULL
     )
   `
 }
@@ -58,7 +59,11 @@ function headKey(scope: GuestVoiceFactsScope) {
   )
 }
 
-async function currentProfile(tx: Tx, scope: GuestVoiceFactsScope) {
+/** The timezone of the profile the scope names, or null once it is not current. */
+async function currentTimezone(
+  tx: Tx,
+  scope: GuestVoiceFactsScope,
+): Promise<string | null> {
   const result = await tx.execute<{ timezone: string }>(sql`
     SELECT profile.timezone
     FROM ai_property_processing_profiles AS profile
@@ -80,7 +85,10 @@ async function currentProfile(tx: Tx, scope: GuestVoiceFactsScope) {
       AND enablement.capabilities @> ARRAY['review_analysis']::text[]
     FOR SHARE OF profile, enablement
   `)
-  return result.rows[0]
+  const profile = result.rows[0]
+  // PostgreSQL gives no local date for a name it does not know, and a review
+  // without one counts as done, so a row that holds an old name is converted.
+  return profile ? modernTimezone(profile.timezone) : null
 }
 
 // The worker enumerates identifiers only; rebuilding rechecks each tenant's authority.
@@ -148,8 +156,8 @@ export function createAiProfileRebuild(db: Database, logger?: Pick<LoggerPort, '
       await tx.execute(
         sql`SELECT pg_advisory_xact_lock(hashtextextended(${scope.organizationId} || ':' || ${scope.propertyId}::text, 0))`,
       )
-      const profile = await currentProfile(tx, scope)
-      if (!profile) return false
+      const timezone = await currentTimezone(tx, scope)
+      if (timezone === null) return false
       const head = await lockAggregateHead(tx, { ...scope, analysisSequence: 0 })
       const moved = await tx.execute(sql`
         WITH batch AS (
@@ -157,16 +165,13 @@ export function createAiProfileRebuild(db: Database, logger?: Pick<LoggerPort, '
             contribution.review_id, contribution.source_epoch,
             contribution.source_revision, contribution.analysis_sequence
           FROM ai_property_aggregate_contributions AS contribution
-          INNER JOIN ai_property_processing_profiles AS profile
-            ON profile.organization_id = contribution.organization_id
-           AND profile.property_id = contribution.property_id
-          WHERE ${pendingContribution(scope)}
+          WHERE ${pendingContribution(scope, timezone)}
           ORDER BY contribution.analysis_sequence
           LIMIT ${limit}
         )
         UPDATE ai_property_aggregate_contributions AS contribution
         SET property_profile_version = ${scope.propertyProfileVersion},
-          local_date = ai_property_local_date_v1((SELECT content.reviewed_at FROM review_source_contents content WHERE content.review_id = review.id AND content.organization_id = review.organization_id AND content.property_id = review.property_id), ${profile.timezone}),
+          local_date = ai_property_local_date_v1((SELECT content.reviewed_at FROM review_source_contents content WHERE content.review_id = review.id AND content.organization_id = review.organization_id AND content.property_id = review.property_id), ${timezone}),
           applied_aggregate_revision = ${head.aggregateRevision + 1},
           applied_at = transaction_timestamp()
         FROM batch, reviews AS review
@@ -194,10 +199,7 @@ export function createAiProfileRebuild(db: Database, logger?: Pick<LoggerPort, '
             AND settlement.review_analysis_epoch = ${scope.reviewAnalysisEpoch}
         ) - (
           SELECT count(*) FROM ai_property_aggregate_contributions AS contribution
-          INNER JOIN ai_property_processing_profiles AS profile
-            ON profile.organization_id = contribution.organization_id
-           AND profile.property_id = contribution.property_id
-          WHERE ${pendingContribution(scope)}
+          WHERE ${pendingContribution(scope, timezone)}
         )`,
           updatedAt: new Date(),
         })
